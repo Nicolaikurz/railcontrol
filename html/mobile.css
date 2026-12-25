@@ -337,6 +337,50 @@ body.rc-modern-ui #popup .dropdown div:hover {
 	color: #ffffff !important;
 }
 
+/* Funktions-Tab im Lok-Bearbeiten-Popup: F-Nummer + Typ + Icon immer sauber nebeneinander */
+body.rc-modern-ui #popup .function_line {
+	display: flex !important;
+	align-items: center;
+	flex-wrap: nowrap;
+	gap: 6px;
+	width: 100%;
+	white-space: normal !important;
+	margin-bottom: 8px;
+}
+
+body.rc-modern-ui #popup .function_line label {
+	flex: 0 0 34px !important;
+	width: 34px !important;
+	max-width: 34px !important;
+	margin: 0 !important;
+	font-weight: 700;
+	color: #38bdf8;
+}
+
+body.rc-modern-ui #popup .function_line .dropdowncontainer,
+body.rc-modern-ui #popup .function_line select {
+	flex: 1 1 0 !important;
+	min-width: 0 !important;
+	width: auto !important;
+	max-width: 100% !important;
+}
+
+body.rc-modern-ui #popup .function_line .dropdown {
+	width: 100% !important;
+	min-width: 130px;
+}
+
+body.rc-modern-ui #popup .function_line .hidden {
+	display: none !important;
+}
+
+body.rc-modern-ui #popup .function_line .div_integer,
+body.rc-modern-ui #popup .function_line .function_line_integer {
+	flex: 0 0 64px !important;
+	width: 64px !important;
+	min-width: 56px !important;
+}
+
 /* Popup-Tabs (z. B. Einstellungen, Lok bearbeiten) */
 body.rc-modern-ui #popup .tab_menu_item,
 body.rc-modern-ui #popup .tab_menu_item_selected {
