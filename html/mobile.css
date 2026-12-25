@@ -1381,6 +1381,19 @@ body.rc-modern-ui #infobox .infoboxerror {
 	box-shadow: inset 0 0 0 1px rgba(245, 158, 11, 0.25);
 }
 
+/* Im normalen Fahrmodus (Build Mode AUS): nur Weichen/Signale/Zubehoer/Fahrstrassen interaktiv */
+body.rc-modern-ui .rc-layout-host:not(.build-active) .layout_item[id^="t_"],
+body.rc-modern-ui .rc-layout-host:not(.build-active) .layout_item[id^="tx_"] {
+	cursor: default !important;
+}
+
+body.rc-modern-ui .rc-layout-host:not(.build-active) .layout_item[id^="sw_"],
+body.rc-modern-ui .rc-layout-host:not(.build-active) .layout_item[id^="si_"],
+body.rc-modern-ui .rc-layout-host:not(.build-active) .layout_item[id^="a_"],
+body.rc-modern-ui .rc-layout-host:not(.build-active) .layout_item[id^="r_"] {
+	cursor: pointer !important;
+}
+
 .rc-layout-host.build-active #layout {
 	min-width: 100%;
 	min-height: 100%;

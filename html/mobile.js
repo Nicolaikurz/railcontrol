@@ -1136,14 +1136,42 @@
 		});
 	}
 
+	function isOperationalLayoutItem(item) {
+		if (!item || !item.id) return false;
+		return item.id.indexOf('sw_') === 0
+			|| item.id.indexOf('si_') === 0
+			|| item.id.indexOf('a_') === 0
+			|| item.id.indexOf('r_') === 0;
+	}
+
 	function bindLayoutBuildHandler(layout) {
 		if (layout.getAttribute('data-rc-build-bound') === '1') return;
 		layout.setAttribute('data-rc-build-bound', '1');
 
+		// Im normalen Fahrmodus (Build Mode AUS) kein Bearbeitungs-Kontextmenue auf Strecken/Gleisen
+		layout.addEventListener('contextmenu', function (event) {
+			if (state.uiMode !== 'modern' || state.buildMode) return;
+			const item = event.target.closest ? event.target.closest('.layout_item') : null;
+			if (!isOperationalLayoutItem(item)) {
+				event.preventDefault();
+				event.stopPropagation();
+			}
+		}, true);
+
 		layout.addEventListener('click', function (event) {
-			if (!state.buildMode || state.uiMode !== 'modern') return;
+			if (state.uiMode !== 'modern') return;
 
 			const item = event.target.closest ? event.target.closest('.layout_item') : null;
+
+			// Im normalen Fahrmodus: nur Weichen (sw_), Signale (si_), Zubehoer (a_) und Fahrstrassen (r_) schalten;
+			// Strecken/Gleise (t_), Texte (tx_) usw. blockieren, damit nichts versehentlich bearbeitet wird
+			if (!state.buildMode) {
+				if (item && !isOperationalLayoutItem(item)) {
+					event.preventDefault();
+					event.stopPropagation();
+				}
+				return;
+			}
 			const rect = layout.getBoundingClientRect();
 			const gx = Math.max(0, Math.floor((event.clientX - rect.left) / (36 * state.layoutZoom)));
 			const gy = Math.max(0, Math.floor((event.clientY - rect.top) / (36 * state.layoutZoom)));
