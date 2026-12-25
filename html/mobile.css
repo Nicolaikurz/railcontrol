@@ -596,16 +596,8 @@ body.rc-modern-ui #infobox .infoboxerror {
 }
 
 /* Cockpit-Panel-Schalter (nur auf PC/Tablet >= 960px sichtbar) */
-.rc-cockpit-bar {
-	display: none;
-	align-items: center;
-	justify-content: space-between;
-	gap: 10px;
-	margin-top: 6px;
-}
-
 .rc-cockpit-group {
-	display: inline-flex;
+	display: none;
 	align-items: center;
 	gap: 4px;
 	background: var(--rc-bg-elevated);
@@ -614,9 +606,16 @@ body.rc-modern-ui #infobox .infoboxerror {
 	padding: 3px;
 }
 
+.rc-topbar-center {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	min-width: 0;
+}
+
 #rc-modern-app button.rc-cockpit-pill,
 #rc-modern-app button.rc-cockpit-seg {
-	padding: 5px 11px;
+	padding: 5px 10px;
 	border-radius: 6px;
 	font-size: 12px;
 	font-weight: 700;
@@ -649,37 +648,29 @@ body.rc-modern-ui #infobox .infoboxerror {
 
 @media (min-width: 960px) {
 	.rc-header {
-		padding: 6px 16px 8px;
+		padding: 7px 16px;
 	}
 
 	.rc-topbar {
+		display: grid;
+		grid-template-columns: auto minmax(0, 1fr) auto;
+		align-items: center;
+		gap: 12px;
+		flex-wrap: nowrap;
+	}
+
+	.rc-topbar-center {
 		justify-content: center;
-		position: relative;
+		flex-wrap: wrap;
+		gap: 8px 12px;
+	}
+
+	.rc-cockpit-group {
+		display: inline-flex;
 	}
 
 	.rc-topbar .rc-brand {
-		position: absolute;
-		right: 0;
-		font-size: 15px;
-		color: var(--rc-text-muted);
-	}
-
-	.rc-cockpit-bar {
-		display: grid !important;
-		grid-template-columns: 1fr auto 1fr;
-		align-items: center;
-	}
-
-	.rc-cockpit-left {
-		justify-self: start;
-	}
-
-	.rc-cockpit-center {
-		justify-self: center;
-	}
-
-	.rc-cockpit-right {
-		justify-self: end;
+		display: none;
 	}
 }
 
