@@ -2139,6 +2139,7 @@
 			}
 
 			modal.addEventListener('click', function (ev) { if (ev.target === modal) closeModal(); });
+			modal.addEventListener('keydown', function (ev) { ev.stopPropagation(); });
 			document.getElementById('rc-modal-cancel').addEventListener('click', closeModal);
 			document.getElementById('rc-modal-confirm').addEventListener('click', doSave);
 			if (nameInput) {
@@ -2632,6 +2633,15 @@
 
 	function init() {
 		buildShell();
+		const modernApp = document.getElementById('rc-modern-app');
+		if (modernApp) {
+			modernApp.addEventListener('keydown', function (ev) {
+				const tag = ev.target && ev.target.tagName;
+				if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (ev.target && ev.target.isContentEditable)) {
+					ev.stopPropagation();
+				}
+			});
+		}
 		observeNativeUpdates();
 		setUiMode(state.uiMode);
 	}
