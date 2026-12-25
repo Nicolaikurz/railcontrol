@@ -2072,3 +2072,102 @@ body.rc-modern-ui #infobox .infoboxerror {
 		grid-template-columns: repeat(3, minmax(0, 1fr));
 	}
 }
+
+/* Fixierter Speed- & Richtungsbereich + eigenstaendig scrollbares Funktions-Grid */
+html:has(body.rc-modern-ui),
+body.rc-modern-ui {
+	height: 100dvh;
+	overflow: hidden;
+}
+
+body.rc-modern-ui #rc-modern-app {
+	height: 100dvh;
+	max-height: 100dvh;
+	overflow: hidden;
+}
+
+body.rc-modern-ui .rc-main {
+	flex: 1 1 0;
+	min-height: 0;
+	overflow: hidden;
+	display: flex;
+	flex-direction: column;
+}
+
+body.rc-modern-ui .rc-workspace {
+	flex: 1 1 0;
+	min-height: 0;
+	width: 100%;
+	overflow: hidden;
+}
+
+@media (max-width: 959px) {
+	.rc-pane.mobile-active {
+		display: block;
+		height: 100%;
+		overflow-y: auto;
+		overscroll-behavior: contain;
+	}
+
+	.rc-pane.mobile-active.rc-has-saved-loco {
+		display: flex;
+		flex-direction: column;
+		overflow: hidden;
+	}
+
+	.rc-pane-layout.mobile-active {
+		display: flex;
+		flex-direction: column;
+		height: 100%;
+		min-height: 0;
+		overflow: hidden;
+	}
+}
+
+@media (min-width: 960px) {
+	.rc-pane.cockpit-visible.rc-has-saved-loco {
+		display: flex;
+		flex-direction: column;
+		overflow: hidden;
+	}
+}
+
+.rc-has-saved-loco > .rc-pane-header,
+.rc-has-saved-loco > .rc-loco-bar {
+	flex-shrink: 0;
+}
+
+.rc-has-saved-loco > .rc-couple-card {
+	flex-shrink: 0;
+	max-height: 42%;
+	overflow-y: auto;
+	overscroll-behavior: contain;
+}
+
+.rc-loco-card {
+	flex: 1 1 0;
+	min-height: 0;
+	display: flex;
+	flex-direction: column;
+	overflow: hidden;
+	margin-bottom: 0;
+}
+
+.rc-loco-card > .rc-loco-hero,
+.rc-loco-card > .rc-speed-header,
+.rc-loco-card > .rc-slider,
+.rc-loco-card > .rc-steps-grid,
+.rc-loco-card > .rc-dir-grid {
+	flex-shrink: 0;
+}
+
+.rc-func-scroll {
+	flex: 1 1 0;
+	min-height: 0;
+	overflow-y: auto;
+	overscroll-behavior: contain;
+	-webkit-overflow-scrolling: touch;
+	scrollbar-width: thin;
+	scrollbar-color: rgba(148, 163, 184, 0.35) transparent;
+	padding-right: 2px;
+}

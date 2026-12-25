@@ -1361,8 +1361,10 @@
 			: '';
 
 		if (slot.mode === 'direct') {
+			container.classList.remove('rc-has-saved-loco');
 			renderDirectSlot(container, slotName, slot, prefix, paneHeaderHtml);
 		} else {
+			container.classList.add('rc-has-saved-loco');
 			renderSavedLocoSlot(container, slotName, slot, prefix, paneHeaderHtml);
 		}
 
@@ -1378,6 +1380,7 @@
 	function renderSavedLocoSlot(container, slotName, slot, prefix, paneHeaderHtml) {
 		const loco = getLocoForSlot(slotName);
 		if (!loco) {
+			container.classList.remove('rc-has-saved-loco');
 			container.innerHTML = paneHeaderHtml + [
 				'<div class="rc-card">',
 				'  <h2 class="rc-card-title">' + escapeHtml(t('noLocoTitle')) + '</h2>',
@@ -1516,7 +1519,7 @@
 		});
 
 		const coupleCardHtml = [
-			'<div class="rc-card" id="' + prefix + 'couple-card">',
+			'<div class="rc-card rc-couple-card" id="' + prefix + 'couple-card">',
 			'  <div class="rc-couple-card-head">',
 			'    <h2 class="rc-card-title">&#128279; ' + escapeHtml(t('coupleTitle')) + '</h2>',
 			(linkedPartners.length > 0 ? '    <span class="rc-couple-count">' + linkedPartners.length + ' ' + escapeHtml(t('coupledBtn')) + '</span>' : ''),
@@ -1572,16 +1575,16 @@
 			].join('\n')
 			: '';
 
-		const mobileCoupleTop = !isDesktopOrTablet() && cForm.panelOpen;
+		const showCouplePanel = cForm.panelOpen;
 
 		container.innerHTML = paneHeaderHtml + [
 			'<div class="rc-loco-bar">',
 			'  <select id="' + prefix + 'loco-select" class="rc-select">' + optionsHtml + '</select>',
-			'  <button type="button" id="' + prefix + 'loco-couple-jump" class="rc-icon-btn' + ((linkedPartners.length > 0 || cForm.panelOpen) ? ' has-coupled' : '') + '" title="' + escapeHtml(t('coupleTitle')) + '">&#128279;' + (linkedPartners.length > 0 ? '<span class="rc-couple-dot">' + linkedPartners.length + '</span>' : '') + '</button>',
+			'  <button type="button" id="' + prefix + 'loco-couple-jump" class="rc-icon-btn' + ((linkedPartners.length > 0 || showCouplePanel) ? ' has-coupled' : '') + '" title="' + escapeHtml(t('coupleTitle')) + '">&#128279;' + (linkedPartners.length > 0 ? '<span class="rc-couple-dot">' + linkedPartners.length + '</span>' : '') + '</button>',
 			'  <button type="button" id="' + prefix + 'loco-edit" class="rc-icon-btn" title="' + escapeHtml(t('editLoco')) + '">&#9881;</button>',
 			'</div>',
-			(mobileCoupleTop ? coupleCardHtml : ''),
-			'<div class="rc-card">',
+			(showCouplePanel ? coupleCardHtml : ''),
+			'<div class="rc-card rc-loco-card">',
 			heroHtml,
 			'  <div class="rc-speed-header">',
 			'    <div class="rc-speed-pct">' + escapeHtml(t('speed')) + ': <span id="' + prefix + 'pct">' + pct + '%</span></div>',
@@ -1593,9 +1596,8 @@
 			'    <button type="button" id="' + prefix + 'rev" class="rc-dir-btn' + (loco.orientation === 0 ? ' active' : '') + '">&lsaquo; ' + escapeHtml(t('reverse')) + '</button>',
 			'    <button type="button" id="' + prefix + 'fwd" class="rc-dir-btn' + (loco.orientation === 1 ? ' active' : '') + '">' + escapeHtml(t('forward')) + ' &rsaquo;</button>',
 			'  </div>',
-			'  <div class="rc-func-grid">' + funcsHtml + '</div>',
+			'  <div class="rc-func-scroll"><div class="rc-func-grid">' + funcsHtml + '</div></div>',
 			'</div>',
-			(isDesktopOrTablet() ? coupleCardHtml : ''),
 			shortcutHtml
 		].join('\n');
 
@@ -1606,13 +1608,8 @@
 		});
 
 		document.getElementById(prefix + 'loco-couple-jump').addEventListener('click', function () {
-			if (!isDesktopOrTablet()) {
-				cForm.panelOpen = !cForm.panelOpen;
-				renderLocoPane(slotName);
-			} else {
-				const cCard = document.getElementById(prefix + 'couple-card');
-				if (cCard) cCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-			}
+			cForm.panelOpen = !cForm.panelOpen;
+			renderLocoPane(slotName);
 		});
 
 		document.getElementById(prefix + 'loco-edit').addEventListener('click', function () {
