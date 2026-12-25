@@ -108,6 +108,8 @@ cp "${ROOT_DIR}/railcontrol.conf.dist" "${APPDIR}/usr/share/railcontrol/railcont
 cp "${SCRIPT_DIR}/setup-serial-permissions.sh" "${APPDIR}/usr/share/railcontrol/setup-serial-permissions.sh"
 chmod +x "${APPDIR}/usr/share/railcontrol/setup-serial-permissions.sh"
 cp "${SCRIPT_DIR}/udev/99-railcontrol-ccschnitte.rules" "${APPDIR}/usr/share/railcontrol/99-railcontrol-ccschnitte.rules"
+cp "${SCRIPT_DIR}/appimage/railcontrol-gui.py" "${APPDIR}/usr/share/railcontrol/railcontrol-gui.py"
+chmod +x "${APPDIR}/usr/share/railcontrol/railcontrol-gui.py"
 
 # AppRun, Desktop-Datei und Icon
 cp "${SCRIPT_DIR}/appimage/AppRun" "${APPDIR}/AppRun"

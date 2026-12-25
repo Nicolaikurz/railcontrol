@@ -174,12 +174,18 @@ FINAL_ARGS+=("${PASS_ARGS[@]}")
 # Arbeitsverzeichnis auf APPDIR/usr/share/railcontrol setzen, damit ./html gefunden wird
 cd "${RAILCONTROL_SHARE}"
 
-# GUI vs. Headless entscheiden
+# GUI vs. Headless entscheiden (natives Python/GTK-Fenster bevorzugt, zenity als Fallback)
+GUI_HELPER="${RAILCONTROL_SHARE}/railcontrol-gui.py"
+USE_NATIVE_GUI=0
 USE_GUI=0
-if [ "${FORCE_HEADLESS}" -eq 0 ] \
-	&& [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ] \
-	&& command -v zenity >/dev/null 2>&1; then
-	USE_GUI=1
+if [ "${FORCE_HEADLESS}" -eq 0 ] && [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]; then
+	if [ -f "${GUI_HELPER}" ] && command -v python3 >/dev/null 2>&1 \
+		&& python3 -c "import gi" >/dev/null 2>&1; then
+		USE_NATIVE_GUI=1
+		USE_GUI=1
+	elif command -v zenity >/dev/null 2>&1; then
+		USE_GUI=1
+	fi
 fi
 
 LAN_IP="$(get_lan_ip)"
@@ -234,6 +240,26 @@ fi
 # Dialog-Schleife: erlaubt Ein-Klick "USB-Rechte einrichten" ohne RailControl zu beenden
 while kill -0 "${RC_PID}" 2>/dev/null; do
 	SERIAL_WARNING="$(check_serial_permissions)"
+
+	if [ "${USE_NATIVE_GUI}" -eq 1 ]; then
+		GUI_RC=0
+		RC_LOCAL_URL="${LOCAL_URL}" \
+		RC_LAN_URL="${LAN_URL}" \
+		RC_CONFIG_DIR="${CONFIG_DIR}" \
+		RC_SERIAL_WARNING="${SERIAL_WARNING}" \
+		RC_ICON_PATH="${APPDIR}/railcontrol.png" \
+		python3 "${GUI_HELPER}" || GUI_RC=$?
+
+		if [ "${GUI_RC}" -eq 42 ]; then
+			run_usb_setup || true
+			continue
+		elif [ "${GUI_RC}" -eq 99 ] && command -v zenity >/dev/null 2>&1; then
+			USE_NATIVE_GUI=0
+			continue
+		fi
+		break
+	fi
+
 	DIALOG_TEXT="<b>RailControl laeuft!</b>\n\n"
 	DIALOG_TEXT+="<b>Dieser PC:</b> <a href=\"${LOCAL_URL}\">${LOCAL_URL}</a>\n"
 	DIALOG_TEXT+="<b>Handy / Tablet (WLAN):</b> <a href=\"${LAN_URL}\">${LAN_URL}</a>\n\n"

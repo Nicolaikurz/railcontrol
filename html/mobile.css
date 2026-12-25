@@ -116,7 +116,7 @@ body.rc-modern-ui #rc-modern-app {
 	display: flex;
 	flex-direction: column;
 	width: 100%;
-	max-width: 100vw;
+	max-width: 100%;
 	overflow-x: hidden;
 	min-height: 100dvh;
 	padding-bottom: calc(var(--rc-bottom-bar-h) + env(safe-area-inset-bottom, 0px));
@@ -331,7 +331,7 @@ body.rc-modern-ui #infobox {
 
 	/* Dynamische Spalten je nach aktiven Panels */
 	.rc-workspace[data-layout="L-C-R"] {
-		grid-template-columns: minmax(280px, 350px) minmax(0, 1fr) minmax(280px, 350px);
+		grid-template-columns: minmax(250px, 330px) minmax(0, 1fr) minmax(250px, 330px);
 	}
 	.rc-workspace[data-layout="L-C"] {
 		grid-template-columns: minmax(300px, 370px) minmax(0, 1fr);
@@ -444,14 +444,19 @@ body.rc-modern-ui #infobox {
 
 #rc-modern-app .rc-select,
 #rc-modern-app .rc-input {
-	background: var(--rc-bg-elevated);
-	color: var(--rc-text);
+	background-color: var(--rc-bg-elevated) !important;
+	color: var(--rc-text) !important;
 	border: 1px solid var(--rc-border);
 	border-radius: var(--rc-radius-sm);
 	padding: 10px 12px;
 	font-size: 15px;
 	width: 100%;
 	outline: none;
+}
+
+#rc-modern-app .rc-select option {
+	background-color: var(--rc-card);
+	color: var(--rc-text);
 }
 
 #rc-modern-app .rc-select:focus,
@@ -972,7 +977,7 @@ body.rc-modern-ui #infobox {
 }
 
 .rc-layout-toolbar .dropdowncontainer {
-	width: 220px;
+	width: 150px;
 }
 
 #rc-modern-app .rc-layout-toolbar .dropdowncontainer input {
