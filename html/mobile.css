@@ -386,8 +386,8 @@ body.rc-modern-ui #infobox .infoboxerror {
 	width: 10px;
 	height: 10px;
 	border-radius: 50%;
-	background: #22c55e;
-	box-shadow: 0 0 8px rgba(34, 197, 94, 0.7);
+	background: #facc15;
+	box-shadow: 0 0 8px rgba(250, 204, 21, 0.75);
 	flex-shrink: 0;
 }
 
