@@ -735,6 +735,7 @@
 		activeTab: localStorage.getItem(STORAGE_TAB) || 'control',
 		cockpit: loadCockpitPanels(),
 		cockpitMoreOpen: false,
+		cockpitAddressOpen: false,
 		booster: false,
 		mfxMasterEnabled: true,
 		trackProtocols: 7,
@@ -806,7 +807,7 @@
 		const legacyBtn = document.getElementById('rc-legacy-switch-btn');
 		if (legacyBtn) legacyBtn.textContent = t('modernView');
 
-		const pillMap = { left: 'paneLeft', center: 'paneCenter', right: 'paneRight', more: 'paneMore' };
+		const pillMap = { left: 'paneLeft', center: 'paneCenter', right: 'paneRight', address: 'modeAddress', more: 'paneMore' };
 		document.querySelectorAll('.rc-cockpit-pill').forEach(function (b) {
 			const k = b.getAttribute('data-pane');
 			if (pillMap[k]) b.textContent = t(pillMap[k]);
@@ -858,6 +859,7 @@
 			'      <button type="button" class="rc-cockpit-pill" data-pane="left"></button>',
 			'      <button type="button" class="rc-cockpit-pill" data-pane="center"></button>',
 			'      <button type="button" class="rc-cockpit-pill" data-pane="right"></button>',
+			'      <button type="button" class="rc-cockpit-pill" data-pane="address"></button>',
 			'      <button type="button" class="rc-cockpit-pill" data-pane="more"></button>',
 			'    </div>',
 			'    <div class="rc-brand">RailControl</div>',
@@ -920,14 +922,22 @@
 				const pane = btn.getAttribute('data-pane');
 				if (pane === 'more') {
 					state.cockpitMoreOpen = !state.cockpitMoreOpen;
+					if (state.cockpitMoreOpen) state.cockpitAddressOpen = false;
 					applyLayout();
 					if (state.cockpitMoreOpen) renderMorePane();
 					return;
 				}
-				// Wenn wir aus "Mehr / CV" zurueckwechseln: nur die Ansicht wiederherstellen,
+				if (pane === 'address') {
+					state.cockpitAddressOpen = !state.cockpitAddressOpen;
+					if (state.cockpitAddressOpen) state.cockpitMoreOpen = false;
+					applyLayout();
+					return;
+				}
+				// Wenn wir aus "Mehr / CV" oder "Adresse" zurueckwechseln: nur die Ansicht wiederherstellen,
 				// ohne die aktiven Spalten (Lok Links / Gleisplan / Lok Rechts) zu veraendern!
-				if (state.cockpitMoreOpen) {
+				if (state.cockpitMoreOpen || state.cockpitAddressOpen) {
 					state.cockpitMoreOpen = false;
+					state.cockpitAddressOpen = false;
 					applyLayout();
 					return;
 				}
@@ -1310,16 +1320,23 @@
 		});
 
 		if (isDesktopOrTablet()) {
+			const overlayOpen = state.cockpitMoreOpen || state.cockpitAddressOpen;
 			app.querySelectorAll('.rc-cockpit-pill').forEach(function (b) {
 				const k = b.getAttribute('data-pane');
 				if (k === 'more') b.classList.toggle('active', state.cockpitMoreOpen);
-				else b.classList.toggle('active', !state.cockpitMoreOpen && !!state.cockpit[k]);
+				else if (k === 'address') b.classList.toggle('active', state.cockpitAddressOpen);
+				else b.classList.toggle('active', !overlayOpen && !!state.cockpit[k]);
 			});
 
 			if (state.cockpitMoreOpen) {
 				ws.setAttribute('data-layout', 'MORE');
 				pMore.classList.add('cockpit-visible');
 				renderMorePane();
+			} else if (state.cockpitAddressOpen) {
+				ws.setAttribute('data-layout', 'MORE');
+				pLeft.classList.remove('rc-has-saved-loco');
+				pLeft.classList.add('cockpit-visible');
+				renderDirectSlot(pLeft, 'left', state.slots.left, 'rc-left-', '');
 			} else {
 				const parts = [];
 				if (state.cockpit.left) { parts.push('L'); pLeft.classList.add('cockpit-visible'); renderLocoPane('left'); }
@@ -1410,32 +1427,13 @@
 		const slot = state.slots[slotName];
 		const prefix = 'rc-' + slotName + '-';
 
-		const paneHeaderHtml = isDesktopOrTablet()
-			? [
-				'<div class="rc-pane-header rc-pane-header-compact">',
-				'  <div class="rc-mode-pills">',
-				'    <button type="button" class="rc-mode-pill' + (slot.mode === 'loco' ? ' active' : '') + '" data-slot-mode="loco">' + escapeHtml(t('modeLoco')) + '</button>',
-				'    <button type="button" class="rc-mode-pill' + (slot.mode === 'direct' ? ' active' : '') + '" data-slot-mode="direct">' + escapeHtml(t('modeAddress')) + '</button>',
-				'  </div>',
-				'</div>'
-			].join('\n')
-			: '';
-
-		if (slot.mode === 'direct') {
+		if (!isDesktopOrTablet() && slot.mode === 'direct') {
 			container.classList.remove('rc-has-saved-loco');
-			renderDirectSlot(container, slotName, slot, prefix, paneHeaderHtml);
+			renderDirectSlot(container, slotName, slot, prefix, '');
 		} else {
 			container.classList.add('rc-has-saved-loco');
 			renderSavedLocoSlot(container, slotName, slot, prefix, '');
 		}
-
-		container.querySelectorAll('[data-slot-mode]').forEach(function (btn) {
-			btn.addEventListener('click', function () {
-				slot.mode = btn.getAttribute('data-slot-mode');
-				saveSlots();
-				renderLocoPane(slotName);
-			});
-		});
 	}
 
 	function renderSavedLocoSlot(container, slotName, slot, prefix, paneHeaderHtml) {
@@ -1452,10 +1450,15 @@
 			const btn = document.getElementById(prefix + 'goto-direct');
 			if (btn) {
 				btn.addEventListener('click', function () {
-					slot.mode = 'direct';
-					saveSlots();
-					if (!isDesktopOrTablet()) setActiveTab('address');
-					else renderLocoPane(slotName);
+					if (!isDesktopOrTablet()) {
+						slot.mode = 'direct';
+						saveSlots();
+						setActiveTab('address');
+					} else {
+						state.cockpitAddressOpen = true;
+						state.cockpitMoreOpen = false;
+						applyLayout();
+					}
 				});
 			}
 			return;
@@ -1636,14 +1639,9 @@
 
 		const showCouplePanel = cForm.panelOpen;
 
-		const modeSwitchBtn = isDesktopOrTablet()
-			? '  <button type="button" class="rc-icon-btn rc-addr-switch-btn" data-slot-mode="direct" title="' + escapeHtml(t('modeAddress')) + '">#</button>'
-			: '';
-
 		container.innerHTML = paneHeaderHtml + [
 			'<div class="rc-loco-bar">',
 			'  <select id="' + prefix + 'loco-select" class="rc-select">' + optionsHtml + '</select>',
-			modeSwitchBtn,
 			'  <button type="button" id="' + prefix + 'loco-couple-jump" class="rc-icon-btn' + ((linkedPartners.length > 0 || showCouplePanel) ? ' has-coupled' : '') + '" title="' + escapeHtml(t('coupleTitle')) + '">&#128279;' + (linkedPartners.length > 0 ? '<span class="rc-couple-dot">' + linkedPartners.length + '</span>' : '') + '</button>',
 			'  <button type="button" id="' + prefix + 'loco-edit" class="rc-icon-btn" title="' + escapeHtml(t('editLoco')) + '">&#9881;</button>',
 			'</div>',
