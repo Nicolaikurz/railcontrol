@@ -1597,16 +1597,14 @@
 
 		const shortcutHtml = '';
 
-		const showHero = isDesktopOrTablet() || loco.hasImage || linkedPartners.length > 0;
+		const showHero = loco.hasImage || linkedPartners.length > 0;
 		const heroHtml = showHero
 			? [
-				'  <div class="rc-loco-hero' + (!isDesktopOrTablet() ? ' rc-loco-hero-compact' : '') + '">',
+				'  <div class="rc-loco-hero rc-loco-hero-compact">',
 				'    <div>',
-				(isDesktopOrTablet() ? '      <h2 class="rc-loco-name">' + escapeHtml(loco.name) + '</h2>' : ''),
-				(isDesktopOrTablet() ? '      <div class="rc-loco-meta">' + escapeHtml(metaText) + '</div>' : ''),
 				'      ' + coupledBadgesHtml,
 				'    </div>',
-				(loco.hasImage || isDesktopOrTablet() ? '    ' + thumbHtml : ''),
+				(loco.hasImage ? '    ' + thumbHtml : ''),
 				'  </div>'
 			].join('\n')
 			: '';
