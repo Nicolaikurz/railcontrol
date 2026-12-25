@@ -1405,10 +1405,12 @@
 
 	function updateTelemetryHeader() {
 		const el = document.getElementById('rc-telemetry-pill');
+		const statusWrap = el ? el.closest('.rc-conn-status') : null;
 		if (!el) return;
 		const tm = state.telemetry;
 		if (!tm || (!tm.hasVoltage && !tm.hasCurrent && !tm.hasTemp)) {
 			el.classList.remove('has-data');
+			if (statusWrap) statusWrap.classList.remove('has-telemetry');
 			el.textContent = '';
 			return;
 		}
@@ -1418,6 +1420,7 @@
 		if (tm.hasTemp) parts.push(Math.round(Number(tm.temp)) + ' °C');
 		el.textContent = '⚡ ' + parts.join(' · ');
 		el.classList.add('has-data');
+		if (statusWrap) statusWrap.classList.add('has-telemetry');
 	}
 
 	function updateConnectionHeader() {
@@ -1425,10 +1428,13 @@
 		const text = document.getElementById('rc-conn-text');
 		if (!dot || !text) return;
 		if (state.controls.length > 0) {
+			const label = state.controls[0].name + ' (' + t('connected') + ')';
 			dot.classList.remove('offline');
-			text.textContent = state.controls[0].name + ' (' + t('connected') + ')';
+			dot.title = label;
+			text.textContent = label;
 		} else {
 			dot.classList.add('offline');
+			dot.title = t('noControl');
 			text.textContent = t('noControl');
 		}
 	}

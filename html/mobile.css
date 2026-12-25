@@ -586,6 +586,11 @@ body.rc-modern-ui #infobox .infoboxerror {
 	.rc-telemetry-pill.has-data {
 		display: inline-flex;
 	}
+
+	/* Sobald verbunden & Telemetrie aktiv: Text 'MS2 (Connected)' durch die Live-Metriken ersetzen (LED bleibt) */
+	.rc-conn-status.has-telemetry .rc-conn-text {
+		display: none;
+	}
 }
 
 .rc-brand {
