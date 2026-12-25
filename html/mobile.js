@@ -2478,11 +2478,28 @@
 
 		const popupEl = document.getElementById('popup');
 		if (popupEl && typeof MutationObserver !== 'undefined') {
+			function wrapPopupFooterButtons() {
+				if (state.uiMode !== 'modern') return;
+				if (popupEl.querySelector(':scope > .rc-popup-footer')) return;
+				const directButtons = Array.prototype.slice.call(popupEl.children).filter(function (el) {
+					return el.tagName === 'BUTTON';
+				});
+				if (directButtons.length === 0) return;
+				const footer = document.createElement('div');
+				footer.className = 'rc-popup-footer';
+				directButtons.forEach(function (btn) { footer.appendChild(btn); });
+				popupEl.appendChild(footer);
+			}
+
 			new MutationObserver(function () {
-				if (state.uiMode === 'modern' && popupEl.style.display === 'none') {
-					refreshUiStatus();
+				if (state.uiMode === 'modern') {
+					if (popupEl.style.display === 'none') {
+						refreshUiStatus();
+					} else {
+						wrapPopupFooterButtons();
+					}
 				}
-			}).observe(popupEl, { attributes: true, attributeFilter: ['style', 'class'] });
+			}).observe(popupEl, { attributes: true, attributeFilter: ['style', 'class'], childList: true });
 		}
 
 		if (window.updater && typeof window.updater.addEventListener === 'function') {
