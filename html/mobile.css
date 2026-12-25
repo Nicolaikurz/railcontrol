@@ -176,21 +176,28 @@ body.rc-modern-ui #popup label {
 	color: var(--rc-text-muted);
 	font-size: 13px;
 	font-weight: 600;
-	width: auto;
-	min-width: 150px;
-	max-width: 100%;
+	flex: 0 0 190px;
+	width: 190px;
+	max-width: 45%;
 	height: auto;
-	line-height: 1.5;
+	line-height: 1.4;
 	vertical-align: middle;
 }
 
 body.rc-modern-ui #popup .input_select_with_label,
 body.rc-modern-ui #popup .input_integer_with_label,
 body.rc-modern-ui #popup .input_text_with_label,
-body.rc-modern-ui #popup .input_checkbox_with_label {
+body.rc-modern-ui #popup .input_checkbox_with_label,
+body.rc-modern-ui #popup .input_image_with_label,
+body.rc-modern-ui #popup .input_ip_with_label {
+	display: flex !important;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 8px 12px;
+	width: 100% !important;
 	min-width: 0 !important;
 	max-width: 100%;
-	margin-bottom: 8px;
+	margin-bottom: 10px;
 }
 
 body.rc-modern-ui #popup input[type="text"],
@@ -202,10 +209,36 @@ body.rc-modern-ui #popup textarea {
 	color: var(--rc-text) !important;
 	border: 1px solid var(--rc-border) !important;
 	border-radius: 8px !important;
-	padding: 7px 10px !important;
+	padding: 8px 11px !important;
 	font-size: 14px;
 	max-width: 100%;
 	box-sizing: border-box;
+}
+
+body.rc-modern-ui #popup input[type="number"],
+body.rc-modern-ui #popup .integer {
+	width: 112px !important;
+	min-width: 96px;
+	text-align: center !important;
+	font-weight: 600;
+	font-variant-numeric: tabular-nums;
+	padding: 8px 10px !important;
+}
+
+body.rc-modern-ui #popup input[type="file"] {
+	color: var(--rc-text-muted);
+	font-size: 13px;
+}
+
+body.rc-modern-ui #popup input[type="file"]::file-selector-button {
+	background-color: var(--rc-card-inner);
+	color: var(--rc-text);
+	border: 1px solid var(--rc-border);
+	border-radius: 8px;
+	padding: 6px 12px;
+	margin-right: 10px;
+	font-weight: 600;
+	cursor: pointer;
 }
 
 body.rc-modern-ui #popup input:focus,
@@ -215,9 +248,11 @@ body.rc-modern-ui #popup select:focus {
 }
 
 body.rc-modern-ui #popup .disabled_integer {
+	width: 90px !important;
 	background-color: #0f172a !important;
 	color: var(--rc-text-muted) !important;
 	border: 1px solid var(--rc-border) !important;
+	text-align: center !important;
 }
 
 body.rc-modern-ui #popup .dropdowncontainer {
