@@ -27,4 +27,7 @@ railcontrol.log
 railcontrol.log.*
 screenshots/*
 tests/__pycache__
+scripts/appimage/__pycache__/
 tools/Cc-Schnitte-Sniffer
+dist/
+Konzept/*
