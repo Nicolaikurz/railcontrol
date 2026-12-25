@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=RailControl
+GenericName=Model Railway Control
+Comment=Steuerungssoftware fuer Modelleisenbahnen
+Exec=railcontrol
+Icon=railcontrol
+Categories=Utility;
+Terminal=false
+StartupNotify=false

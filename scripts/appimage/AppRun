@@ -1,0 +1,191 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Intelligentes AppRun-Skript fuer RailControl
+# - Lagert Daten nach ~/.config/railcontrol/ aus
+# - Erkennt GUI (zenity) vs. Headless (--headless / kein Display)
+# - Prueft serielle Rechte fuer CC-Schnitte (/dev/ttyUSB*, Gruppe dialout)
+
+APPDIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+RAILCONTROL_BIN="${APPDIR}/usr/bin/railcontrol"
+RAILCONTROL_SHARE="${APPDIR}/usr/share/railcontrol"
+
+# Bundled Libraries bevorzugen (falls vorhanden)
+if [ -d "${APPDIR}/usr/lib" ]; then
+	export LD_LIBRARY_PATH="${APPDIR}/usr/lib:${LD_LIBRARY_PATH:-}"
+fi
+
+# Eigene AppRun-Flags herausfiltern, Rest an railcontrol durchreichen
+FORCE_HEADLESS=0
+SHOW_HELP=0
+CUSTOM_CONFIG=""
+CUSTOM_LOGFILE=""
+PASS_ARGS=()
+
+for arg in "$@"; do
+	case "$arg" in
+		--headless)
+			FORCE_HEADLESS=1
+			;;
+		-h|--help)
+			SHOW_HELP=1
+			PASS_ARGS+=("$arg")
+			;;
+		--config=*)
+			CUSTOM_CONFIG="${arg#--config=}"
+			PASS_ARGS+=("$arg")
+			;;
+		--logfile=*)
+			CUSTOM_LOGFILE="${arg#--logfile=}"
+			PASS_ARGS+=("$arg")
+			;;
+		*)
+			PASS_ARGS+=("$arg")
+			;;
+	esac
+done
+
+if [ "$SHOW_HELP" -eq 1 ]; then
+	echo "RailControl AppImage"
+	echo "Zusaetzliche AppImage-Option:"
+	echo "   --headless            Startet ohne GUI-Statusfenster direkt in der Konsole"
+	echo ""
+	exec "${RAILCONTROL_BIN}" "${PASS_ARGS[@]}"
+fi
+
+# Datenverzeichnis anlegen (~/.config/railcontrol)
+CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/railcontrol"
+mkdir -p "${CONFIG_DIR}"
+
+CONFIG_FILE="${CUSTOM_CONFIG:-${CONFIG_DIR}/railcontrol.conf}"
+LOG_FILE="${CUSTOM_LOGFILE:-${CONFIG_DIR}/railcontrol.log}"
+DB_FILE="${CONFIG_DIR}/railcontrol.sqlite"
+
+# Beim ersten Start Standardkonfiguration mit absolutem DB-Pfad erzeugen
+if [ -z "${CUSTOM_CONFIG}" ] && [ ! -f "${CONFIG_FILE}" ]; then
+	cp "${RAILCONTROL_SHARE}/railcontrol.conf.dist" "${CONFIG_FILE}"
+	if grep -q '^dbfilename[[:space:]]*=' "${CONFIG_FILE}"; then
+		sed -i "s|^dbfilename[[:space:]]*=.*|dbfilename = ${DB_FILE}|" "${CONFIG_FILE}"
+	else
+		echo "dbfilename = ${DB_FILE}" >> "${CONFIG_FILE}"
+	fi
+fi
+
+# Konfigurierten Webserver-Port auslesen (Fallback: 8082)
+WEB_PORT="8082"
+if [ -f "${CONFIG_FILE}" ]; then
+	PARSED_PORT="$(awk -F'=' '/^[[:space:]]*webserverport[[:space:]]*=/ {gsub(/[[:space:]]/, "", $2); print $2; exit}' "${CONFIG_FILE}")"
+	if [ -n "${PARSED_PORT}" ]; then
+		WEB_PORT="${PARSED_PORT}"
+	fi
+fi
+
+# Lokale LAN-IP ermitteln (fuer Smartphone/Tablet)
+get_lan_ip() {
+	local ip=""
+	if command -v hostname >/dev/null 2>&1; then
+		ip="$(hostname -I 2>/dev/null | awk '{print $1}')"
+	fi
+	if [ -z "$ip" ] && command -v ip >/dev/null 2>&1; then
+		ip="$(ip route get 1.1.1.1 2>/dev/null | awk '/src/ {for(i=1;i<=NF;i++) if($i=="src") {print $(i+1); exit}}')"
+	fi
+	echo "${ip:-127.0.0.1}"
+}
+
+# Pruefung auf serielle Berechtigungen (CC-Schnitte / USB-Seriell)
+check_serial_permissions() {
+	local warning=""
+	if ! id -nG 2>/dev/null | grep -qwE 'dialout|uucp'; then
+		warning="Hinweis: Benutzer '$(id -un)' ist nicht in der Gruppe 'dialout'. Fuer CC-Schnitte (/dev/ttyUSB0) ggf. ausfuehren: sudo usermod -aG dialout \$USER (danach neu anmelden)."
+	elif [ -e /dev/ttyUSB0 ] && [ ! -r /dev/ttyUSB0 -o ! -w /dev/ttyUSB0 ]; then
+		warning="Hinweis: Kein Lese-/Schreibzugriff auf /dev/ttyUSB0. Bitte Rechte oder Gruppe 'dialout' pruefen."
+	fi
+	echo "$warning"
+}
+
+SERIAL_WARNING="$(check_serial_permissions)"
+
+# Standard-Argumente ergaenzen, falls nicht manuell uebergeben
+FINAL_ARGS=()
+if [ -z "${CUSTOM_CONFIG}" ]; then
+	FINAL_ARGS+=("--config=${CONFIG_FILE}")
+fi
+if [ -z "${CUSTOM_LOGFILE}" ]; then
+	FINAL_ARGS+=("--logfile=${LOG_FILE}")
+fi
+FINAL_ARGS+=("${PASS_ARGS[@]}")
+
+# Arbeitsverzeichnis auf APPDIR/usr/share/railcontrol setzen, damit ./html gefunden wird
+cd "${RAILCONTROL_SHARE}"
+
+# GUI vs. Headless entscheiden
+USE_GUI=0
+if [ "${FORCE_HEADLESS}" -eq 0 ] \
+	&& [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ] \
+	&& command -v zenity >/dev/null 2>&1; then
+	USE_GUI=1
+fi
+
+LAN_IP="$(get_lan_ip)"
+if [ "${WEB_PORT}" = "80" ]; then
+	LOCAL_URL="http://localhost"
+	LAN_URL="http://${LAN_IP}"
+else
+	LOCAL_URL="http://localhost:${WEB_PORT}"
+	LAN_URL="http://${LAN_IP}:${WEB_PORT}"
+fi
+
+if [ "${USE_GUI}" -eq 0 ]; then
+	echo "=========================================="
+	echo " RailControl (Headless-Modus)"
+	echo " Lokal:      ${LOCAL_URL}"
+	echo " Netzwerk:   ${LAN_URL}"
+	echo " Daten:      ${CONFIG_DIR}"
+	if [ -n "${SERIAL_WARNING}" ]; then
+		echo " ${SERIAL_WARNING}"
+	fi
+	echo " Stoppen mit Strg+C oder SIGTERM"
+	echo "=========================================="
+	exec "${RAILCONTROL_BIN}" "${FINAL_ARGS[@]}"
+fi
+
+# GUI-Modus: RailControl im Hintergrund starten und Status-Dialog via zenity anzeigen
+RC_PID=""
+cleanup() {
+	if [ -n "${RC_PID}" ] && kill -0 "${RC_PID}" 2>/dev/null; then
+		kill -TERM "${RC_PID}" 2>/dev/null || true
+		wait "${RC_PID}" 2>/dev/null || true
+	fi
+}
+trap cleanup EXIT INT TERM
+
+"${RAILCONTROL_BIN}" "${FINAL_ARGS[@]}" &
+RC_PID=$!
+
+# Kurz warten, um sofortige Startfehler abzufangen
+sleep 1
+if ! kill -0 "${RC_PID}" 2>/dev/null; then
+	zenity --error \
+		--title="RailControl – Startfehler" \
+		--width=450 \
+		--text="RailControl konnte nicht gestartet werden.\n\nBitte Logdatei pruefen:\n${LOG_FILE}" || true
+	exit 1
+fi
+
+DIALOG_TEXT="<b>RailControl laeuft!</b>\n\n"
+DIALOG_TEXT+="<b>Dieser PC:</b> <a href=\"${LOCAL_URL}\">${LOCAL_URL}</a>\n"
+DIALOG_TEXT+="<b>Handy / Tablet (WLAN):</b> <a href=\"${LAN_URL}\">${LAN_URL}</a>\n\n"
+DIALOG_TEXT+="<b>Datenverzeichnis:</b>\n<tt>${CONFIG_DIR}</tt>"
+
+if [ -n "${SERIAL_WARNING}" ]; then
+	DIALOG_TEXT+="\n\n<span foreground=\"#f59e0b\">${SERIAL_WARNING}</span>"
+fi
+
+# Dialog offen halten; Klick auf "Beenden" oder Schliessen beendet RailControl sauber
+zenity --info \
+	--title="RailControl" \
+	--width=460 \
+	--ok-label="RailControl beenden" \
+	--text="${DIALOG_TEXT}" || true
+
+cleanup

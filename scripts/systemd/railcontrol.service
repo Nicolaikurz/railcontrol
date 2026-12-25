@@ -1,0 +1,20 @@
+[Unit]
+Description=RailControl Model Railway Control Server
+Documentation=https://www.railcontrol.org
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=__USER__
+Group=__USER__
+SupplementaryGroups=dialout
+Environment=APPIMAGE_EXTRACT_AND_RUN=1
+ExecStart=__APPIMAGE_PATH__ --headless
+Restart=on-failure
+RestartSec=5
+KillSignal=SIGINT
+TimeoutStopSec=15
+
+[Install]
+WantedBy=multi-user.target
