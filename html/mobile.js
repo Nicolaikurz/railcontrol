@@ -1852,12 +1852,12 @@
 			controlRowHtml = '<div style="margin-bottom:10px;"><div class="rc-section-label">' + escapeHtml(t('controlStation')) + '</div><select id="' + prefix + 'dctrl" class="rc-select">' + opts + '</select></div>';
 		}
 
-		const funcLabels = t('funcs');
 		let funcsHtml = '';
 		for (let i = 0; i < 6; i++) {
+			const sub = (i === 0) ? (t('funcs')[0] || 'Light') : '';
 			funcsHtml += '<button type="button" class="rc-func-btn' + (slot.functions[i] ? ' active' : '') + '" data-dfn="' + i + '">'
 				+ '<span class="rc-func-head">F' + i + '</span>'
-				+ '<span class="rc-func-sub">' + escapeHtml(funcLabels[i] || (t('funcPrefix') + ' ' + i)) + '</span>'
+				+ (sub ? '<span class="rc-func-sub">' + escapeHtml(sub) + '</span>' : '')
 				+ '</button>';
 		}
 
@@ -1891,26 +1891,30 @@
 			'  </div>',
 			'  <div class="rc-func-grid">' + funcsHtml + '</div>',
 			'</div>',
-			'<div class="rc-card">',
-			'  <h2 class="rc-card-title">&#128269; ' + escapeHtml(t('discoverTitle')) + '</h2>',
-			'  <div class="rc-discover-warn">&#9888; ' + escapeHtml(t('discoverWarn')) + '</div>',
-			'  <div class="rc-proto-grid" style="margin-bottom:4px;">',
-			'    <button type="button" class="rc-proto-btn" data-discover="DCC">' + escapeHtml(t('discoverDcc')) + '</button>',
-			'    <button type="button" class="rc-proto-btn" data-discover="MM">' + escapeHtml(t('discoverMm')) + '</button>',
-			'    <button type="button" class="rc-proto-btn" data-discover="mfx">' + escapeHtml(t('discoverMfx')) + '</button>',
-			'  </div>',
-			'  <div id="' + prefix + 'discover-fb" class="rc-feedback-msg">' + escapeHtml(state.discoverStatus) + '</div>',
+			'<div class="rc-card" style="padding:10px 12px;">',
+			'  <details class="rc-log-details">',
+			'    <summary><span>&#128269; ' + escapeHtml(t('discoverTitle')) + '</span><span style="color:var(--rc-text-muted);">&#9662;</span></summary>',
+			'    <div style="margin-top:10px;">',
+			'      <div class="rc-discover-warn">&#9888; ' + escapeHtml(t('discoverWarn')) + '</div>',
+			'      <div class="rc-proto-grid" style="margin-bottom:4px;">',
+			'        <button type="button" class="rc-proto-btn" data-discover="DCC">' + escapeHtml(t('discoverDcc')) + '</button>',
+			'        <button type="button" class="rc-proto-btn" data-discover="MM">' + escapeHtml(t('discoverMm')) + '</button>',
+			'        <button type="button" class="rc-proto-btn" data-discover="mfx">' + escapeHtml(t('discoverMfx')) + '</button>',
+			'      </div>',
+			'      <div id="' + prefix + 'discover-fb" class="rc-feedback-msg">' + escapeHtml(state.discoverStatus) + '</div>',
+			'    </div>',
+			'  </details>',
 			'</div>',
-			'<div class="rc-card">',
-			'  <h2 class="rc-card-title">' + escapeHtml(t('saveLocoTitle')) + '</h2>',
-			'  <input type="text" id="' + prefix + 'save-name" class="rc-input" placeholder="' + escapeHtml(t('saveLocoPlaceholder')) + '" style="margin-bottom:10px;">',
-			'  <button type="button" id="' + prefix + 'save-btn" class="rc-btn-primary">' + escapeHtml(t('saveLocoBtn')) + '</button>',
-			'  <div id="' + prefix + 'save-fb" class="rc-feedback-msg"></div>',
-			'</div>',
-			'<button type="button" id="' + prefix + 'goto-cv" class="rc-shortcut-banner">',
-			'  <span>' + escapeHtml(t('openCv')) + '</span>',
-			'  <span style="font-size:18px;color:var(--rc-text-muted);">&rsaquo;</span>',
-			'</button>'
+			'<div class="rc-card" style="padding:10px 12px;">',
+			'  <details class="rc-log-details">',
+			'    <summary><span>&#128190; ' + escapeHtml(t('saveLocoTitle')) + '</span><span style="color:var(--rc-text-muted);">&#9662;</span></summary>',
+			'    <div style="margin-top:10px;">',
+			'      <input type="text" id="' + prefix + 'save-name" class="rc-input" placeholder="' + escapeHtml(t('saveLocoPlaceholder')) + '" style="margin-bottom:8px;">',
+			'      <button type="button" id="' + prefix + 'save-btn" class="rc-btn-primary">' + escapeHtml(t('saveLocoBtn')) + '</button>',
+			'      <div id="' + prefix + 'save-fb" class="rc-feedback-msg"></div>',
+			'    </div>',
+			'  </details>',
+			'</div>'
 		].join('\n');
 
 		const ctrlSel = document.getElementById(prefix + 'dctrl');
@@ -2075,20 +2079,23 @@
 				});
 		});
 
-		document.getElementById(prefix + 'goto-cv').addEventListener('click', function () {
-			state.cv.address = slot.address;
-			if (isDesktopOrTablet()) {
-				state.cockpitMoreOpen = true;
-				applyLayout();
-			} else {
-				setActiveTab('more');
-			}
-			const cvDetails = document.getElementById('rc-cv-details');
-			if (cvDetails) {
-				cvDetails.open = true;
-				cvDetails.scrollIntoView({ behavior: 'smooth', block: 'start' });
-			}
-		});
+		const gotoCvBtn = document.getElementById(prefix + 'goto-cv');
+		if (gotoCvBtn) {
+			gotoCvBtn.addEventListener('click', function () {
+				state.cv.address = slot.address;
+				if (isDesktopOrTablet()) {
+					state.cockpitMoreOpen = true;
+					applyLayout();
+				} else {
+					setActiveTab('more');
+				}
+				const cvDetails = document.getElementById('rc-cv-details');
+				if (cvDetails) {
+					cvDetails.open = true;
+					cvDetails.scrollIntoView({ behavior: 'smooth', block: 'start' });
+				}
+			});
+		}
 	}
 
 	function setCvStatus(msg) {
