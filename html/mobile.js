@@ -1837,6 +1837,9 @@
 	}
 
 	function renderDirectSlot(container, slotName, slot, prefix, paneHeaderHtml) {
+		if (slot.protocol !== 'MM' && slot.protocol !== 'DCC') {
+			slot.protocol = 'DCC';
+		}
 		const cid = getDefaultControlId(slot);
 		const pct = Math.round((slot.speed / 1000) * 100);
 
@@ -1863,10 +1866,9 @@
 			'  <h2 class="rc-card-title">' + escapeHtml(t('directTitle')) + '</h2>',
 			controlRowHtml,
 			'  <div class="rc-section-label">' + escapeHtml(t('protocol')) + '</div>',
-			'  <div class="rc-proto-grid">',
+			'  <div class="rc-proto-grid" style="grid-template-columns:repeat(2,1fr);">',
 			'    <button type="button" class="rc-proto-btn' + (slot.protocol === 'MM' ? ' active' : '') + '" data-proto="MM">MM</button>',
 			'    <button type="button" class="rc-proto-btn' + (slot.protocol === 'DCC' ? ' active' : '') + '" data-proto="DCC">DCC</button>',
-			'    <button type="button" class="rc-proto-btn' + (slot.protocol === 'mfx' ? ' active' : '') + '" data-proto="mfx">mfx</button>',
 			'  </div>',
 			'  <div class="rc-section-label">' + escapeHtml(t('locoAddress')) + '</div>',
 			'  <div class="rc-addr-row">',
