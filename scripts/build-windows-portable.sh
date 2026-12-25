@@ -98,7 +98,7 @@ if command -v cygcheck >/dev/null 2>&1; then
 	done < <(cygcheck "${STAGE_DIR}/railcontrol.exe" | tr -d '\r' | sed 's/^[[:space:]]*//')
 fi
 
-OUT_ZIP="${OUTPUT_DIR}/RailControl-${VERSION}-windows-x64-portable.zip"
+OUT_ZIP="${OUTPUT_DIR}/RailControl-windows-x64-portable.zip"
 rm -f "${OUT_ZIP}"
 echo "==> Erzeuge ZIP-Archiv: ${OUT_ZIP}"
 (cd "$(dirname "${STAGE_DIR}")" && zip -9 -r "${OUT_ZIP}" "RailControl")

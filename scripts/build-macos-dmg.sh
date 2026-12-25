@@ -100,7 +100,7 @@ mkdir -p "${DMG_STAGE}"
 cp -R "${APP_BUNDLE}" "${DMG_STAGE}/RailControl.app"
 ln -s /Applications "${DMG_STAGE}/Applications"
 
-OUT_DMG="${OUTPUT_DIR}/RailControl-${VERSION}-macos-${ARCH}.dmg"
+OUT_DMG="${OUTPUT_DIR}/RailControl-macos-${ARCH}.dmg"
 rm -f "${OUT_DMG}"
 hdiutil create \
 	-volname "RailControl" \

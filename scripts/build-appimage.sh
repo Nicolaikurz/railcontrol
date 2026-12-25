@@ -172,8 +172,8 @@ if [ -z "${APPIMAGETOOL}" ]; then
 	fi
 fi
 
-# 5. AppImage erzeugen
-OUT_FILE="${OUTPUT_DIR}/RailControl-${VERSION}-${ARCH}.AppImage"
+# 5. AppImage erzeugen (fester Dateiname ohne Git-Hash fuer einfaches Ueberschreiben)
+OUT_FILE="${OUTPUT_DIR}/RailControl-${ARCH}.AppImage"
 TMP_OUT_FILE="${OUT_FILE}.tmp.$$"
 echo "==> Erzeuge AppImage: ${OUT_FILE}"
 
