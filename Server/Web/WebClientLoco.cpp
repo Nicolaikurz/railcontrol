@@ -250,7 +250,7 @@ namespace Server { namespace Web
 				json << ",";
 			}
 			firstControl = false;
-			json << "{\"id\":" << entry.first
+			json << "{\"id\":" << static_cast<unsigned int>(entry.first)
 				<< ",\"name\":\"" << EscapeJsonString(entry.second) << "\",\"protocols\":[";
 			const map<string,Protocol> protocols = manager.LocoProtocolsOfControl(entry.first);
 			bool firstProtocol = true;
@@ -284,10 +284,10 @@ namespace Server { namespace Web
 			firstLoco = false;
 			const Protocol proto = loco.GetProtocol();
 			const string protoName = Utils::Utils::ProtocolToString(proto);
-			json << "{\"id\":" << loco.GetLocoID()
+			json << "{\"id\":" << static_cast<unsigned int>(loco.GetLocoID())
 				<< ",\"name\":\"" << EscapeJsonString(loco.GetName()) << "\""
-				<< ",\"controlId\":" << loco.GetControlID()
-				<< ",\"address\":" << loco.GetAddress()
+				<< ",\"controlId\":" << static_cast<unsigned int>(loco.GetControlID())
+				<< ",\"address\":" << static_cast<unsigned int>(loco.GetAddress())
 				<< ",\"protocol\":" << static_cast<unsigned int>(proto)
 				<< ",\"protocolName\":\"" << EscapeJsonString(protoName) << "\""
 				<< ",\"speed\":" << loco.GetSpeed()
