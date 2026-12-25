@@ -313,6 +313,60 @@
 		{ cv: 29, min: 0, max: 255 }
 	];
 
+	const ICON_LABELS = {
+		de: {
+			2: 'Rangiergang', 3: 'ABV aus',
+			32: 'Licht', 33: 'Abblendlicht V', 34: 'Abblendlicht R', 35: 'Fernlicht V', 36: 'Fernlicht R',
+			37: 'Schlusslicht V', 38: 'Schlusslicht R', 39: 'Rangierlicht', 40: 'Blinklicht',
+			41: 'Innenlicht 1', 42: 'Innenlicht 2', 46: 'Führerstand 1', 47: 'Führerstand 2', 48: 'Führerstand',
+			52: 'Triebwerkslicht', 53: 'Feuerbüchse',
+			64: 'Rauch / Dampf', 65: 'Telex 1', 66: 'Telex 2', 67: 'Telex / Kupplung',
+			68: 'Pantograph 1', 69: 'Pantograph 2', 70: 'Pantograph', 83: 'Lüfter', 84: 'Bremse',
+			96: 'Sound aus', 97: 'Sound', 98: 'Fahrgeräusch', 99: 'Fahrgeräusch 2',
+			100: 'Motor 1', 101: 'Motor 2', 102: 'Bremsenquietschen', 103: 'Bremse 2', 104: 'Kurvenquietschen',
+			105: 'Horn', 106: 'Horn 2', 107: 'Pfeife', 108: 'Pfeife 2', 109: 'Glocke',
+			110: 'Bahnhofsansage', 111: 'Ansage 2', 112: 'Schaffnerpfiff', 113: 'Kohle schaufeln',
+			114: 'Wasser füllen', 115: 'Luftpumpe', 116: 'Wasserpumpe', 117: 'Türen öffnen', 118: 'Türen schließen'
+		},
+		en: {
+			2: 'Shunting', 3: 'Inertia off',
+			32: 'Light', 33: 'Low beam F', 34: 'Low beam R', 35: 'High beam F', 36: 'High beam R',
+			37: 'Tail light F', 38: 'Tail light R', 39: 'Shunt light', 40: 'Blinking',
+			41: 'Interior 1', 42: 'Interior 2', 46: 'Cab light 1', 47: 'Cab light 2', 48: 'Cab light',
+			52: 'Engine light', 53: 'Firebox',
+			64: 'Smoke', 65: 'Telex 1', 66: 'Telex 2', 67: 'Coupler',
+			68: 'Panto 1', 69: 'Panto 2', 70: 'Pantograph', 83: 'Fan', 84: 'Brake',
+			96: 'Mute', 97: 'Sound', 98: 'Running sound', 99: 'Running 2',
+			100: 'Engine 1', 101: 'Engine 2', 102: 'Brake squeal', 103: 'Brake 2', 104: 'Curve squeal',
+			105: 'Horn', 106: 'Horn 2', 107: 'Whistle', 108: 'Whistle 2', 109: 'Bell',
+			110: 'Announcement', 111: 'Announcement 2', 112: 'Conductor', 113: 'Shovel coal',
+			114: 'Fill water', 115: 'Air pump', 116: 'Water pump', 117: 'Open doors', 118: 'Close doors'
+		},
+		es: {
+			2: 'Maniobra', 3: 'Sin inercia',
+			32: 'Luz', 33: 'Luz corta D', 34: 'Luz corta T', 35: 'Luz larga D', 36: 'Luz larga T',
+			37: 'Luz trasera D', 38: 'Luz trasera T', 39: 'Luz maniobra', 40: 'Intermitente',
+			41: 'Interior 1', 42: 'Interior 2', 46: 'Cabina 1', 47: 'Cabina 2', 48: 'Cabina',
+			52: 'Luz motor', 53: 'Hogar',
+			64: 'Humo', 65: 'Enganche 1', 66: 'Enganche 2', 67: 'Enganche',
+			68: 'Pantógrafo 1', 69: 'Pantógrafo 2', 70: 'Pantógrafo', 83: 'Ventilador', 84: 'Freno',
+			96: 'Silencio', 97: 'Sonido', 98: 'Sonido marcha', 99: 'Marcha 2',
+			100: 'Motor 1', 101: 'Motor 2', 102: 'Frenado', 103: 'Freno 2', 104: 'Curva',
+			105: 'Bocina', 106: 'Bocina 2', 107: 'Silbato', 108: 'Silbato 2', 109: 'Campana',
+			110: 'Anuncio', 111: 'Anuncio 2', 112: 'Revisor', 113: 'Carbón',
+			114: 'Agua', 115: 'Bomba aire', 116: 'Bomba agua', 117: 'Abrir puertas', 118: 'Cerrar puertas'
+		}
+	};
+
+	function getFuncLabel(fn) {
+		const iconMap = ICON_LABELS[state.lang] || ICON_LABELS.en;
+		if (fn && fn.icon && iconMap[fn.icon]) {
+			return iconMap[fn.icon];
+		}
+		const funcLabels = t('funcs');
+		return funcLabels[fn.nr] || (t('funcPrefix') + ' ' + fn.nr);
+	}
+
 	function t(key) {
 		const dict = I18N[state.lang] || I18N.en;
 		return dict[key] !== undefined ? dict[key] : (I18N.en[key] || key);
@@ -811,14 +865,13 @@
 				+ '</button>';
 		});
 
-		const funcLabels = t('funcs');
 		const funcs = (loco.functions && loco.functions.length > 0)
 			? loco.functions
 			: [0, 1, 2, 3, 4, 5].map(function (nr) { return { nr: nr, type: 1, state: false }; });
 
 		let funcsHtml = '';
 		funcs.forEach(function (fn) {
-			const lbl = funcLabels[fn.nr] || (t('funcPrefix') + ' ' + fn.nr);
+			const lbl = getFuncLabel(fn);
 			funcsHtml += '<button type="button" class="rc-func-btn' + (fn.state ? ' active' : '') + '" data-fn="' + fn.nr + '" data-type="' + (fn.type || 1) + '">'
 				+ '<span class="rc-func-head">F' + fn.nr + '</span>'
 				+ '<span class="rc-func-sub">' + escapeHtml(lbl) + '</span>'
@@ -1440,12 +1493,42 @@
 
 		if (window.updater && typeof window.updater.addEventListener === 'function') {
 			window.updater.addEventListener('message', function (event) {
-				if (!event || !event.data || event.data.indexOf('command=program') === -1) return;
+				if (!event || !event.data) return;
 				const map = {};
 				event.data.split(';').forEach(function (pair) {
 					const idx = pair.indexOf('=');
 					if (idx > 0) map[pair.slice(0, idx)] = pair.slice(idx + 1);
 				});
+
+				// Automatisch neue/geaenderte Loks (inkl. neu erkannter mfx-Loks!) sofort laden
+				if (map.command === 'locosettings' || map.command === 'locodelete') {
+					refreshUiStatus();
+					return;
+				}
+
+				// Live-Sync fuer Geschwindigkeit, Richtung & Funktionen (z. B. von MS2)
+				if (map.command === 'locospeed' || map.command === 'locoorientation' || map.command === 'locofunction') {
+					const locoId = parseInt(map.loco, 10);
+					const loco = state.locos.find(function (l) { return l.id === locoId; });
+					if (loco) {
+						if (map.command === 'locospeed' && map.speed !== undefined) {
+							loco.speed = parseInt(map.speed, 10) || 0;
+						} else if (map.command === 'locoorientation' && map.orientation !== undefined) {
+							loco.orientation = (map.orientation === 'right' || map.orientation === '1' || map.orientation === 'true') ? 1 : 0;
+						} else if (map.command === 'locofunction' && map.function !== undefined) {
+							const fnNr = parseInt(map.function, 10);
+							const fnOn = (map.on === 'true' || map.on === '1');
+							const fnObj = (loco.functions || []).find(function (f) { return f.nr === fnNr; });
+							if (fnObj) fnObj.state = fnOn;
+						}
+						if (state.uiMode === 'modern') {
+							if (state.slots.left.mode === 'loco' && state.slots.left.locoId === locoId) renderLocoPane('left');
+							if (state.slots.right.mode === 'loco' && state.slots.right.locoId === locoId) renderLocoPane('right');
+						}
+					}
+					return;
+				}
+
 				if (map.command === 'program' && map.cv !== undefined && map.value !== undefined) {
 					const cvNum = parseInt(map.cv, 10);
 					const cvVal = parseInt(map.value, 10);

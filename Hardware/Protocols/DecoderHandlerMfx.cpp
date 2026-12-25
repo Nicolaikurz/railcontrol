@@ -719,18 +719,33 @@ namespace Hardware { namespace Protocols
 		}
 
 		DataModel::LocoConfig loco(LocoTypeLoco);
-		loco.SetName(decoder.name.empty() ? MfxFallbackName(decoder.sid) : decoder.name);
+		const string locoName = decoder.name.empty() ? MfxFallbackName(decoder.sid) : decoder.name;
+		loco.SetName(locoName);
 		loco.SetControlID(controlID);
 		loco.SetProtocol(ProtocolMFX);
 		loco.SetAddress(decoder.sid);
 		loco.SetMfxUid(decoder.uid);
 		loco.SetServerAddress(loco.GetLocoID());
-		const std::vector<DataModel::LocoFunctionEntry> functions = decoder.GetLocoFunctions();
-		if (!functions.empty())
+		std::vector<DataModel::LocoFunctionEntry> functions = decoder.GetLocoFunctions();
+		if (functions.empty())
 		{
-			loco.SetFunctionStates(functions);
+			DataModel::LocoFunctionEntry light;
+			light.nr = 0;
+			light.type = DataModel::LocoFunctionTypePermanent;
+			light.icon = DataModel::LocoFunctionIconLight;
+			light.timer = 0;
+			light.state = DataModel::LocoFunctionStateOff;
+			functions.push_back(light);
 		}
+		loco.SetFunctionStates(functions);
 		string result;
-		manager->LocoSave(loco, result);
+		if (manager->LocoSave(loco, result))
+		{
+			logger->Info("mfx-Lok '{0}' (Adresse {1}, {2} Funktionen) automatisch uebernommen", locoName, decoder.sid, functions.size());
+		}
+		else
+		{
+			logger->Info("mfx-Lok '{0}' konnte nicht gespeichert werden: {1}", locoName, result);
+		}
 	}
 }} // namespace
