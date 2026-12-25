@@ -653,24 +653,32 @@ body.rc-modern-ui #infobox .infoboxerror {
 
 	.rc-topbar {
 		display: grid;
-		grid-template-columns: auto minmax(0, 1fr) auto;
+		grid-template-columns: auto minmax(0, 1fr) auto minmax(0, 1fr) auto;
 		align-items: center;
 		gap: 12px;
 		flex-wrap: nowrap;
 	}
 
-	.rc-topbar-center {
-		justify-content: center;
-		flex-wrap: wrap;
-		gap: 8px 12px;
+	.rc-topbar .rc-conn-status {
+		justify-self: end;
+		justify-content: flex-end;
+	}
+
+	.rc-topbar .rc-cockpit-center {
+		justify-self: center;
+	}
+
+	.rc-topbar .rc-brand {
+		display: block;
+		justify-self: start;
+		font-size: 16px;
+		font-weight: 700;
+		color: #e2e8f0;
+		white-space: nowrap;
 	}
 
 	.rc-cockpit-group {
 		display: inline-flex;
-	}
-
-	.rc-topbar .rc-brand {
-		display: none;
 	}
 }
 
