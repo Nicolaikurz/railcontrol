@@ -24,6 +24,7 @@
 		uiMode: localStorage.getItem(STORAGE_UI_MODE) || 'modern',
 		activeTab: localStorage.getItem(STORAGE_TAB) || 'control',
 		booster: false,
+		mfxMasterEnabled: true,
 		controls: [],
 		locos: [],
 		selectedLocoId: parseInt(localStorage.getItem(STORAGE_LOCO) || '0', 10) || 0,
@@ -687,6 +688,16 @@
 			'      <span class="rc-switch-slider"></span>',
 			'    </label>',
 			'  </div>',
+			'  <div class="rc-toggle-row" style="margin-top:14px;padding-top:12px;border-top:1px solid var(--rc-border);">',
+			'    <div>',
+			'      <div style="font-weight:700;font-size:15px;">mfx-Master aktivieren (Stand-alone)</div>',
+			'      <div style="font-size:12px;color:var(--rc-text-muted);margin-top:2px;">Automatisch passiv sobald eine MS2/CS2 am CAN-Bus erkannt wird</div>',
+			'    </div>',
+			'    <label class="rc-switch">',
+			'      <input type="checkbox" id="rc-mfx-master-toggle"' + (state.mfxMasterEnabled ? ' checked' : '') + '>',
+			'      <span class="rc-switch-slider"></span>',
+			'    </label>',
+			'  </div>',
 			'</div>',
 			'<div class="rc-card">',
 			'  <h2 class="rc-card-title">Einstellungen &amp; Verwaltung</h2>',
@@ -713,6 +724,14 @@
 			setUiMode(e.target.checked ? 'legacy' : 'modern');
 		});
 
+		const mfxToggle = document.getElementById('rc-mfx-master-toggle');
+		if (mfxToggle) {
+			mfxToggle.addEventListener('change', function (e) {
+				state.mfxMasterEnabled = !!e.target.checked;
+				sendCmd('/?cmd=mfxmaster&on=' + (state.mfxMasterEnabled ? '1' : '0'));
+			});
+		}
+
 		panel.querySelectorAll('[data-popup]').forEach(function (btn) {
 			btn.addEventListener('click', function () {
 				const cmd = btn.getAttribute('data-popup');
@@ -734,6 +753,9 @@
 				}
 				const data = JSON.parse(text.slice(start, end + 1));
 				state.booster = !!data.booster;
+				if (typeof data.mfxMasterEnabled === 'boolean') {
+					state.mfxMasterEnabled = data.mfxMasterEnabled;
+				}
 				state.controls = Array.isArray(data.controls) ? data.controls : [];
 				state.locos = Array.isArray(data.locos) ? data.locos : [];
 				updateConnectionHeader();

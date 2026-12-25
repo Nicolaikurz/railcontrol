@@ -91,30 +91,115 @@ namespace Hardware { namespace Protocols
 		Wait(1);
 
 		bool verifySent = false;
-		while (run && (!hasCs2Main || isCs2MainEmulation))
+		bool loksRequested = false;
+		while (run)
 		{
+			UpdateCanParticipants();
 			SendBootloaderCan();
 			Utils::Utils::SleepForMilliseconds(100);
 			SendPing();
-			if (isCs2MainEmulation)
+			if (IsMfxMasterActive())
 			{
-				// The MS2 starts discovery with a one-byte, zero-range request.
-				// Initiate it once after the booster is on so the Gleisbox can report new mfx UIDs.
+				// Stand-alone Gleisbox without MS2/CS2: verify known mfx locos and start discovery once booster is ON.
 				if (!verifySent && manager->Booster() == BoosterStateGo)
 				{
 					Wait(1);
 					VerifyAllMfxLocos();
+					SendMfxDiscovery();
 					verifySent = true;
+				}
+			}
+			else
+			{
+				// Passive/Slave mode (MS2 or CS2 detected, or mfx-Master disabled): stay strictly passive.
+				if (verifySent)
+				{
+					verifySent = false;
+					pendingMfxBindings.clear();
+					const std::lock_guard<std::mutex> lock(pendingMfxVerificationsMutex);
+					pendingMfxVerifications.clear();
+				}
+				if (hasCs2Main && !isCs2MainEmulation && !loksRequested)
+				{
+					RequestLoks();
+					loksRequested = true;
 				}
 			}
 			Wait(20);
 		}
 
-		if (run && hasCs2Main && !isCs2MainEmulation)
-		{
-			RequestLoks();
-		}
 		logger->Info(Languages::TextTerminatingPingSender);
+	}
+
+	bool MaerklinCANCommon::IsMfxMasterActive() const
+	{
+		return isCs2MainEmulation
+			&& !hasCs2Main
+			&& !hasMs2
+			&& manager->GetMfxMasterEnabled();
+	}
+
+	void MaerklinCANCommon::UpdateCanParticipants()
+	{
+		const std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now();
+		const std::chrono::seconds timeout(45);
+		bool detectedCs2Main = false;
+		bool detectedMs2 = false;
+		{
+			const std::lock_guard<std::mutex> lock(canParticipantsMutex);
+			for (std::map<CanUid,CanParticipant>::iterator it = canParticipants.begin(); it != canParticipants.end(); )
+			{
+				if ((now - it->second.lastSeen) > timeout)
+				{
+					it = canParticipants.erase(it);
+					continue;
+				}
+				if (it->second.deviceType == CanDeviceCs2Main)
+				{
+					detectedCs2Main = true;
+				}
+				if (IsMs2DeviceType(it->second.deviceType))
+				{
+					detectedMs2 = true;
+				}
+				++it;
+			}
+		}
+
+		const bool prevMs2 = hasMs2.exchange(detectedMs2);
+		hasCs2Main = detectedCs2Main;
+		if (detectedMs2 && !prevMs2)
+		{
+			logger->Info("CAN-Bus: MS2 erkannt -> wechsle in Passiv-/Slave-Modus (keine eigenen mfx-Discovery/Bind-Befehle)");
+		}
+		else if (!detectedMs2 && prevMs2)
+		{
+			logger->Info("CAN-Bus: MS2 nicht mehr aktiv (Timeout) -> Stand-alone Gleisbox-Betrieb");
+		}
+
+		const bool activeMaster = IsMfxMasterActive();
+		if (!mfxMasterStateLogged || (activeMaster != lastLoggedMfxMasterActive))
+		{
+			mfxMasterStateLogged = true;
+			lastLoggedMfxMasterActive = activeMaster;
+			if (activeMaster)
+			{
+				logger->Info("mfx-Modus: mfx-Master aktiv (Stand-alone Gleisbox)");
+			}
+			else
+			{
+				logger->Info("mfx-Modus: Passiv-/Slave-Modus aktiv");
+			}
+		}
+	}
+
+	void MaerklinCANCommon::SendMfxDiscovery()
+	{
+		unsigned char buffer[CANCommandBufferLength];
+		CreateCommandHeader(buffer, CanCommandDiscovery, CanResponseCommand, 1);
+		buffer[5] = 0x00;
+		SendInternal(buffer);
+		logger->Info("mfx Discovery gestartet (Stand-alone mfx-Master)");
 	}
 
 	void MaerklinCANCommon::CreateCommandHeader(unsigned char* const buffer,
@@ -775,7 +860,7 @@ namespace Hardware { namespace Protocols
 		}
 		logger->Debug(Languages::TextMaerklinCANFrameReceived, "Discovery", details);
 		// DLC 6 contains an intermediate ASK; only DLC 5 reports a complete UID.
-		if (!isCs2MainEmulation || (length != 5))
+		if (!IsMfxMasterActive() || (length != 5))
 		{
 			return;
 		}
@@ -818,9 +903,13 @@ namespace Hardware { namespace Protocols
 		{
 			const uint32_t uid = Utils::Integer::DataBigEndianToInt(buffer + 5);
 			const uint16_t sid = Utils::Integer::DataBigEndianToShort(buffer + 9);
-			details += ", mfxUid=0x" + Utils::Integer::IntegerToHex(uid, 8)
-				+ ", mfxSid=0x" + Utils::Integer::IntegerToHex(sid, 4)
+			const string uidHex = Utils::Integer::IntegerToHex(uid, 8);
+			const string sidHex = Utils::Integer::IntegerToHex(sid, 4);
+			details += ", mfxUid=0x" + uidHex
+				+ ", mfxSid=0x" + sidHex
 				+ " (" + std::to_string(sid) + ")";
+			// Stufe 1: Passives Logging immer auf Info-Ebene aktiv
+			logger->Info("mfx Bind erkannt: UID=0x{0}, mfx-Adresse={1} (0x{2})", uidHex, sid, sidHex);
 		}
 		else
 		{
@@ -828,7 +917,7 @@ namespace Hardware { namespace Protocols
 		}
 		logger->Debug(Languages::TextMaerklinCANFrameReceived, "MFX Bind", details);
 
-		if (!isCs2MainEmulation || ParseLength(buffer) != 6)
+		if (!IsMfxMasterActive() || ParseLength(buffer) != 6)
 		{
 			return;
 		}
@@ -877,7 +966,7 @@ namespace Hardware { namespace Protocols
 			details += ", unsupported verify length";
 		}
 		logger->Debug(Languages::TextMaerklinCANFrameReceived, "MFX Verify", details);
-		if (!isCs2MainEmulation
+		if (!IsMfxMasterActive()
 			|| (ParseResponse(buffer) != CanResponseResponse)
 			|| ((length != 6) && (length != 7)))
 		{
@@ -1029,11 +1118,12 @@ namespace Hardware { namespace Protocols
 		sendBuffer[9] = EmulateCS2VersionMajor;
 		sendBuffer[10] = EmulateCS2VersionMinor;
 
-		// CS2 device type: Main = 0xffff, Secondary = 0xfff0
+		// CS2 device type: Main = 0xffff (only when active mfx-Master), Secondary = 0xfff0
+		const bool respondAsMain = IsMfxMasterActive();
 		sendBuffer[11] = 0xff;
-		sendBuffer[12] = isCs2MainEmulation ? 0xff : 0xf0;
+		sendBuffer[12] = respondAsMain ? 0xff : 0xf0;
 		SendInternal(sendBuffer);
-		logger->Debug(Languages::TextSendingPingResponse, Utils::Integer::IntegerToHex(uid, 8),  Languages::GetText(isCs2MainEmulation ? Languages::TextCS2MainDevice : Languages::TextCS2SecondaryDevice));
+		logger->Debug(Languages::TextSendingPingResponse, Utils::Integer::IntegerToHex(uid, 8), Languages::GetText(respondAsMain ? Languages::TextCS2MainDevice : Languages::TextCS2SecondaryDevice));
 	}
 
 	void MaerklinCANCommon::ParseCommandBootloaderCan(const unsigned char* const buffer)
@@ -1548,11 +1638,18 @@ namespace Hardware { namespace Protocols
 
 	void MaerklinCANCommon::ParseResponsePing(const unsigned char* const buffer)
 	{
-		const uint16_t deviceType = Utils::Integer::DataBigEndianToShort(buffer + 11);
-		if (deviceType == CanDeviceCs2Main)
+		if (ParseLength(buffer) != 8)
 		{
-			hasCs2Main = true;
+			return;
 		}
+		const CanUid participantUid = Utils::Integer::DataBigEndianToInt(buffer + 5);
+		const uint16_t deviceType = Utils::Integer::DataBigEndianToShort(buffer + 11);
+		if (participantUid != uid)
+		{
+			const std::lock_guard<std::mutex> lock(canParticipantsMutex);
+			canParticipants[participantUid] = { deviceType, std::chrono::steady_clock::now() };
+		}
+		UpdateCanParticipants();
 		const string hash = Utils::Integer::IntegerToHex(Utils::Integer::DataBigEndianToShort(buffer + 2));
 		const unsigned char deviceId = buffer[8];
 		const unsigned char majorVersion = buffer[9];

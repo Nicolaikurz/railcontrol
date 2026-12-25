@@ -735,6 +735,13 @@ class Manager
 			return autoAddFeedback;
 		}
 
+		inline bool GetMfxMasterEnabled() const
+		{
+			return mfxMasterEnabled;
+		}
+
+		void SetMfxMasterEnabled(const bool enabled);
+
 		inline bool GetStopOnFeedbackInFreeTrack() const
 		{
 			return stopOnFeedbackInFreeTrack;
@@ -1263,6 +1270,7 @@ class Manager
 		DataModel::AccessoryPulseDuration defaultAccessoryDuration;
 		bool executeAccessory;
 		bool autoAddFeedback;
+		bool mfxMasterEnabled;
 		bool stopOnFeedbackInFreeTrack;
 		DataModel::SelectRouteApproach selectRouteApproach;
 		DataModel::Loco::NrOfTracksToReserve nrOfTracksToReserve;

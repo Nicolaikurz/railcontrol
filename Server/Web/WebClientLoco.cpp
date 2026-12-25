@@ -75,6 +75,7 @@ namespace Server { namespace Web
 		commands.Add("locodirectspeed", [this](const Arguments& arguments) { HandleLocoDirectSpeed(arguments); });
 		commands.Add("locodirectorientation", [this](const Arguments& arguments) { HandleLocoDirectOrientation(arguments); });
 		commands.Add("locodirectfunction", [this](const Arguments& arguments) { HandleLocoDirectFunction(arguments); });
+		commands.Add("mfxmaster", [this](const Arguments& arguments) { HandleMfxMaster(arguments); });
 		commands.Add("uistatus", [this](const Arguments&) { HandleUiStatus(); });
 	}
 
@@ -197,10 +198,19 @@ namespace Server { namespace Web
 		client.ReplyHtmlWithHeaderAndParagraph(ok ? "Direct function set" : "Direct function failed");
 	}
 
+	void WebClientLoco::HandleMfxMaster(const map<string, string>& arguments)
+	{
+		const bool enabled = Utils::Utils::GetBoolMapEntry(arguments, "on", true);
+		manager.SetMfxMasterEnabled(enabled);
+		client.ReplyHtmlWithHeaderAndParagraph(enabled ? "mfx-Master enabled" : "mfx-Master disabled");
+	}
+
 	void WebClientLoco::HandleUiStatus()
 	{
 		std::ostringstream json;
-		json << "{\"booster\":" << (manager.Booster() == BoosterStateGo ? "true" : "false") << ",\"controls\":[";
+		json << "{\"booster\":" << (manager.Booster() == BoosterStateGo ? "true" : "false")
+			<< ",\"mfxMasterEnabled\":" << (manager.GetMfxMasterEnabled() ? "true" : "false")
+			<< ",\"controls\":[";
 
 		const map<ControlID,string> controlNames = manager.ControlListNames(Hardware::CapabilityLoco);
 		bool firstControl = true;

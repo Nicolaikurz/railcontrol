@@ -21,6 +21,7 @@ along with RailControl; see the file LICENCE. If not see
 #pragma once
 
 #include <atomic>
+#include <chrono>
 #include <map>
 #include <mutex>
 
@@ -95,6 +96,9 @@ namespace Hardware { namespace Protocols
 				hash(CalcHash(this->uid)),
 				mfxCounter(0),
 				hasCs2Main(false),
+				hasMs2(false),
+				lastLoggedMfxMasterActive(false),
+				mfxMasterStateLogged(false),
 				isCs2MainEmulation(isCs2MainEmulation)
 			{
 				logger->Debug(Languages::TextMaerklinCanStarting, uid, Utils::Integer::IntegerToHex(hash, 4), Languages::GetOnOff(isCs2MainEmulation));
@@ -450,7 +454,17 @@ namespace Hardware { namespace Protocols
 			void PingSender();
 			void SendPing();
 			void SendBootloaderCan();
+			void SendMfxDiscovery();
 			void VerifyAllMfxLocos();
+			void UpdateCanParticipants();
+			bool IsMfxMasterActive() const;
+			static inline bool IsMs2DeviceType(const uint16_t deviceType)
+			{
+				return (deviceType == CanDeviceMs2)
+					|| (deviceType == CanDeviceMs2_2)
+					|| (deviceType == CanDeviceMs2_3)
+					|| (deviceType == CanDeviceMs2_4);
+			}
 			Address RegisterMfxDiscovery(const MfxUid mfxUid);
 			bool IsPendingMfxBinding(const MfxUid mfxUid, const Address sid) const;
 			void SendMfxBind(const MfxUid mfxUid, const Address sid);
@@ -463,13 +477,25 @@ namespace Hardware { namespace Protocols
 			}
 			virtual void Send(const unsigned char* buffer) = 0;
 
+			struct CanParticipant
+			{
+				uint16_t deviceType;
+				std::chrono::steady_clock::time_point lastSeen;
+			};
+
 			CanUid uid;
 			CanHash hash;
 			MfxCounter mfxCounter;
 			std::atomic_bool hasCs2Main; // true if a CS2 main station is detected on the CAN bus
+			std::atomic_bool hasMs2; // true if an MS2 is detected on the CAN bus
+			bool lastLoggedMfxMasterActive;
+			bool mfxMasterStateLogged;
 			const bool isCs2MainEmulation; // true if this is a CS2 main station emulation (e.g. for a CS2 secondary station or an MS2)
 			std::thread receiverThread;
 			std::thread pingThread;
+
+			std::mutex canParticipantsMutex;
+			std::map<CanUid,CanParticipant> canParticipants;
 
 			std::vector<struct CanFile> canFiles;
 			std::map<CanHash,ConfigRequest> configRequests;

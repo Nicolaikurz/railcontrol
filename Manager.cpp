@@ -67,6 +67,7 @@ Manager::Manager(Config& config)
 	defaultAccessoryDuration(DataModel::DefaultAccessoryPulseDuration),
 	executeAccessory(true),
 	autoAddFeedback(false),
+	mfxMasterEnabled(true),
 	stopOnFeedbackInFreeTrack(true),
 	selectRouteApproach(DataModel::SelectRouteRandom),
 	nrOfTracksToReserve(DataModel::Loco::ReserveOne),
@@ -105,6 +106,13 @@ Manager::Manager(Config& config)
 	defaultAccessoryDuration = Utils::Integer::StringToInteger(storage->GetSetting("DefaultAccessoryDuration"), 250);
 	executeAccessory = Utils::Utils::StringToBool(storage->GetSetting("ExecuteAccessory"), true);
 	autoAddFeedback = Utils::Utils::StringToBool(storage->GetSetting("AutoAddFeedback"));
+	{
+		const std::string mfxMasterSetting = storage->GetSetting("MfxMasterEnabled");
+		if (!mfxMasterSetting.empty())
+		{
+			mfxMasterEnabled = Utils::Utils::StringToBool(mfxMasterSetting);
+		}
+	}
 	stopOnFeedbackInFreeTrack = Utils::Utils::StringToBool(storage->GetSetting("StopOnFeedbackInFreeTrack"), true);
 	selectRouteApproach = static_cast<DataModel::SelectRouteApproach>(Utils::Integer::StringToInteger(storage->GetSetting("SelectRouteApproach")));
 	nrOfTracksToReserve = static_cast<DataModel::Loco::NrOfTracksToReserve>(Utils::Integer::StringToInteger(storage->GetSetting("NrOfTracksToReserve"), 2));
@@ -5989,6 +5997,17 @@ bool Manager::SettingsSave(const Languages::Language language,
 	storage->SaveSetting("SelectRouteApproach", std::to_string(static_cast<int>(selectRouteApproach)));
 	storage->SaveSetting("NrOfTracksToReserve", std::to_string(static_cast<int>(nrOfTracksToReserve)));
 	return true;
+}
+
+void Manager::SetMfxMasterEnabled(const bool enabled)
+{
+	mfxMasterEnabled = enabled;
+	if (!storage)
+	{
+		return;
+	}
+	Storage::TransactionGuard guard(storage);
+	storage->SaveSetting("MfxMasterEnabled", std::to_string(mfxMasterEnabled));
 }
 
 void Manager::DebounceWorker()
