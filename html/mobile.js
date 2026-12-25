@@ -146,6 +146,7 @@
 			discoverFound: 'Lok erkannt',
 			multiUnitBadge: 'Traktion',
 			coupleTitle: 'Koppeln / Steuerwagen',
+			coupleSelectPlaceholder: '+ Lok / Steuerwagen zum Koppeln wählen…',
 			coupleBtn: 'Koppeln',
 			coupledBtn: 'Gekoppelt',
 			coupleEmpty: 'Lege z. B. Steuerwagen 1 & 2 an, um sie mit 1 Klick an jede Lok zu koppeln und Lichter einzeln zu syncen.',
@@ -294,6 +295,7 @@
 			discoverFound: 'Loco detected',
 			multiUnitBadge: 'Consist',
 			coupleTitle: 'Coupling / Cab Car',
+			coupleSelectPlaceholder: '+ Select loco / cab car to couple…',
 			coupleBtn: 'Couple',
 			coupledBtn: 'Coupled',
 			coupleEmpty: 'Add e.g. Cab Car 1 & 2 to couple them to any locomotive with 1 click and sync lights individually.',
@@ -442,6 +444,7 @@
 			discoverFound: 'Locomotora detectada',
 			multiUnitBadge: 'Tracción',
 			coupleTitle: 'Acoplar / Coche piloto',
+			coupleSelectPlaceholder: '+ Elegir loco / coche piloto para acoplar…',
 			coupleBtn: 'Acoplar',
 			coupledBtn: 'Acoplado',
 			coupleEmpty: 'Añade p. ej. Coche piloto 1 y 2 para acoplarlos a cualquier locomotora con 1 clic y sincronizar las luces.',
@@ -1544,33 +1547,38 @@
 		const linkedByLocoId = {};
 		linkedPartners.forEach(function (p) { linkedByLocoId[p.locoId] = p; });
 
+		const uncoupledLocos = otherSavedLocos.filter(function (l) { return !linkedByLocoId[l.id]; });
+		let coupleSelectHtml = '';
+		if (uncoupledLocos.length > 0) {
+			let opts = '<option value="">' + escapeHtml(t('coupleSelectPlaceholder')) + '</option>';
+			uncoupledLocos.forEach(function (l) {
+				opts += '<option value="' + l.id + '">' + escapeHtml(l.name) + ' (#' + l.address + ' ' + escapeHtml(l.protocolName) + ')</option>';
+			});
+			coupleSelectHtml = '<select id="' + prefix + 'couple-select" class="rc-select" style="margin-bottom:' + (linkedPartners.length > 0 ? '8px' : '0') + ';">' + opts + '</select>';
+		} else if (otherSavedLocos.length === 0) {
+			coupleSelectHtml = '<p style="color:var(--rc-text-muted);font-size:12px;margin:0;">' + escapeHtml(t('noLocoDesc')) + '</p>';
+		}
+
 		let partnerListHtml = '';
-		if (otherSavedLocos.length === 0) {
-			partnerListHtml = '<p style="color:var(--rc-text-muted);font-size:12px;margin:0;">' + escapeHtml(t('noLocoDesc')) + '</p>';
-		} else {
-			partnerListHtml = '<div class="rc-partner-list" style="margin-bottom:0;">' + otherSavedLocos.map(function (l) {
-				const link = linkedByLocoId[l.id] || null;
-				const isCoupled = !!link;
+		if (linkedPartners.length > 0) {
+			partnerListHtml = '<div class="rc-partner-list" style="margin-bottom:0;">' + linkedPartners.map(function (link) {
+				const l = link.loco;
 				return [
-					'<div class="rc-partner-item' + (isCoupled ? ' coupled' : '') + '">',
-					'  <div class="rc-partner-top" style="margin-bottom:' + (isCoupled ? '6px' : '0') + ';">',
+					'<div class="rc-partner-item coupled">',
+					'  <div class="rc-partner-top" style="margin-bottom:6px;">',
 					'    <div class="rc-partner-info">',
-					'      <div class="rc-partner-name">' + escapeHtml(l.name) + '</div>',
-					'      <div class="rc-partner-meta">#' + l.address + ' &middot; ' + escapeHtml(l.protocolName) + '</div>',
+					'      <div class="rc-partner-name">' + escapeHtml(link.name) + '</div>',
+					'      <div class="rc-partner-meta">#' + (l ? l.address : '') + ' &middot; ' + escapeHtml(l ? l.protocolName : '') + '</div>',
 					'    </div>',
 					'    <div class="rc-partner-top-actions">',
-					'      <button type="button" class="rc-couple-toggle-btn' + (isCoupled ? ' coupled' : '') + '" data-ctoggle="' + l.id + '">' + (isCoupled ? ('&#10003; ' + escapeHtml(t('coupledBtn'))) : ('&#128279; ' + escapeHtml(t('coupleBtn')))) + '</button>',
+					'      <button type="button" class="rc-partner-del-btn" data-ctoggle="' + link.locoId + '" title="' + escapeHtml(t('coupledBtn')) + '">&times;</button>',
 					'    </div>',
 					'  </div>',
-					(isCoupled
-						? [
-							'  <div class="rc-partner-sync-row">',
-							'    <button type="button" class="rc-mini-sync-btn' + (link.syncSpeed ? ' flag-active' : '') + '" data-cspeed="' + l.id + '">+ ' + escapeHtml(t('speed')) + '</button>',
-							'    <button type="button" class="rc-mini-sync-btn' + (link.invertDir ? ' flag-active' : '') + '" data-cinv="' + l.id + '">&#8644; ' + escapeHtml(t('coupleInvShort')) + '</button>',
-							'    <button type="button" class="rc-mini-sync-btn" data-csingle-dir="' + l.id + '">' + (l.orientation ? '&rsaquo;' : '&lsaquo;') + ' &#8644; ' + escapeHtml(t('coupleDirFlip')) + '</button>',
-							'  </div>'
-						].join('\n')
-						: ''),
+					'  <div class="rc-partner-sync-row">',
+					'    <button type="button" class="rc-mini-sync-btn' + (link.syncSpeed ? ' flag-active' : '') + '" data-cspeed="' + link.locoId + '">+ ' + escapeHtml(t('speed')) + '</button>',
+					'    <button type="button" class="rc-mini-sync-btn' + (link.invertDir ? ' flag-active' : '') + '" data-cinv="' + link.locoId + '">&#8644; ' + escapeHtml(t('coupleInvShort')) + '</button>',
+					'    <button type="button" class="rc-mini-sync-btn" data-csingle-dir="' + link.locoId + '">' + (l && l.orientation ? '&rsaquo;' : '&lsaquo;') + ' &#8644; ' + escapeHtml(t('coupleDirFlip')) + '</button>',
+					'  </div>',
 					'</div>'
 				].join('\n');
 			}).join('') + '</div>';
@@ -1582,6 +1590,7 @@
 			'    <h2 class="rc-card-title">&#128279; ' + escapeHtml(t('coupleTitle')) + '</h2>',
 			(linkedPartners.length > 0 ? '    <span class="rc-couple-count">' + linkedPartners.length + ' ' + escapeHtml(t('coupledBtn')) + '</span>' : ''),
 			'  </div>',
+			coupleSelectHtml,
 			partnerListHtml,
 			'</div>'
 		].join('\n');
@@ -1759,7 +1768,17 @@
 			});
 		});
 
-		// Event-Handler fuer einfaches Koppeln direkt aus der Lok-Liste
+		// Event-Handler fuer einfaches Koppeln per Dropdown
+		const coupleSel = document.getElementById(prefix + 'couple-select');
+		if (coupleSel) {
+			coupleSel.addEventListener('change', function () {
+				const targetId = parseInt(coupleSel.value, 10);
+				if (!targetId) return;
+				toggleLinkedLoco(loco.id, targetId);
+				renderLocoPane(slotName);
+			});
+		}
+
 		container.querySelectorAll('[data-ctoggle]').forEach(function (btn) {
 			btn.addEventListener('click', function () {
 				const targetId = parseInt(btn.getAttribute('data-ctoggle'), 10);
