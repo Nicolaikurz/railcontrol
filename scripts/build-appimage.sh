@@ -174,11 +174,15 @@ fi
 
 # 5. AppImage erzeugen
 OUT_FILE="${OUTPUT_DIR}/RailControl-${VERSION}-${ARCH}.AppImage"
+TMP_OUT_FILE="${OUT_FILE}.tmp.$$"
 echo "==> Erzeuge AppImage: ${OUT_FILE}"
 
-# APPIMAGE_EXTRACT_AND_RUN=1 erlaubt den Bau auch in Containern ohne FUSE
-ARCH="${ARCH}" APPIMAGE_EXTRACT_AND_RUN=1 "${APPIMAGETOOL}" "${APPDIR}" "${OUT_FILE}"
-chmod +x "${OUT_FILE}"
+# In temporaere Datei schreiben und atomar verschieben, damit ein noch laufendes
+# AppImage mit gleichem Namen kein 'Text file busy' (ETXTBSY) ausloest.
+# APPIMAGE_EXTRACT_AND_RUN=1 erlaubt den Bau auch in Containern ohne FUSE.
+ARCH="${ARCH}" APPIMAGE_EXTRACT_AND_RUN=1 "${APPIMAGETOOL}" "${APPDIR}" "${TMP_OUT_FILE}"
+chmod +x "${TMP_OUT_FILE}"
+mv -f "${TMP_OUT_FILE}" "${OUT_FILE}"
 
 # 6. Kompatibilitaets-Check: maximale GLIBC-Anforderung anzeigen
 if command -v readelf >/dev/null 2>&1; then
