@@ -510,6 +510,7 @@
 		cockpitMoreOpen: false,
 		booster: false,
 		mfxMasterEnabled: true,
+		telemetry: null,
 		controls: [],
 		locos: [],
 		slots: loadSlots(),
@@ -613,6 +614,7 @@
 			'      <span id="rc-conn-dot" class="rc-conn-dot"></span>',
 			'      <span id="rc-conn-text" class="rc-conn-text">' + escapeHtml(t('connecting')) + '</span>',
 			'      <span id="rc-power-pill" class="rc-power-pill"></span>',
+			'      <span id="rc-telemetry-pill" class="rc-telemetry-pill"></span>',
 			'    </div>',
 			'    <div class="rc-cockpit-bar" id="rc-cockpit-bar">',
 			'      <button type="button" class="rc-cockpit-pill" data-pane="left"></button>',
@@ -1059,6 +1061,23 @@
 			pill.classList.toggle('on', isOn);
 			pill.textContent = (isOn ? '● ' : '○ ') + (isOn ? t('trackPowerOn') : t('trackPowerOff'));
 		}
+	}
+
+	function updateTelemetryHeader() {
+		const el = document.getElementById('rc-telemetry-pill');
+		if (!el) return;
+		const tm = state.telemetry;
+		if (!tm || (!tm.hasVoltage && !tm.hasCurrent && !tm.hasTemp)) {
+			el.classList.remove('has-data');
+			el.textContent = '';
+			return;
+		}
+		const parts = [];
+		if (tm.hasVoltage) parts.push(Number(tm.voltage).toFixed(1) + ' V');
+		if (tm.hasCurrent) parts.push(Number(tm.current).toFixed(2) + ' A');
+		if (tm.hasTemp) parts.push(Math.round(Number(tm.temp)) + ' °C');
+		el.textContent = '⚡ ' + parts.join(' · ');
+		el.classList.add('has-data');
 	}
 
 	function updateConnectionHeader() {
@@ -1760,6 +1779,10 @@
 				if (typeof data.mfxMasterEnabled === 'boolean') {
 					state.mfxMasterEnabled = data.mfxMasterEnabled;
 				}
+				if (data.telemetry) {
+					state.telemetry = data.telemetry;
+					updateTelemetryHeader();
+				}
 				state.controls = Array.isArray(data.controls) ? data.controls : [];
 				state.locos = Array.isArray(data.locos) ? data.locos : [];
 				updateConnectionHeader();
@@ -1863,6 +1886,24 @@
 		buildShell();
 		observeNativeUpdates();
 		setUiMode(state.uiMode);
+
+		// Telemetrie (Spannung/Strom/Temp) auf Desktop/Tablet alle 3s leichtgewichtig aktualisieren
+		setInterval(function () {
+			if (state.uiMode !== 'modern' || !isDesktopOrTablet()) return;
+			fetch('/?cmd=uistatus', { cache: 'no-store' })
+				.then(function (r) { return r.text(); })
+				.then(function (text) {
+					const start = text.indexOf('{');
+					const end = text.lastIndexOf('}');
+					if (start === -1 || end === -1 || end < start) return;
+					const data = JSON.parse(text.slice(start, end + 1));
+					if (data.telemetry) {
+						state.telemetry = data.telemetry;
+						updateTelemetryHeader();
+					}
+				})
+				.catch(function () {});
+		}, 3000);
 	}
 
 	if (document.readyState === 'loading') {

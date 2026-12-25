@@ -95,6 +95,8 @@ namespace Hardware { namespace Protocols
 				uid(Utils::Integer::HexToInteger(uid)),
 				hash(CalcHash(this->uid)),
 				mfxCounter(0),
+				gleisboxUid(0),
+				statusConfigRequested(false),
 				hasCs2Main(false),
 				hasMs2(false),
 				lastLoggedMfxMasterActive(false),
@@ -150,6 +152,7 @@ namespace Hardware { namespace Protocols
 				CanCommandS88Event          = 0x11,
 				CanCommandPing              = 0x18,
 				CanCommandBootloaderCan     = 0x1B,
+				CanCommandStatusDataConfig  = 0x1D,
 				CanCommandRequestConfigData = 0x20,
 				CanCommandConfigData        = 0x21,
 				CanCommandHello             = 0x42
@@ -160,7 +163,8 @@ namespace Hardware { namespace Protocols
 				CanSubCommandStop       = 0x00,
 				CanSubCommandGo         = 0x01,
 				CanSubCommandMfxCounter = 0x09,
-				CanSubCommandOverload   = 0x0A
+				CanSubCommandOverload   = 0x0A,
+				CanSubCommandStatus     = 0x0B
 			};
 
 			enum CanResponse : unsigned char
@@ -430,6 +434,7 @@ namespace Hardware { namespace Protocols
 			void ParseResponseReadConfig(const unsigned char* const buffer);
 			void ParseResponsePing(const unsigned char* const buffer);
 			void ParseResponseBootloaderCan(const unsigned char* const buffer);
+			void ParseResponseStatusDataConfig(const unsigned char* const buffer);
 
 			bool ParseCs2FileKeyValue(const std::string& line, std::string& key, std::string& value);
 			bool ParseCs2FileSubkeyValue(const std::string& line, std::string& key, std::string& value);
@@ -456,6 +461,8 @@ namespace Hardware { namespace Protocols
 			void SendPing();
 			void SendBootloaderCan();
 			void SendMfxDiscovery();
+			void SendStatusDataRequest(const uint8_t channel);
+			void SendStatusDataConfigRequest(const uint8_t channel);
 			void VerifyAllMfxLocos();
 			void UpdateCanParticipants();
 			bool IsMfxMasterActive() const;
@@ -485,9 +492,20 @@ namespace Hardware { namespace Protocols
 				std::chrono::steady_clock::time_point lastSeen;
 			};
 
+			struct StatusChannelScale
+			{
+				double minVal = 0.0;
+				double maxVal = 0.0;
+				uint16_t rawMax = 0;
+				bool valid = false;
+				std::vector<unsigned char> rawPackets;
+			};
+
 			CanUid uid;
 			CanHash hash;
 			MfxCounter mfxCounter;
+			std::atomic<CanUid> gleisboxUid;
+			bool statusConfigRequested;
 			std::atomic_bool hasCs2Main; // true if a CS2 main station is detected on the CAN bus
 			std::atomic_bool hasMs2; // true if an MS2 is detected on the CAN bus
 			bool lastLoggedMfxMasterActive;
@@ -498,6 +516,9 @@ namespace Hardware { namespace Protocols
 
 			std::mutex canParticipantsMutex;
 			std::map<CanUid,CanParticipant> canParticipants;
+			std::mutex statusScaleMutex;
+			std::map<uint8_t,StatusChannelScale> statusChannelScales;
+			uint8_t currentStatusConfigChannel = 0;
 
 			std::vector<struct CanFile> canFiles;
 			std::map<CanHash,ConfigRequest> configRequests;

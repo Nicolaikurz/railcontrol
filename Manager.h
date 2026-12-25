@@ -735,6 +735,43 @@ class Manager
 			return autoAddFeedback;
 		}
 
+		struct TelemetryData
+		{
+			bool hasVoltage = false;
+			bool hasCurrent = false;
+			bool hasTemp = false;
+			double voltageV = 0.0;
+			double currentA = 0.0;
+			double tempC = 0.0;
+		};
+
+		void UpdateTelemetryVoltage(const double voltageV)
+		{
+			std::lock_guard<std::mutex> guard(telemetryMutex);
+			telemetry.voltageV = voltageV;
+			telemetry.hasVoltage = true;
+		}
+
+		void UpdateTelemetryCurrent(const double currentA)
+		{
+			std::lock_guard<std::mutex> guard(telemetryMutex);
+			telemetry.currentA = currentA;
+			telemetry.hasCurrent = true;
+		}
+
+		void UpdateTelemetryTemp(const double tempC)
+		{
+			std::lock_guard<std::mutex> guard(telemetryMutex);
+			telemetry.tempC = tempC;
+			telemetry.hasTemp = true;
+		}
+
+		TelemetryData GetTelemetry() const
+		{
+			std::lock_guard<std::mutex> guard(telemetryMutex);
+			return telemetry;
+		}
+
 		inline bool GetMfxMasterEnabled() const
 		{
 			return mfxMasterEnabled;
@@ -1271,6 +1308,8 @@ class Manager
 		bool executeAccessory;
 		bool autoAddFeedback;
 		bool mfxMasterEnabled;
+		mutable std::mutex telemetryMutex;
+		TelemetryData telemetry;
 		bool stopOnFeedbackInFreeTrack;
 		DataModel::SelectRouteApproach selectRouteApproach;
 		DataModel::Loco::NrOfTracksToReserve nrOfTracksToReserve;

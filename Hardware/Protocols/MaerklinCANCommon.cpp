@@ -136,7 +136,30 @@ namespace Hardware { namespace Protocols
 					loksRequested = true;
 				}
 			}
-			Wait(20);
+
+			// 20s Ping-Intervall in 2s-Schritte aufteilen, um Gleisbox-Telemetrie (Strom/Spannung/Temp) live zu pollen
+			for (int tick = 0; tick < 10 && run; ++tick)
+			{
+				const CanUid gbUid = gleisboxUid.load();
+				if (gbUid != 0)
+				{
+					if (!statusConfigRequested)
+					{
+						statusConfigRequested = true;
+						SendStatusDataConfigRequest(1);
+						Utils::Utils::SleepForMilliseconds(80);
+						SendStatusDataConfigRequest(3);
+						Utils::Utils::SleepForMilliseconds(80);
+						SendStatusDataConfigRequest(4);
+					}
+					SendStatusDataRequest(1); // MAIN (Strom)
+					Utils::Utils::SleepForMilliseconds(30);
+					SendStatusDataRequest(3); // VOLT (Spannung)
+					Utils::Utils::SleepForMilliseconds(30);
+					SendStatusDataRequest(4); // TEMP (Temperatur)
+				}
+				Wait(2);
+			}
 		}
 
 		logger->Info(Languages::TextTerminatingPingSender);
@@ -211,6 +234,35 @@ namespace Hardware { namespace Protocols
 		buffer[5] = 0x00;
 		SendInternal(buffer);
 		logger->Info("mfx Discovery gestartet (Stand-alone mfx-Master)");
+	}
+
+	void MaerklinCANCommon::SendStatusDataRequest(const uint8_t channel)
+	{
+		const CanUid gbUid = gleisboxUid.load();
+		if (gbUid == 0)
+		{
+			return;
+		}
+		unsigned char buffer[CANCommandBufferLength];
+		CreateCommandHeader(buffer, CanCommandSystem, CanResponseCommand, 6);
+		Utils::Integer::IntToDataBigEndian(gbUid, buffer + 5);
+		buffer[9] = CanSubCommandStatus;
+		buffer[10] = channel;
+		SendInternal(buffer);
+	}
+
+	void MaerklinCANCommon::SendStatusDataConfigRequest(const uint8_t channel)
+	{
+		const CanUid gbUid = gleisboxUid.load();
+		if (gbUid == 0)
+		{
+			return;
+		}
+		unsigned char buffer[CANCommandBufferLength];
+		CreateCommandHeader(buffer, CanCommandStatusDataConfig, CanResponseCommand, 5);
+		Utils::Integer::IntToDataBigEndian(gbUid, buffer + 5);
+		buffer[9] = channel;
+		SendInternal(buffer);
 	}
 
 	void MaerklinCANCommon::CreateCommandHeader(unsigned char* const buffer,
@@ -702,6 +754,10 @@ namespace Hardware { namespace Protocols
 					ParseResponseBootloaderCan(buffer);
 					return;
 
+				case CanCommandStatusDataConfig:
+					ParseResponseStatusDataConfig(buffer);
+					return;
+
 				case CanCommandLocoSpeed:
 					ParseResponseLocoSpeed(buffer);
 					return;
@@ -1115,6 +1171,53 @@ namespace Hardware { namespace Protocols
 				// short circuit / overload reported by Gleisbox/Booster
 				logger->Info("Kurzschluss / Ueberlast an Gleisbox erkannt -> Gleisstrom abgeschaltet!");
 				manager->Booster(ControlTypeHardware, BoosterStateStop);
+				return;
+
+			case CanSubCommandStatus:
+				if (length == 8)
+				{
+					const uint8_t channel = buffer[10];
+					const uint16_t raw = Utils::Integer::DataBigEndianToShort(buffer + 11);
+					double value = 0.0;
+					bool hasScale = false;
+					{
+						const std::lock_guard<std::mutex> lock(statusScaleMutex);
+						auto it = statusChannelScales.find(channel);
+						if (it != statusChannelScales.end() && it->second.valid && it->second.rawMax > 0)
+						{
+							value = it->second.minVal + (static_cast<double>(raw) / static_cast<double>(it->second.rawMax)) * (it->second.maxVal - it->second.minVal);
+							hasScale = true;
+						}
+					}
+					if (channel == 1)
+					{
+						// Fallback Gleisbox 60113/60116: 0..1.90 A ueber 0..2850 raw
+						if (!hasScale)
+						{
+							value = (static_cast<double>(raw) * 1.90) / 2850.0;
+						}
+						if (value < 0.0) value = 0.0;
+						manager->UpdateTelemetryCurrent(value);
+					}
+					else if (channel == 3)
+					{
+						// Fallback Gleisbox 60113/60116: 10.0..27.0 V ueber 0..4095 raw
+						if (!hasScale)
+						{
+							value = 10.0 + (static_cast<double>(raw) * 17.0) / 4095.0;
+						}
+						manager->UpdateTelemetryVoltage(value);
+					}
+					else if (channel == 4)
+					{
+						// Fallback Gleisbox 60113/60116: 0..80 C ueber 0..255 raw
+						if (!hasScale)
+						{
+							value = (static_cast<double>(raw) * 80.0) / 255.0;
+						}
+						manager->UpdateTelemetryTemp(value);
+					}
+				}
 				return;
 
 			case CanSubCommandMfxCounter:
@@ -1728,6 +1831,10 @@ namespace Hardware { namespace Protocols
 		}
 		const CanUid participantUid = Utils::Integer::DataBigEndianToInt(buffer + 5);
 		const uint16_t deviceType = Utils::Integer::DataBigEndianToShort(buffer + 11);
+		if (deviceType == CanDeviceGleisbox || deviceType == CanDeviceGleisbox_2 || deviceType == CanDeviceGfp)
+		{
+			gleisboxUid.store(participantUid);
+		}
 		if (participantUid != uid)
 		{
 			const std::lock_guard<std::mutex> lock(canParticipantsMutex);
@@ -1739,6 +1846,70 @@ namespace Hardware { namespace Protocols
 		const unsigned char majorVersion = buffer[9];
 		const unsigned char minorVersion = buffer[10];
 		logger->Debug(Languages::TextDeviceOnCanBus, DeviceTypeAsString(deviceType), hash, deviceId, majorVersion, minorVersion);
+	}
+
+	void MaerklinCANCommon::ParseResponseStatusDataConfig(const unsigned char* const buffer)
+	{
+		const CanLength length = ParseLength(buffer);
+		const std::lock_guard<std::mutex> lock(statusScaleMutex);
+		if (length == 8)
+		{
+			// Paket-Stream sammeln; Paket 1 enthaelt Kanalnummer in Byte 0
+			if (currentStatusConfigChannel == 0 && (buffer[5] == 1 || buffer[5] == 3 || buffer[5] == 4))
+			{
+				currentStatusConfigChannel = buffer[5];
+				statusChannelScales[currentStatusConfigChannel].rawPackets.clear();
+			}
+			if (currentStatusConfigChannel != 0)
+			{
+				auto& vec = statusChannelScales[currentStatusConfigChannel].rawPackets;
+				vec.insert(vec.end(), buffer + 5, buffer + 13);
+			}
+			return;
+		}
+		if (length == 6 && currentStatusConfigChannel != 0)
+		{
+			// Abschluss-Paket: Skalierung aus Paket 2 (range4 = bytes 14..15) und ASCII-Strings (ab Byte 16) parsen
+			StatusChannelScale& scale = statusChannelScales[currentStatusConfigChannel];
+			if (scale.rawPackets.size() >= 20)
+			{
+				scale.rawMax = Utils::Integer::DataBigEndianToShort(scale.rawPackets.data() + 14);
+				// Strings ab Offset 16: Name\0Min\0Max\0Unit\0
+				std::vector<string> parts;
+				string cur;
+				for (size_t i = 16; i < scale.rawPackets.size(); ++i)
+				{
+					const char ch = static_cast<char>(scale.rawPackets[i]);
+					if (ch == '\0')
+					{
+						if (!cur.empty() || !parts.empty())
+						{
+							parts.push_back(cur);
+							cur.clear();
+						}
+					}
+					else
+					{
+						cur += ch;
+					}
+				}
+				if (parts.size() >= 3 && scale.rawMax > 0)
+				{
+					try
+					{
+						scale.minVal = std::stod(parts[1]);
+						scale.maxVal = std::stod(parts[2]);
+						scale.valid = true;
+					}
+					catch (...)
+					{
+						scale.valid = false;
+					}
+				}
+			}
+			scale.rawPackets.clear();
+			currentStatusConfigChannel = 0;
+		}
 	}
 
 	bool MaerklinCANCommon::ParseCs2FileKeyValue(const string& line, string& key, string& value)

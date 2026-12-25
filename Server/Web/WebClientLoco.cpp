@@ -21,6 +21,7 @@ along with RailControl; see the file LICENCE. If not see
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
+#include <locale>
 #include <map>
 #include <sstream>
 #include <string>
@@ -235,11 +236,20 @@ namespace Server { namespace Web
 	{
 		const Languages::Language curLang = Languages::GetDefaultLanguage();
 		const char* langCode = (curLang == Languages::DE ? "de" : (curLang == Languages::ES ? "es" : "en"));
+		const Manager::TelemetryData telemetry = manager.GetTelemetry();
 		std::ostringstream json;
+		json.imbue(std::locale::classic());
 		json << "{\"booster\":" << (manager.Booster() == BoosterStateGo ? "true" : "false")
 			<< ",\"language\":\"" << langCode << "\""
 			<< ",\"mfxMasterEnabled\":" << (manager.GetMfxMasterEnabled() ? "true" : "false")
-			<< ",\"controls\":[";
+			<< ",\"telemetry\":{"
+			<< "\"hasVoltage\":" << (telemetry.hasVoltage ? "true" : "false")
+			<< ",\"voltage\":" << telemetry.voltageV
+			<< ",\"hasCurrent\":" << (telemetry.hasCurrent ? "true" : "false")
+			<< ",\"current\":" << telemetry.currentA
+			<< ",\"hasTemp\":" << (telemetry.hasTemp ? "true" : "false")
+			<< ",\"temp\":" << telemetry.tempC
+			<< "},\"controls\":[";
 
 		const map<ControlID,string> controlNames = manager.ControlListNames(Hardware::CapabilityLoco);
 		bool firstControl = true;

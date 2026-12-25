@@ -220,6 +220,29 @@ body.rc-modern-ui #infobox {
 	color: #bbf7d0;
 }
 
+/* Gleisbox-Telemetrie (Spannung / Strom / Temp) nur auf Desktop & Tablet (>= 960px) */
+.rc-telemetry-pill {
+	display: none;
+	align-items: center;
+	gap: 6px;
+	padding: 3px 10px;
+	border-radius: 999px;
+	font-size: 12px;
+	font-weight: 600;
+	font-variant-numeric: tabular-nums;
+	background: var(--rc-bg-elevated);
+	border: 1px solid var(--rc-border);
+	color: #cbd5e1;
+	white-space: nowrap;
+	flex-shrink: 0;
+}
+
+@media (min-width: 960px) {
+	.rc-telemetry-pill.has-data {
+		display: inline-flex;
+	}
+}
+
 .rc-brand {
 	font-size: 18px;
 	font-weight: 700;
