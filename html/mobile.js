@@ -1225,8 +1225,11 @@
 		let funcsHtml = '';
 		funcs.forEach(function (fn) {
 			const lbl = getFuncLabel(fn);
+			const iconHtml = (fn.svg && fn.svg.indexOf('<svg') === 0)
+				? '<span class="rc-func-icon">' + fn.svg + '</span>'
+				: '';
 			funcsHtml += '<button type="button" class="rc-func-btn' + (fn.state ? ' active' : '') + '" data-fn="' + fn.nr + '" data-type="' + (fn.type || 1) + '">'
-				+ '<span class="rc-func-head">F' + fn.nr + '</span>'
+				+ '<span class="rc-func-head">' + iconHtml + '<span>F' + fn.nr + '</span></span>'
 				+ '<span class="rc-func-sub">' + escapeHtml(lbl) + '</span>'
 				+ '</button>';
 		});

@@ -959,8 +959,31 @@ body.rc-modern-ui #infobox .infoboxerror {
 	display: flex;
 	align-items: center;
 	gap: 6px;
-	font-size: 14px;
+	font-size: 13px;
 	font-weight: 700;
+}
+
+.rc-func-icon {
+	width: 24px;
+	height: 24px;
+	flex-shrink: 0;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	overflow: hidden;
+}
+
+.rc-func-icon svg {
+	width: 36px;
+	height: 36px;
+	flex-shrink: 0;
+	transform: scale(0.66);
+	transform-origin: center;
+	filter: invert(0.92) brightness(1.05);
+}
+
+.rc-func-btn.active .rc-func-icon svg {
+	filter: invert(0.84) sepia(1) saturate(4.5) hue-rotate(8deg) brightness(1.15);
 }
 
 .rc-func-btn .rc-func-sub {

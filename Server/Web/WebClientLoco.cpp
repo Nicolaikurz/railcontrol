@@ -344,8 +344,16 @@ namespace Server { namespace Web
 				json << "{\"nr\":" << static_cast<unsigned int>(fn.nr)
 					<< ",\"icon\":" << static_cast<unsigned int>(fn.icon)
 					<< ",\"type\":" << static_cast<unsigned int>(fn.type)
-					<< ",\"state\":" << (fn.state == DataModel::LocoFunctionStateOn ? "true" : "false")
-					<< "}";
+					<< ",\"state\":" << (fn.state == DataModel::LocoFunctionStateOn ? "true" : "false");
+				if (fn.icon != DataModel::LocoFunctionIconNone && fn.icon != DataModel::LocoFunctionIconDefault)
+				{
+					const string svg = DataModel::LocoFunctions::GetLocoFunctionIcon(fn.nr, fn.icon);
+					if (svg.compare(0, 4, "<svg") == 0)
+					{
+						json << ",\"svg\":\"" << EscapeJsonString(svg) << "\"";
+					}
+				}
+				json << "}";
 			}
 			json << "]}";
 		}
