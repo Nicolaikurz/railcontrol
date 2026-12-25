@@ -627,117 +627,89 @@
 		} catch (e) { /* ignore */ }
 	}
 
-	function getLinkedPartnerIds(masterId) {
+	function getLinkedEntries(masterId) {
 		const key = String(masterId);
 		const arr = state.links[key];
-		return Array.isArray(arr) ? arr : [];
-	}
-
-	function getLinkedPartners(masterId) {
-		const ids = getLinkedPartnerIds(masterId);
-		return state.partners.filter(function (p) {
-			if (ids.indexOf(p.id) === -1) return false;
-			if (p.source === 'loco' && p.locoId === masterId) return false;
-			return true;
+		if (!Array.isArray(arr)) return [];
+		return arr.filter(function (entry) {
+			if (!entry || typeof entry !== 'object' || !entry.locoId) return false;
+			if (entry.locoId === masterId) return false;
+			return state.locos.some(function (l) { return !l.isMultipleUnit && l.id === entry.locoId; });
 		});
 	}
 
-	function setPartnerLinked(masterId, partnerId, linked) {
+	function getLinkedPartners(masterId) {
+		return getLinkedEntries(masterId).map(function (entry) {
+			const targetLoco = state.locos.find(function (l) { return l.id === entry.locoId; });
+			return {
+				id: 'loco_' + entry.locoId,
+				locoId: entry.locoId,
+				name: targetLoco ? targetLoco.name : ('#' + entry.locoId),
+				syncSpeed: !!entry.syncSpeed,
+				invertDir: !!entry.invertDir,
+				loco: targetLoco
+			};
+		});
+	}
+
+	function toggleLinkedLoco(masterId, targetLocoId) {
 		const key = String(masterId);
-		let arr = getLinkedPartnerIds(masterId).slice();
-		const idx = arr.indexOf(partnerId);
-		if (linked && idx === -1) arr.push(partnerId);
-		if (!linked && idx !== -1) arr.splice(idx, 1);
+		const arr = getLinkedEntries(masterId).slice();
+		const idx = arr.findIndex(function (e) { return e.locoId === targetLocoId; });
+		if (idx === -1) {
+			arr.push({ locoId: targetLocoId, syncSpeed: false, invertDir: false });
+		} else {
+			arr.splice(idx, 1);
+		}
 		state.links[key] = arr;
 		saveLinks();
 	}
 
-	function sendPartnerOrientation(partner, dir, slot) {
+	function updateLinkedLocoFlag(masterId, targetLocoId, flagName) {
+		const key = String(masterId);
+		const arr = getLinkedEntries(masterId).slice();
+		const entry = arr.find(function (e) { return e.locoId === targetLocoId; });
+		if (!entry) return;
+		entry[flagName] = !entry[flagName];
+		state.links[key] = arr;
+		saveLinks();
+	}
+
+	function sendPartnerOrientation(partner, dir) {
 		const d = dir ? 1 : 0;
-		partner.orientation = d;
-		if (partner.source === 'loco' && partner.locoId > 0) {
-			sendCmd('/?cmd=locoorientation&loco=' + partner.locoId + '&on=' + d);
-			const targetLoco = state.locos.find(function (l) { return l.id === partner.locoId; });
-			if (targetLoco) targetLoco.orientation = d;
-		} else {
-			const cid = getDefaultControlId(slot);
-			if (!cid) return;
-			sendCmd('/?cmd=locodirectorientation&control=' + cid
-				+ '&protocol=' + encodeURIComponent(partner.protocol || 'DCC')
-				+ '&address=' + (partner.address || 3)
-				+ '&on=' + d);
-		}
+		sendCmd('/?cmd=locoorientation&loco=' + partner.locoId + '&on=' + d);
+		if (partner.loco) partner.loco.orientation = d;
 	}
 
-	function sendPartnerFunction(partner, fnNr, isOn, slot) {
+	function sendPartnerFunction(partner, fnNr, isOn) {
 		const on = !!isOn;
-		if (!partner.funcStates || typeof partner.funcStates !== 'object') {
-			partner.funcStates = {};
-		}
-		partner.funcStates[fnNr] = on;
-		if (fnNr === 0) partner.f0 = on;
-		else if (fnNr === 1) partner.f1 = on;
-		if (partner.source === 'loco' && partner.locoId > 0) {
-			sendCmd('/?cmd=locofunction&loco=' + partner.locoId + '&function=' + fnNr + '&on=' + (on ? '1' : '0'));
-			const targetLoco = state.locos.find(function (l) { return l.id === partner.locoId; });
-			if (targetLoco && Array.isArray(targetLoco.functions)) {
-				const fnObj = targetLoco.functions.find(function (f) { return f.nr === fnNr; });
-				if (fnObj) fnObj.state = on;
-			}
-		} else {
-			const cid = getDefaultControlId(slot);
-			if (!cid) return;
-			sendCmd('/?cmd=locodirectfunction&control=' + cid
-				+ '&protocol=' + encodeURIComponent(partner.protocol || 'DCC')
-				+ '&address=' + (partner.address || 3)
-				+ '&function=' + fnNr
-				+ '&on=' + (on ? '1' : '0'));
+		sendCmd('/?cmd=locofunction&loco=' + partner.locoId + '&function=' + fnNr + '&on=' + (on ? '1' : '0'));
+		if (partner.loco && Array.isArray(partner.loco.functions)) {
+			const fnObj = partner.loco.functions.find(function (f) { return f.nr === fnNr; });
+			if (fnObj) fnObj.state = on;
 		}
 	}
 
-	function sendPartnerSpeed(partner, masterSpeed, masterMaxSpeed, slot) {
-		if (partner.kind !== 'double') return;
+	function sendPartnerSpeed(partner, masterSpeed, masterMaxSpeed) {
+		if (!partner.syncSpeed || !partner.loco) return;
 		const ratio = (masterMaxSpeed > 0) ? (masterSpeed / masterMaxSpeed) : 0;
-		if (partner.source === 'loco' && partner.locoId > 0) {
-			const targetLoco = state.locos.find(function (l) { return l.id === partner.locoId; });
-			const pMax = (targetLoco && targetLoco.maxSpeed) ? targetLoco.maxSpeed : 1000;
-			const pSpeed = Math.round(ratio * pMax);
-			sendCmd('/?cmd=locospeed&loco=' + partner.locoId + '&speed=' + pSpeed);
-			if (targetLoco) targetLoco.speed = pSpeed;
-		} else {
-			const cid = getDefaultControlId(slot);
-			if (!cid) return;
-			const pSpeed = Math.round(ratio * 1000);
-			sendCmd('/?cmd=locodirectspeed&control=' + cid
-				+ '&protocol=' + encodeURIComponent(partner.protocol || 'DCC')
-				+ '&address=' + (partner.address || 3)
-				+ '&speed=' + pSpeed);
-		}
+		const pMax = partner.loco.maxSpeed || 1000;
+		const pSpeed = Math.round(ratio * pMax);
+		sendCmd('/?cmd=locospeed&loco=' + partner.locoId + '&speed=' + pSpeed);
+		partner.loco.speed = pSpeed;
 	}
 
-	function syncCoupledPartnersOrientation(masterLoco, dir, slot) {
+	function syncCoupledPartnersOrientation(masterLoco, dir) {
 		getLinkedPartners(masterLoco.id).forEach(function (partner) {
 			const targetDir = partner.invertDir ? (dir ? 0 : 1) : (dir ? 1 : 0);
-			sendPartnerOrientation(partner, targetDir, slot);
+			sendPartnerOrientation(partner, targetDir);
 		});
-		savePartners();
 	}
 
-	function syncCoupledPartnersFunction(masterLoco, fnNr, isOn, slot) {
-		let touched = false;
+	function syncCoupledPartnersSpeed(masterLoco, val, maxSpeed) {
 		getLinkedPartners(masterLoco.id).forEach(function (partner) {
-			if (fnNr === 0 || (fnNr === 1 && partner.syncF1)) {
-				sendPartnerFunction(partner, fnNr, isOn, slot);
-				touched = true;
-			}
-		});
-		if (touched) savePartners();
-	}
-
-	function syncCoupledPartnersSpeed(masterLoco, val, maxSpeed, slot) {
-		getLinkedPartners(masterLoco.id).forEach(function (partner) {
-			if (partner.kind === 'double') {
-				sendPartnerSpeed(partner, val, maxSpeed, slot);
+			if (partner.syncSpeed) {
+				sendPartnerSpeed(partner, val, maxSpeed);
 			}
 		});
 	}
@@ -1543,33 +1515,16 @@
 					+ '</button>';
 			});
 		} else {
-			let pDir = activePartner.orientation !== undefined ? activePartner.orientation : 1;
-			let pFuncs = [];
-			if (activePartner.source === 'loco') {
-				const foundL = state.locos.find(function (l) { return l.id === activePartner.locoId; });
-				if (foundL) {
-					pDir = foundL.orientation;
-					pFuncs = (foundL.functions && foundL.functions.length > 0)
-						? foundL.functions
-						: [0, 1, 2, 3, 4, 5].map(function (nr) { return { nr: nr, type: 1, state: false }; });
-				}
-			}
-			if (pFuncs.length === 0) {
-				const fCount = Math.max(1, Math.min(32, activePartner.funcCount || 6));
-				const fStates = activePartner.funcStates || {};
-				for (let nr = 0; nr < fCount; nr++) {
-					const st = (fStates[nr] !== undefined) ? !!fStates[nr] : (nr === 0 ? !!activePartner.f0 : (nr === 1 ? !!activePartner.f1 : false));
-					pFuncs.push({ nr: nr, type: 1, state: st });
-				}
-			}
+			const pLoco = activePartner.loco;
+			const pDir = pLoco ? pLoco.orientation : 1;
+			const pFuncs = (pLoco && pLoco.functions && pLoco.functions.length > 0)
+				? pLoco.functions
+				: [0, 1, 2, 3, 4, 5].map(function (nr) { return { nr: nr, type: 1, state: false }; });
 
 			activePartnerBarHtml = '<div class="rc-partner-func-bar">'
-				+ '<button type="button" class="rc-mini-sync-btn" data-csingle-dir="' + escapeHtml(activePartner.id) + '">' + (pDir ? '&rsaquo;' : '&lsaquo;') + ' &#8644; ' + escapeHtml(t('coupleDirFlip')) + '</button>'
-				+ '<button type="button" class="rc-mini-sync-btn' + (activePartner.invertDir ? ' flag-active' : '') + '" data-cinv="' + escapeHtml(activePartner.id) + '">&#8644; ' + escapeHtml(t('coupleInvShort')) + '</button>'
-				+ (activePartner.source === 'direct'
-					? '<button type="button" class="rc-mini-sync-btn" data-pfunc-add="' + escapeHtml(activePartner.id) + '">+ F</button>'
-					  + ((activePartner.funcCount || 6) > 1 ? '<button type="button" class="rc-mini-sync-btn" data-pfunc-sub="' + escapeHtml(activePartner.id) + '">&minus; F</button>' : '')
-					: '')
+				+ '<button type="button" class="rc-mini-sync-btn" data-csingle-dir="' + activePartner.locoId + '">' + (pDir ? '&rsaquo;' : '&lsaquo;') + ' &#8644; ' + escapeHtml(t('coupleDirFlip')) + '</button>'
+				+ '<button type="button" class="rc-mini-sync-btn' + (activePartner.invertDir ? ' flag-active' : '') + '" data-cinv="' + activePartner.locoId + '">&#8644; ' + escapeHtml(t('coupleInvShort')) + '</button>'
+				+ '<button type="button" class="rc-mini-sync-btn' + (activePartner.syncSpeed ? ' flag-active' : '') + '" data-cspeed="' + activePartner.locoId + '">+ ' + escapeHtml(t('speed')) + '</button>'
 				+ '</div>';
 
 			pFuncs.forEach(function (fn) {
@@ -1577,7 +1532,7 @@
 				const iconHtml = (fn.svg && fn.svg.indexOf('<svg') === 0)
 					? '<span class="rc-func-icon">' + fn.svg + '</span>'
 					: '';
-				funcsHtml += '<button type="button" class="rc-func-btn' + (fn.state ? ' active' : '') + '" data-pfn="' + fn.nr + '" data-ptype="' + (fn.type || 1) + '" data-ppid="' + escapeHtml(activePartner.id) + '">'
+				funcsHtml += '<button type="button" class="rc-func-btn' + (fn.state ? ' active' : '') + '" data-pfn="' + fn.nr + '" data-ptype="' + (fn.type || 1) + '" data-plocoid="' + activePartner.locoId + '">'
 					+ '<span class="rc-func-head">' + iconHtml + '<span>F' + fn.nr + '</span></span>'
 					+ '<span class="rc-func-sub">' + escapeHtml(lbl) + '</span>'
 					+ '</button>';
@@ -1585,62 +1540,41 @@
 		}
 
 		const cForm = state.coupleForm[slotName];
-		const availablePartners = state.partners.filter(function (p) {
-			return !(p.source === 'loco' && p.locoId === loco.id);
-		});
+		const otherSavedLocos = state.locos.filter(function (l) { return !l.isMultipleUnit && l.id !== loco.id; });
+		const linkedByLocoId = {};
+		linkedPartners.forEach(function (p) { linkedByLocoId[p.locoId] = p; });
 
 		let partnerListHtml = '';
-		if (availablePartners.length === 0) {
-			partnerListHtml = '<p style="color:var(--rc-text-muted);font-size:12px;margin:0 0 10px;">' + escapeHtml(t('coupleEmpty')) + '</p>';
+		if (otherSavedLocos.length === 0) {
+			partnerListHtml = '<p style="color:var(--rc-text-muted);font-size:12px;margin:0;">' + escapeHtml(t('noLocoDesc')) + '</p>';
 		} else {
-			partnerListHtml = '<div class="rc-partner-list">' + availablePartners.map(function (p) {
-				const isCoupled = linkedIds.indexOf(p.id) !== -1;
-				const kindLbl = p.kind === 'double' ? t('coupleKindShortDouble') : t('coupleKindShortCabcar');
-				let targetDesc = (p.protocol || 'DCC') + ' #' + (p.address || 3);
-				let f0State = !!p.f0;
-				let f1State = !!p.f1;
-				let dirState = p.orientation !== undefined ? p.orientation : 1;
-				if (p.source === 'loco') {
-					const foundL = state.locos.find(function (l) { return l.id === p.locoId; });
-					if (foundL) {
-						targetDesc = foundL.protocolName + ' #' + foundL.address;
-						dirState = foundL.orientation;
-						const lf0 = (foundL.functions || []).find(function (f) { return f.nr === 0; });
-						const lf1 = (foundL.functions || []).find(function (f) { return f.nr === 1; });
-						if (lf0) f0State = !!lf0.state;
-						if (lf1) f1State = !!lf1.state;
-					}
-				}
+			partnerListHtml = '<div class="rc-partner-list" style="margin-bottom:0;">' + otherSavedLocos.map(function (l) {
+				const link = linkedByLocoId[l.id] || null;
+				const isCoupled = !!link;
 				return [
-					'<div class="rc-partner-item' + (isCoupled ? ' coupled' : '') + '" data-partner-id="' + escapeHtml(p.id) + '">',
-					'  <div class="rc-partner-top">',
+					'<div class="rc-partner-item' + (isCoupled ? ' coupled' : '') + '">',
+					'  <div class="rc-partner-top" style="margin-bottom:' + (isCoupled ? '6px' : '0') + ';">',
 					'    <div class="rc-partner-info">',
-					'      <div class="rc-partner-name">' + escapeHtml(p.name) + '</div>',
-					'      <div class="rc-partner-meta">' + escapeHtml(kindLbl) + ' &middot; ' + escapeHtml(targetDesc) + '</div>',
+					'      <div class="rc-partner-name">' + escapeHtml(l.name) + '</div>',
+					'      <div class="rc-partner-meta">#' + l.address + ' &middot; ' + escapeHtml(l.protocolName) + '</div>',
 					'    </div>',
 					'    <div class="rc-partner-top-actions">',
-					'      <button type="button" class="rc-couple-toggle-btn' + (isCoupled ? ' coupled' : '') + '" data-ctoggle="' + escapeHtml(p.id) + '">' + (isCoupled ? ('&#10003; ' + escapeHtml(t('coupledBtn'))) : ('&#128279; ' + escapeHtml(t('coupleBtn')))) + '</button>',
-					'      <button type="button" class="rc-partner-del-btn" data-cdel="' + escapeHtml(p.id) + '" title="Delete">&times;</button>',
+					'      <button type="button" class="rc-couple-toggle-btn' + (isCoupled ? ' coupled' : '') + '" data-ctoggle="' + l.id + '">' + (isCoupled ? ('&#10003; ' + escapeHtml(t('coupledBtn'))) : ('&#128279; ' + escapeHtml(t('coupleBtn')))) + '</button>',
 					'    </div>',
 					'  </div>',
-					'  <div class="rc-partner-sync-row">',
-					'    <span class="rc-partner-sync-lbl">' + escapeHtml(t('coupleSingleHint')) + '</span>',
-					'    <button type="button" class="rc-mini-sync-btn" data-csingle-dir="' + escapeHtml(p.id) + '" title="' + escapeHtml(t('coupleDirFlip')) + '">' + (dirState ? '&rsaquo;' : '&lsaquo;') + ' &#8644; ' + escapeHtml(t('coupleDirFlip')) + '</button>',
-					'    <button type="button" class="rc-mini-sync-btn' + (f0State ? ' active' : '') + '" data-csingle-fn="0" data-cpid="' + escapeHtml(p.id) + '">&#128161; F0</button>',
-					'    <button type="button" class="rc-mini-sync-btn' + (f1State ? ' active' : '') + '" data-csingle-fn="1" data-cpid="' + escapeHtml(p.id) + '">F1</button>',
-					'    <button type="button" class="rc-mini-sync-btn' + (p.invertDir ? ' flag-active' : '') + '" data-cinv="' + escapeHtml(p.id) + '" title="' + escapeHtml(t('coupleInvertLabel')) + '">&#8644; ' + escapeHtml(t('coupleInvShort')) + '</button>',
-					'  </div>',
+					(isCoupled
+						? [
+							'  <div class="rc-partner-sync-row">',
+							'    <button type="button" class="rc-mini-sync-btn' + (link.syncSpeed ? ' flag-active' : '') + '" data-cspeed="' + l.id + '">+ ' + escapeHtml(t('speed')) + '</button>',
+							'    <button type="button" class="rc-mini-sync-btn' + (link.invertDir ? ' flag-active' : '') + '" data-cinv="' + l.id + '">&#8644; ' + escapeHtml(t('coupleInvShort')) + '</button>',
+							'    <button type="button" class="rc-mini-sync-btn" data-csingle-dir="' + l.id + '">' + (l.orientation ? '&rsaquo;' : '&lsaquo;') + ' &#8644; ' + escapeHtml(t('coupleDirFlip')) + '</button>',
+							'  </div>'
+						].join('\n')
+						: ''),
 					'</div>'
 				].join('\n');
 			}).join('') + '</div>';
 		}
-
-		const otherSavedLocos = state.locos.filter(function (l) { return !l.isMultipleUnit && l.id !== loco.id; });
-		let savedLocoOpts = '';
-		otherSavedLocos.forEach(function (l) {
-			const sel = (cForm.locoId === l.id) ? ' selected' : '';
-			savedLocoOpts += '<option value="' + l.id + '"' + sel + '>' + escapeHtml(l.name) + ' (#' + l.address + ' ' + escapeHtml(l.protocolName) + ')</option>';
-		});
 
 		const coupleCardHtml = [
 			'<div class="rc-card rc-couple-card" id="' + prefix + 'couple-card">',
@@ -1649,37 +1583,6 @@
 			(linkedPartners.length > 0 ? '    <span class="rc-couple-count">' + linkedPartners.length + ' ' + escapeHtml(t('coupledBtn')) + '</span>' : ''),
 			'  </div>',
 			partnerListHtml,
-			'  <div class="rc-couple-add-box">',
-			'    <details class="rc-log-details" id="' + prefix + 'couple-add-details"' + (cForm.open ? ' open' : '') + '>',
-			'      <summary><span>' + escapeHtml(t('coupleAddTitle')) + '</span><span style="color:var(--rc-text-muted);">&#9662;</span></summary>',
-			'      <div style="margin-top:10px;">',
-			'        <div class="rc-couple-add-grid">',
-			'          <button type="button" class="rc-proto-btn' + (cForm.kind === 'cabcar' ? ' active' : '') + '" data-ckind="cabcar">' + escapeHtml(t('coupleKindCabcar')) + '</button>',
-			'          <button type="button" class="rc-proto-btn' + (cForm.kind === 'double' ? ' active' : '') + '" data-ckind="double">' + escapeHtml(t('coupleKindDouble')) + '</button>',
-			'        </div>',
-			'        <div class="rc-couple-add-grid">',
-			'          <button type="button" class="rc-proto-btn' + (cForm.source === 'direct' ? ' active' : '') + '" data-csource="direct">' + escapeHtml(t('coupleSourceDirect')) + '</button>',
-			'          <button type="button" class="rc-proto-btn' + (cForm.source === 'loco' ? ' active' : '') + '" data-csource="loco"' + (otherSavedLocos.length === 0 ? ' disabled' : '') + '>' + escapeHtml(t('coupleSourceLoco')) + '</button>',
-			'        </div>',
-			'        <input type="text" id="' + prefix + 'c-name" class="rc-input" placeholder="' + escapeHtml(t('coupleNamePlaceholder')) + '" value="' + escapeHtml(cForm.name) + '" style="margin-bottom:8px;">',
-			(cForm.source === 'direct'
-				? [
-					'        <div class="rc-proto-grid" style="margin-bottom:8px;">',
-					'          <button type="button" class="rc-proto-btn' + (cForm.protocol === 'MM' ? ' active' : '') + '" data-cproto="MM">MM</button>',
-					'          <button type="button" class="rc-proto-btn' + (cForm.protocol === 'DCC' ? ' active' : '') + '" data-cproto="DCC">DCC</button>',
-					'          <button type="button" class="rc-proto-btn' + (cForm.protocol === 'mfx' ? ' active' : '') + '" data-cproto="mfx">mfx</button>',
-					'        </div>',
-					'        <input type="number" id="' + prefix + 'c-addr" class="rc-input" inputmode="numeric" min="1" max="10239" value="' + cForm.address + '">'
-				].join('\n')
-				: '        <select id="' + prefix + 'c-loco" class="rc-select">' + savedLocoOpts + '</select>'),
-			'        <label class="rc-couple-check-row">',
-			'          <input type="checkbox" id="' + prefix + 'c-inv"' + (cForm.invertDir ? ' checked' : '') + '>',
-			'          <span>' + escapeHtml(t('coupleInvertLabel')) + '</span>',
-			'        </label>',
-			'        <button type="button" id="' + prefix + 'c-save" class="rc-btn-primary">' + escapeHtml(t('coupleSaveAndLink')) + '</button>',
-			'      </div>',
-			'    </details>',
-			'  </div>',
 			'</div>'
 		].join('\n');
 
@@ -1824,28 +1727,27 @@
 			}
 		});
 
-		// Separate Funktionen fuer gekoppelte Partner (Lok oder Direkt-Adresse)
+		// Separate Funktionen fuer gekoppelte Loks
 		container.querySelectorAll('.rc-func-btn[data-pfn]').forEach(function (btn) {
 			const fnNr = parseInt(btn.getAttribute('data-pfn'), 10);
 			const fnType = parseInt(btn.getAttribute('data-ptype'), 10);
-			const pid = btn.getAttribute('data-ppid');
-			const partner = state.partners.find(function (p) { return p.id === pid; });
+			const targetId = parseInt(btn.getAttribute('data-plocoid'), 10);
+			const partner = linkedPartners.find(function (p) { return p.locoId === targetId; });
 			if (!partner) return;
 			if (fnType === 2) {
 				btn.addEventListener('pointerdown', function () {
 					btn.classList.add('active');
-					sendPartnerFunction(partner, fnNr, true, slot);
+					sendPartnerFunction(partner, fnNr, true);
 				});
 				btn.addEventListener('pointerup', function () {
 					btn.classList.remove('active');
-					sendPartnerFunction(partner, fnNr, false, slot);
+					sendPartnerFunction(partner, fnNr, false);
 				});
 			} else {
 				btn.addEventListener('click', function () {
 					const next = !btn.classList.contains('active');
 					btn.classList.toggle('active', next);
-					sendPartnerFunction(partner, fnNr, next, slot);
-					savePartners();
+					sendPartnerFunction(partner, fnNr, next);
 				});
 			}
 		});
@@ -1857,192 +1759,44 @@
 			});
 		});
 
-		container.querySelectorAll('[data-pfunc-add]').forEach(function (btn) {
-			btn.addEventListener('click', function () {
-				const pid = btn.getAttribute('data-pfunc-add');
-				const partner = state.partners.find(function (p) { return p.id === pid; });
-				if (!partner) return;
-				partner.funcCount = Math.min(32, (partner.funcCount || 6) + 2);
-				savePartners();
-				renderLocoPane(slotName);
-			});
-		});
-
-		container.querySelectorAll('[data-pfunc-sub]').forEach(function (btn) {
-			btn.addEventListener('click', function () {
-				const pid = btn.getAttribute('data-pfunc-sub');
-				const partner = state.partners.find(function (p) { return p.id === pid; });
-				if (!partner) return;
-				partner.funcCount = Math.max(1, (partner.funcCount || 6) - 2);
-				savePartners();
-				renderLocoPane(slotName);
-			});
-		});
-
-		// Event-Handler für Koppeln / Steuerwagen & Einzel-Licht-Sync
+		// Event-Handler fuer einfaches Koppeln direkt aus der Lok-Liste
 		container.querySelectorAll('[data-ctoggle]').forEach(function (btn) {
 			btn.addEventListener('click', function () {
-				const pid = btn.getAttribute('data-ctoggle');
-				const currentlyCoupled = getLinkedPartnerIds(loco.id).indexOf(pid) !== -1;
-				setPartnerLinked(loco.id, pid, !currentlyCoupled);
+				const targetId = parseInt(btn.getAttribute('data-ctoggle'), 10);
+				if (!targetId) return;
+				toggleLinkedLoco(loco.id, targetId);
 				renderLocoPane(slotName);
 			});
 		});
 
-		container.querySelectorAll('[data-cdel]').forEach(function (btn) {
+		container.querySelectorAll('[data-cspeed]').forEach(function (btn) {
 			btn.addEventListener('click', function () {
-				const pid = btn.getAttribute('data-cdel');
-				state.partners = state.partners.filter(function (p) { return p.id !== pid; });
-				Object.keys(state.links).forEach(function (k) {
-					if (Array.isArray(state.links[k])) {
-						state.links[k] = state.links[k].filter(function (id) { return id !== pid; });
-					}
-				});
-				savePartners();
-				saveLinks();
-				renderLocoPane(slotName);
-			});
-		});
-
-		container.querySelectorAll('[data-csingle-dir]').forEach(function (btn) {
-			btn.addEventListener('click', function () {
-				const pid = btn.getAttribute('data-csingle-dir');
-				const partner = state.partners.find(function (p) { return p.id === pid; });
-				if (!partner) return;
-				let curDir = partner.orientation !== undefined ? partner.orientation : 1;
-				if (partner.source === 'loco') {
-					const foundL = state.locos.find(function (l) { return l.id === partner.locoId; });
-					if (foundL) curDir = foundL.orientation;
-				}
-				const nextDir = curDir ? 0 : 1;
-				sendPartnerOrientation(partner, nextDir, slot);
-				savePartners();
-				renderLocoPane(slotName);
-			});
-		});
-
-		container.querySelectorAll('[data-csingle-fn]').forEach(function (btn) {
-			btn.addEventListener('click', function () {
-				const fnNr = parseInt(btn.getAttribute('data-csingle-fn'), 10);
-				const pid = btn.getAttribute('data-cpid');
-				const partner = state.partners.find(function (p) { return p.id === pid; });
-				if (!partner) return;
-				const next = !btn.classList.contains('active');
-				sendPartnerFunction(partner, fnNr, next, slot);
-				savePartners();
+				const targetId = parseInt(btn.getAttribute('data-cspeed'), 10);
+				if (!targetId) return;
+				updateLinkedLocoFlag(loco.id, targetId, 'syncSpeed');
 				renderLocoPane(slotName);
 			});
 		});
 
 		container.querySelectorAll('[data-cinv]').forEach(function (btn) {
 			btn.addEventListener('click', function () {
-				const pid = btn.getAttribute('data-cinv');
-				const partner = state.partners.find(function (p) { return p.id === pid; });
-				if (!partner) return;
-				partner.invertDir = !partner.invertDir;
-				savePartners();
+				const targetId = parseInt(btn.getAttribute('data-cinv'), 10);
+				if (!targetId) return;
+				updateLinkedLocoFlag(loco.id, targetId, 'invertDir');
 				renderLocoPane(slotName);
 			});
 		});
 
-		container.querySelectorAll('[data-csyncf1]').forEach(function (btn) {
+		container.querySelectorAll('[data-csingle-dir]').forEach(function (btn) {
 			btn.addEventListener('click', function () {
-				const pid = btn.getAttribute('data-csyncf1');
-				const partner = state.partners.find(function (p) { return p.id === pid; });
-				if (!partner) return;
-				partner.syncF1 = !partner.syncF1;
-				savePartners();
+				const targetId = parseInt(btn.getAttribute('data-csingle-dir'), 10);
+				const partner = linkedPartners.find(function (p) { return p.locoId === targetId; });
+				if (!partner || !partner.loco) return;
+				const nextDir = partner.loco.orientation ? 0 : 1;
+				sendPartnerOrientation(partner, nextDir);
 				renderLocoPane(slotName);
 			});
 		});
-
-		const addDetails = document.getElementById(prefix + 'couple-add-details');
-		if (addDetails) {
-			addDetails.addEventListener('toggle', function () {
-				cForm.open = addDetails.open;
-			});
-		}
-
-		const cNameInput = document.getElementById(prefix + 'c-name');
-		if (cNameInput) {
-			cNameInput.addEventListener('input', function () { cForm.name = cNameInput.value; });
-		}
-		const cAddrInput = document.getElementById(prefix + 'c-addr');
-		if (cAddrInput) {
-			cAddrInput.addEventListener('change', function () {
-				cForm.address = Math.max(1, Math.min(10239, parseInt(cAddrInput.value, 10) || 1));
-				cAddrInput.value = String(cForm.address);
-			});
-		}
-		const cLocoSel = document.getElementById(prefix + 'c-loco');
-		if (cLocoSel) {
-			cLocoSel.addEventListener('change', function () {
-				cForm.locoId = parseInt(cLocoSel.value, 10) || 0;
-			});
-		}
-		const cInvInput = document.getElementById(prefix + 'c-inv');
-		if (cInvInput) {
-			cInvInput.addEventListener('change', function () { cForm.invertDir = !!cInvInput.checked; });
-		}
-
-		container.querySelectorAll('[data-ckind]').forEach(function (btn) {
-			btn.addEventListener('click', function () {
-				cForm.kind = btn.getAttribute('data-ckind');
-				cForm.open = true;
-				renderLocoPane(slotName);
-			});
-		});
-		container.querySelectorAll('[data-csource]').forEach(function (btn) {
-			btn.addEventListener('click', function () {
-				cForm.source = btn.getAttribute('data-csource');
-				if (cForm.source === 'loco' && !cForm.locoId && otherSavedLocos.length > 0) {
-					cForm.locoId = otherSavedLocos[0].id;
-				}
-				cForm.open = true;
-				renderLocoPane(slotName);
-			});
-		});
-		container.querySelectorAll('[data-cproto]').forEach(function (btn) {
-			btn.addEventListener('click', function () {
-				cForm.protocol = btn.getAttribute('data-cproto');
-				cForm.open = true;
-				renderLocoPane(slotName);
-			});
-		});
-
-		const cSaveBtn = document.getElementById(prefix + 'c-save');
-		if (cSaveBtn) {
-			cSaveBtn.addEventListener('click', function () {
-				const chosenLoco = (cForm.source === 'loco')
-					? (otherSavedLocos.find(function (l) { return l.id === (cForm.locoId || (cLocoSel ? parseInt(cLocoSel.value, 10) : 0)); }) || otherSavedLocos[0])
-					: null;
-				const rawName = (cNameInput ? cNameInput.value : cForm.name || '').trim();
-				const fallbackName = chosenLoco
-					? chosenLoco.name
-					: ((cForm.kind === 'double' ? t('coupleKindShortDouble') : t('coupleKindShortCabcar')) + ' #' + cForm.address);
-				const newPartner = {
-					id: 'p_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
-					name: rawName || fallbackName,
-					kind: cForm.kind,
-					source: (chosenLoco ? 'loco' : 'direct'),
-					protocol: cForm.protocol || 'DCC',
-					address: cForm.address || 50,
-					locoId: chosenLoco ? chosenLoco.id : 0,
-					invertDir: !!cForm.invertDir,
-					funcCount: cForm.funcCount || 6,
-					funcStates: {},
-					orientation: 1,
-					f0: false,
-					f1: false
-				};
-				state.partners.push(newPartner);
-				savePartners();
-				setPartnerLinked(loco.id, newPartner.id, true);
-				cForm.name = '';
-				cForm.open = false;
-				renderLocoPane(slotName);
-			});
-		}
 
 		const scBtn = document.getElementById(prefix + 'shortcut-addr');
 		if (scBtn) scBtn.addEventListener('click', function () { setActiveTab('address'); });
