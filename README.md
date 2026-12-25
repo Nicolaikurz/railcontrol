@@ -1,4 +1,84 @@
-# RailControl
-RailControl is a software to control trains on a modelrailway.
+# RailControl – Erweiterte Edition (Gleisbox, CC-Schnitte, MS2 & Modern UI)
 
-Please visit [RailControl Homepage](https://www.railcontrol.org/) for more information.
+**RailControl** ist eine Open-Source-Steuerungssoftware für Modelleisenbahnen (Originalprojekt: [www.railcontrol.org](https://www.railcontrol.org/)).
+
+Dieser Fork erweitert RailControl gezielt für ein modernes, flexibles Setup mit **Märklin Gleisbox**, **CC-Schnitte (USB/Seriell)** und optionaler **Mobile Station 2 (MS2)** – nutzbar auf **Smartphone, Tablet, Linux-PC** und **Raspberry Pi (Headless)**.
+
+---
+
+## Vorschau
+
+### PC- & Tablet-Cockpit (3-Spalten-Ansicht mit automatischer mfx-Erkennung & Baumodus)
+![RailControl PC & Tablet Cockpit](Documentation/images/cockpit-desktop.jpg)
+
+### Smartphone-Oberfläche (4-Tab-Design mit fester Not-Aus-Leiste)
+<p align="center">
+  <img src="Documentation/images/mobile-ui-concept.jpeg" alt="RailControl Smartphone UI" width="320">
+</p>
+
+---
+
+## Überblick der Erweiterungen & Verbesserungen
+
+### 1. Moderne, responsive Weboberfläche (Smartphone, Tablet & PC)
+* **Smartphone-Ansicht (`< 960px`):** Kompakte 4-Tab-Navigation (`STEUERUNG`, `ADRESSE`, `GLEISPLAN`, `MEHR`) im modernen Dark Mode.
+* **Anpassbares PC- & Tablet-Cockpit (`>= 960px`):**
+  * Bis zu **3 Spalten gleichzeitig**: **Lok Links | Gleisplan (Mitte) | Lok Rechts**.
+  * Jede Spalte lässt sich oben in der Leiste einzeln ein- oder ausblenden (wird pro Gerät im Browser gespeichert, inkl. *Auto-Layout*).
+  * Jeder Lok-Slot kann unabhängig zwischen **gespeicherter Lok** und **Direkt-Adresse** umgeschaltet werden.
+* **Direkt-Adresse fahren (ohne Anlegen):** Lokomotiven direkt über Protokoll (`MM`, `DCC`, `mfx`) und Adresse steuern und bei Bedarf mit einem Klick als Lok speichern.
+* **Gleisplan-Baumodus & Zoom:**
+  * Umschaltbarer **Baumodus** direkt über dem Gleisplan – ohne Tastenkombinationen oder Rechtsklicks (voll Touch-tauglich): **Position wählen**, **+ Gleis / Weiche / Signal / Zubehör / Melder / Fahrstraße / Text**, **Drehen (90°)**, **Gleistyp wechseln**, **Verschieben** und **Bearbeiten**.
+  * **Zoom (`60 % – 180 %`)** für große Anlagen auf Tablet & Smartphone.
+* **Feste untere Not-Aus-Leiste & Live-Status:**
+  * Großer **STOP (AUS)**- und **EIN**-Button mit deutlicher Hervorhebung des aktiven Zustands sowie Live-Badge **`GLEIS EIN` / `GLEIS AUS`** im Header.
+  * **Live-Synchronisation per SSE:** Änderungen von einer angesteckten MS2 oder neu erkannte mfx-Loks erscheinen sofort live in der Oberfläche.
+* **Mehrsprachig (Deutsch, Englisch, Spanisch):** Automatisch synchronisiert mit RailControls Spracheinstellung (direkt umschaltbar unter *Mehr / CV*).
+* **Legacy-UI-Umschalter:** Die klassische RailControl-Oberfläche bleibt vollständig erhalten und lässt sich jederzeit pro Gerät (`localStorage`) umschalten.
+
+### 2. mfx-Automatik, MS2-Koexistenz & Kurzschluss-Rückmeldung
+* **Passives mfx-Logging (immer aktiv):** Eingehende `mfx Bind`-Frames werden mit **mfx-UID** und **mfx-Adresse (dezimal & hex)** im RailControl-Log ausgegeben.
+* **Dynamische MS2-Koexistenz (CAN-Ping `0x0018`):**
+  * Pflegt eine CAN-Teilnehmerliste mit Timeout (45 s) für Hot-Plug der MS2.
+  * **MS2 erkannt:** Automatischer Wechsel in den **Passiv-/Slave-Modus** (keine Kollisionen auf dem CAN-Bus). mfx-Adressen aus `mfx Bind`/`Verify`-Frames der MS2 werden passiv übernommen bzw. aktualisiert.
+  * **Stand-alone Gleisbox (ohne MS2):** Automatischer **mfx-Master-Modus** (inkl. optionalem Schalter unter *Mehr / CV*).
+* **Automatische mfx-Anmeldung inkl. Funktionen:**
+  * Sendet bei leerer Lok-DB einen neuen mfx-Neuanmeldezähler + `mfx Discovery`, liest Name und alle Funktions-Symbole direkt aus dem Decoder aus und übernimmt die Lok automatisch mit lesbaren Funktionsnamen.
+* **Gleisbox-Kurzschluss-Rückmeldung (`0x0A`):** Wertet Überlast-/Kurzschluss-Frames (`CanSubCommandOverload`) sowie `CanCommandSystem`-Responses aus → UI springt sofort auf **STOP** mit klarer Log-Meldung.
+
+### 3. Integrierte CV-Programmierung (Basis-Version)
+* Direkt unter **Mehr / CV → CV-Programmierung** (sowie Direkt-Link im Tab *Adresse*):
+  * Modus-Auswahl: **Programmiergleis (DCC)**, **PoM (Hauptgleis)** und **Programmiergleis (MM)**.
+  * **Schnellzugriff** für Standard-CVs (`CV 1`, `CV 2`, `CV 3`, `CV 4`, `CV 5`, `CV 29`).
+  * **Manueller Block** für freie CV (`1–1024`) + Wert (`0–255`) mit Live-Ausgabe der gelesenen Werte.
+
+### 4. Webserver-Performance
+* `TCP_NODELAY` auf Client-Sockets aktiviert (vermeidet 40 ms Nagle-/Delayed-ACK-Verzögerungen).
+* Listen-Queue von `5` auf `64` erhöht, HTTP/1.1 Keep-Alive case-insensitiv korrigiert und SSE-Polling von `100 ms` auf `20 ms` beschleunigt.
+
+### 5. AppImage, natives Desktop-Fenster & Raspberry Pi (`http://railcontrol.local`)
+* **Ausgelagertes Datenverzeichnis:** Konfiguration, SQLite-Datenbank und Logs liegen sauber unter `~/.config/railcontrol/`.
+* **Intelligentes `AppRun`:**
+  * **Desktop (GUI):** Eigenes GTK4/GTK3-Statusfenster als **`RailControl`** (statt `zenity`) mit Button **„Im Browser öffnen“**, lokaler LAN-URL für Handy/Tablet, **Ein-Klick-Button „USB-Rechte einrichten“** (`udev uaccess` + `uucp`/`dialout`, sofort aktiv ohne Abmelden) und **Beenden**-Button.
+  * **Headless (`--headless` oder ohne Display):** Direkte Konsolen-Ausgabe für Server & Raspberry Pi OS Lite.
+* **Build- & Setup-Skripte in [`scripts/`](scripts/README.md):**
+  * `scripts/build-appimage.sh` – Lokaler AppImage-Build (`x86_64` / `aarch64`).
+  * `scripts/build-appimage-aarch64-docker.sh` – `aarch64`-AppImage-Build für Raspberry Pi OS Lite (64-Bit) per Docker/Podman.
+  * `scripts/setup-rpi.sh` + `scripts/systemd/railcontrol.service` – Richtet Autostart (`systemd`), `dialout`, mDNS (`avahi-daemon`) und Port 80 (`Caddy` mit SSE-Support) ein → erreichbar unter **`http://railcontrol.local`**.
+
+---
+
+## Schnellstart
+
+```bash
+# AppImage lokal bauen (erstellt dist/RailControl-*-x86_64.AppImage)
+./scripts/build-appimage.sh
+
+# Starten mit Desktop-Statusfenster
+./dist/RailControl-*-x86_64.AppImage
+
+# Oder direkt Headless in der Konsole
+./dist/RailControl-*-x86_64.AppImage --headless
+```
+
+Weitere Details zu Build, `aarch64`-Cross-Build und Raspberry-Pi-Setup stehen in [scripts/README.md](scripts/README.md).
