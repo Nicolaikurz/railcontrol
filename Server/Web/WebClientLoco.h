@@ -59,6 +59,7 @@ namespace Server { namespace Web
 			void HandleLocoDirectOrientation(const std::map<std::string,std::string>& arguments);
 			void HandleLocoDirectFunction(const std::map<std::string,std::string>& arguments);
 			void HandleMfxMaster(const std::map<std::string,std::string>& arguments);
+			void HandleUiLanguage(const std::map<std::string,std::string>& arguments);
 			void HandleUiStatus();
 
 		private:

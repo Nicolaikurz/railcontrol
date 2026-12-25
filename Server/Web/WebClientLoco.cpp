@@ -76,6 +76,7 @@ namespace Server { namespace Web
 		commands.Add("locodirectorientation", [this](const Arguments& arguments) { HandleLocoDirectOrientation(arguments); });
 		commands.Add("locodirectfunction", [this](const Arguments& arguments) { HandleLocoDirectFunction(arguments); });
 		commands.Add("mfxmaster", [this](const Arguments& arguments) { HandleMfxMaster(arguments); });
+		commands.Add("uilanguage", [this](const Arguments& arguments) { HandleUiLanguage(arguments); });
 		commands.Add("uistatus", [this](const Arguments&) { HandleUiStatus(); });
 	}
 
@@ -205,10 +206,38 @@ namespace Server { namespace Web
 		client.ReplyHtmlWithHeaderAndParagraph(enabled ? "mfx-Master enabled" : "mfx-Master disabled");
 	}
 
+	void WebClientLoco::HandleUiLanguage(const map<string, string>& arguments)
+	{
+		const string raw = Utils::Utils::StringToLower(Utils::Utils::GetStringMapEntry(arguments, "language", "en"));
+		Languages::Language lang = Languages::EN;
+		if (raw == "de" || raw == "1")
+		{
+			lang = Languages::DE;
+		}
+		else if (raw == "es" || raw == "2")
+		{
+			lang = Languages::ES;
+		}
+		manager.SettingsSave(lang,
+			Logger::Logger::GetLogLevel(),
+			manager.GetDefaultClientUrl(),
+			manager.GetStartupInitLocos(),
+			manager.GetDefaultAccessoryDuration(),
+			manager.GetExecuteAccessory(),
+			manager.GetAutoAddFeedback(),
+			manager.GetStopOnFeedbackInFreeTrack(),
+			manager.GetSelectRouteApproach(),
+			manager.GetNrOfTracksToReserve());
+		client.ReplyHtmlWithHeaderAndParagraph("Language updated");
+	}
+
 	void WebClientLoco::HandleUiStatus()
 	{
+		const Languages::Language curLang = Languages::GetDefaultLanguage();
+		const char* langCode = (curLang == Languages::DE ? "de" : (curLang == Languages::ES ? "es" : "en"));
 		std::ostringstream json;
 		json << "{\"booster\":" << (manager.Booster() == BoosterStateGo ? "true" : "false")
+			<< ",\"language\":\"" << langCode << "\""
 			<< ",\"mfxMasterEnabled\":" << (manager.GetMfxMasterEnabled() ? "true" : "false")
 			<< ",\"controls\":[";
 
