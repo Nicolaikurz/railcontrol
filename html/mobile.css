@@ -1886,7 +1886,7 @@ body.rc-modern-ui #infobox .infoboxerror {
 /* Kompaktes Smartphone-Layout (< 960px): mehr Funktionen & ruhigere Optik */
 @media (max-width: 959px) {
 	:root {
-		--rc-bottom-bar-h: 76px;
+		--rc-bottom-bar-h: 92px;
 	}
 
 	.rc-header {
@@ -2170,5 +2170,5 @@ body.rc-modern-ui .rc-workspace {
 	scrollbar-width: thin;
 	scrollbar-color: rgba(148, 163, 184, 0.35) transparent;
 	padding-right: 2px;
-	padding-bottom: 20px;
+	padding-bottom: 48px;
 }
