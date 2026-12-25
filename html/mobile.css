@@ -811,8 +811,123 @@ body.rc-modern-ui #infobox {
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
+	flex-wrap: wrap;
 	gap: 8px;
 	flex-shrink: 0;
+}
+
+.rc-layout-controls {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	flex-wrap: wrap;
+}
+
+.rc-zoom-group {
+	display: inline-flex;
+	align-items: center;
+	background: var(--rc-bg-elevated);
+	border: 1px solid var(--rc-border);
+	border-radius: 8px;
+	padding: 2px;
+	gap: 2px;
+}
+
+#rc-modern-app button.rc-zoom-btn {
+	padding: 5px 9px;
+	border-radius: 6px;
+	font-size: 13px;
+	font-weight: 700;
+	color: var(--rc-text);
+	cursor: pointer;
+}
+
+#rc-modern-app button.rc-zoom-btn:hover {
+	background: var(--rc-card-inner);
+}
+
+#rc-modern-app button.rc-build-toggle {
+	padding: 7px 12px;
+	border-radius: 8px;
+	border: 1px solid var(--rc-border);
+	background: var(--rc-bg-elevated);
+	color: var(--rc-text);
+	font-size: 13px;
+	font-weight: 700;
+	cursor: pointer;
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+}
+
+#rc-modern-app button.rc-build-toggle.active {
+	background: rgba(245, 158, 11, 0.22);
+	border-color: var(--rc-warning);
+	color: #fef3c7;
+}
+
+.rc-build-bar {
+	display: none;
+	flex-direction: column;
+	gap: 8px;
+	background: var(--rc-card);
+	border: 1px solid rgba(245, 158, 11, 0.45);
+	border-radius: var(--rc-radius-sm);
+	padding: 8px 10px;
+	margin-bottom: 8px;
+	flex-shrink: 0;
+}
+
+.rc-build-bar.active {
+	display: flex;
+}
+
+.rc-build-row {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 6px;
+}
+
+#rc-modern-app button.rc-tool-btn {
+	padding: 6px 10px;
+	border-radius: 7px;
+	border: 1px solid var(--rc-border);
+	background: var(--rc-card-inner);
+	color: var(--rc-text);
+	font-size: 12px;
+	font-weight: 700;
+	cursor: pointer;
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+}
+
+#rc-modern-app button.rc-tool-btn.active {
+	background: linear-gradient(135deg, var(--rc-accent), var(--rc-accent-2));
+	border-color: transparent;
+	color: #ffffff;
+}
+
+#rc-modern-app button.rc-add-btn {
+	padding: 6px 9px;
+	border-radius: 7px;
+	border: 1px solid rgba(56, 189, 248, 0.35);
+	background: rgba(14, 165, 233, 0.14);
+	color: #e0f2fe;
+	font-size: 12px;
+	font-weight: 700;
+	cursor: pointer;
+}
+
+#rc-modern-app button.rc-add-btn:hover {
+	background: rgba(14, 165, 233, 0.28);
+}
+
+.rc-build-hint {
+	font-size: 12px;
+	color: #fcd34d;
+	margin-left: auto;
 }
 
 .rc-layout-host {
@@ -824,6 +939,29 @@ body.rc-modern-ui #infobox {
 	overflow: auto;
 	-webkit-overflow-scrolling: touch;
 	padding: 8px;
+}
+
+.rc-layout-host.build-active {
+	border-color: rgba(245, 158, 11, 0.65);
+	box-shadow: inset 0 0 0 1px rgba(245, 158, 11, 0.25);
+}
+
+#rc-grid-cursor {
+	position: absolute;
+	width: 36px;
+	height: 36px;
+	border: 2px dashed #38bdf8;
+	background: rgba(56, 189, 248, 0.16);
+	pointer-events: none;
+	z-index: 50;
+	box-sizing: border-box;
+	display: none;
+}
+
+.rc-build-moving {
+	outline: 2px solid #f59e0b !important;
+	box-shadow: 0 0 12px rgba(245, 158, 11, 0.85) !important;
+	z-index: 40 !important;
 }
 
 .rc-layout-toolbar .layer_selector {

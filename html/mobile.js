@@ -108,7 +108,26 @@
 			cvReadResult: 'gelesen',
 			cvEnterValue: 'Bitte zuerst einen Wert (0–255) für CV eingeben:',
 			logTitle: 'System-Log anzeigen / ausblenden',
-			logEmpty: 'Noch keine Log-Einträge.'
+			logEmpty: 'Noch keine Log-Einträge.',
+			buildMode: 'Baumodus',
+			toolPlace: 'Position',
+			toolRotate: 'Drehen',
+			toolType: 'Gleistyp',
+			toolMove: 'Verschieben',
+			toolEdit: 'Bearbeiten',
+			addTrack: '+ Gleis',
+			addSwitch: '+ Weiche',
+			addSignal: '+ Signal',
+			addAccessory: '+ Zubehör',
+			addFeedback: '+ Melder',
+			addRoute: '+ Fahrstraße',
+			addText: '+ Text',
+			buildHintPlace: 'Feld antippen zum Platzieren',
+			buildHintRotate: 'Element antippen zum Drehen (90°)',
+			buildHintType: 'Gleis antippen für nächsten Typ',
+			buildHintMovePick: 'Element zum Verschieben antippen',
+			buildHintMoveDrop: 'Zielfeld antippen zum Ablegen',
+			buildHintEdit: 'Element antippen zum Bearbeiten'
 		},
 		en: {
 			modernView: 'Modern View',
@@ -204,7 +223,26 @@
 			cvReadResult: 'read',
 			cvEnterValue: 'Please enter a value (0–255) first for CV:',
 			logTitle: 'Show / hide system log',
-			logEmpty: 'No log entries yet.'
+			logEmpty: 'No log entries yet.',
+			buildMode: 'Build Mode',
+			toolPlace: 'Place',
+			toolRotate: 'Rotate',
+			toolType: 'Track type',
+			toolMove: 'Move',
+			toolEdit: 'Edit',
+			addTrack: '+ Track',
+			addSwitch: '+ Switch',
+			addSignal: '+ Signal',
+			addAccessory: '+ Accessory',
+			addFeedback: '+ Feedback',
+			addRoute: '+ Route',
+			addText: '+ Text',
+			buildHintPlace: 'Tap a grid cell to place',
+			buildHintRotate: 'Tap any item to rotate 90°',
+			buildHintType: 'Tap a track to cycle type',
+			buildHintMovePick: 'Tap an item to pick up',
+			buildHintMoveDrop: 'Tap destination cell to drop',
+			buildHintEdit: 'Tap any item to edit'
 		},
 		es: {
 			modernView: 'Vista moderna',
@@ -300,7 +338,26 @@
 			cvReadResult: 'leído',
 			cvEnterValue: 'Introduce primero un valor (0–255) para CV:',
 			logTitle: 'Mostrar / ocultar registro del sistema',
-			logEmpty: 'Todavía no hay registros.'
+			logEmpty: 'Todavía no hay registros.',
+			buildMode: 'Modo edición',
+			toolPlace: 'Posición',
+			toolRotate: 'Girar',
+			toolType: 'Tipo vía',
+			toolMove: 'Mover',
+			toolEdit: 'Editar',
+			addTrack: '+ Vía',
+			addSwitch: '+ Desvío',
+			addSignal: '+ Señal',
+			addAccessory: '+ Accesorio',
+			addFeedback: '+ Sensor',
+			addRoute: '+ Ruta',
+			addText: '+ Texto',
+			buildHintPlace: 'Toca una casilla para colocar',
+			buildHintRotate: 'Toca un elemento para girar 90°',
+			buildHintType: 'Toca una vía para cambiar tipo',
+			buildHintMovePick: 'Toca un elemento para mover',
+			buildHintMoveDrop: 'Toca la casilla destino',
+			buildHintEdit: 'Toca un elemento para editar'
 		}
 	};
 
@@ -459,6 +516,12 @@
 			values: {},
 			status: ''
 		},
+		layoutZoom: parseFloat(localStorage.getItem('rc_layout_zoom') || '1') || 1,
+		buildMode: false,
+		buildTool: 'place',      // 'place' | 'rotate' | 'type' | 'move' | 'edit'
+		buildPosX: 0,
+		buildPosY: 0,
+		buildMoveId: null,
 		layoutMountedInModern: false
 	};
 
@@ -516,6 +579,7 @@
 		const goBtn = document.getElementById('rc-btn-go');
 		if (goBtn) goBtn.innerHTML = '<span>&#9211;</span><span>' + escapeHtml(t('powerOn')) + '</span>';
 
+		renderLayoutControls();
 		updateConnectionHeader();
 	}
 
@@ -573,7 +637,11 @@
 			'  <div id="rc-workspace" class="rc-workspace">',
 			'    <section id="rc-pane-left" class="rc-pane"></section>',
 			'    <section id="rc-pane-center" class="rc-pane rc-pane-layout">',
-			'      <div id="rc-layout-toolbar" class="rc-layout-toolbar"></div>',
+			'      <div id="rc-layout-toolbar" class="rc-layout-toolbar">',
+			'        <div id="rc-layer-slot"></div>',
+			'        <div id="rc-layout-controls" class="rc-layout-controls"></div>',
+			'      </div>',
+			'      <div id="rc-build-bar" class="rc-build-bar"></div>',
 			'      <div id="rc-layout-host" class="rc-layout-host"></div>',
 			'    </section>',
 			'    <section id="rc-pane-right" class="rc-pane"></section>',
@@ -671,18 +739,244 @@
 		if (state.layoutMountedInModern) return;
 		const layerSel = document.getElementById('layer_selector');
 		const layout = document.getElementById('layout');
-		const toolbar = document.getElementById('rc-layout-toolbar');
+		const layerSlot = document.getElementById('rc-layer-slot');
 		const host = document.getElementById('rc-layout-host');
-		if (layerSel && toolbar) toolbar.appendChild(layerSel);
-		if (layout && host) host.appendChild(layout);
+		if (layerSel && layerSlot) layerSlot.appendChild(layerSel);
+		if (layout && host) {
+			host.appendChild(layout);
+			if (!document.getElementById('rc-grid-cursor')) {
+				const cursor = document.createElement('div');
+				cursor.id = 'rc-grid-cursor';
+				layout.appendChild(cursor);
+			}
+			bindLayoutBuildHandler(layout);
+			applyLayoutZoom();
+		}
 		state.layoutMountedInModern = true;
+		renderLayoutControls();
+	}
+
+	function applyLayoutZoom() {
+		const layout = document.getElementById('layout');
+		if (!layout) return;
+		const z = Math.max(0.6, Math.min(1.8, state.layoutZoom));
+		state.layoutZoom = Math.round(z * 100) / 100;
+		try { localStorage.setItem('rc_layout_zoom', String(state.layoutZoom)); } catch (e) { /* ignore */ }
+		layout.style.transformOrigin = '0 0';
+		layout.style.transform = (state.layoutZoom === 1) ? '' : ('scale(' + state.layoutZoom + ')');
+	}
+
+	function updateGridCursor() {
+		const cursor = document.getElementById('rc-grid-cursor');
+		if (!cursor) return;
+		if (state.buildMode && state.buildTool === 'place') {
+			cursor.style.display = 'block';
+			cursor.style.left = (state.buildPosX * 36) + 'px';
+			cursor.style.top = (state.buildPosY * 36) + 'px';
+		} else {
+			cursor.style.display = 'none';
+		}
+	}
+
+	function clearMoveSelection() {
+		if (state.buildMoveId) {
+			const prev = document.getElementById(state.buildMoveId);
+			if (prev) prev.classList.remove('rc-build-moving');
+			state.buildMoveId = null;
+		}
+	}
+
+	function renderLayoutControls() {
+		const ctrl = document.getElementById('rc-layout-controls');
+		const bar = document.getElementById('rc-build-bar');
+		const host = document.getElementById('rc-layout-host');
+		if (!ctrl || !bar) return;
+
+		const zoomPct = Math.round(state.layoutZoom * 100);
+		ctrl.innerHTML = [
+			'<div class="rc-zoom-group">',
+			'  <button type="button" id="rc-zoom-out" class="rc-zoom-btn" title="Zoom -">&minus;</button>',
+			'  <button type="button" id="rc-zoom-reset" class="rc-zoom-btn" title="100%">' + zoomPct + '%</button>',
+			'  <button type="button" id="rc-zoom-in" class="rc-zoom-btn" title="Zoom +">+</button>',
+			'</div>',
+			'<button type="button" id="rc-build-toggle" class="rc-build-toggle' + (state.buildMode ? ' active' : '') + '">&#128296; ' + escapeHtml(t('buildMode')) + '</button>'
+		].join('');
+
+		document.getElementById('rc-zoom-out').addEventListener('click', function () {
+			state.layoutZoom = Math.max(0.6, state.layoutZoom - 0.15);
+			applyLayoutZoom();
+			renderLayoutControls();
+		});
+		document.getElementById('rc-zoom-reset').addEventListener('click', function () {
+			state.layoutZoom = 1;
+			applyLayoutZoom();
+			renderLayoutControls();
+		});
+		document.getElementById('rc-zoom-in').addEventListener('click', function () {
+			state.layoutZoom = Math.min(1.8, state.layoutZoom + 0.15);
+			applyLayoutZoom();
+			renderLayoutControls();
+		});
+		document.getElementById('rc-build-toggle').addEventListener('click', function () {
+			state.buildMode = !state.buildMode;
+			if (!state.buildMode) clearMoveSelection();
+			renderLayoutControls();
+			updateGridCursor();
+		});
+
+		if (host) host.classList.toggle('build-active', state.buildMode);
+		bar.classList.toggle('active', state.buildMode);
+
+		if (!state.buildMode) {
+			bar.innerHTML = '';
+			return;
+		}
+
+		let hint = t('buildHintPlace') + ' (X:' + state.buildPosX + ', Y:' + state.buildPosY + ')';
+		if (state.buildTool === 'rotate') hint = t('buildHintRotate');
+		else if (state.buildTool === 'type') hint = t('buildHintType');
+		else if (state.buildTool === 'move') hint = state.buildMoveId ? t('buildHintMoveDrop') : t('buildHintMovePick');
+		else if (state.buildTool === 'edit') hint = t('buildHintEdit');
+
+		bar.innerHTML = [
+			'<div class="rc-build-row">',
+			'  <button type="button" class="rc-tool-btn' + (state.buildTool === 'place' ? ' active' : '') + '" data-btool="place">&#128070; ' + escapeHtml(t('toolPlace')) + '</button>',
+			'  <button type="button" class="rc-tool-btn' + (state.buildTool === 'rotate' ? ' active' : '') + '" data-btool="rotate">&#8635; ' + escapeHtml(t('toolRotate')) + '</button>',
+			'  <button type="button" class="rc-tool-btn' + (state.buildTool === 'type' ? ' active' : '') + '" data-btool="type">&#10227; ' + escapeHtml(t('toolType')) + '</button>',
+			'  <button type="button" class="rc-tool-btn' + (state.buildTool === 'move' ? ' active' : '') + '" data-btool="move">&#10019; ' + escapeHtml(t('toolMove')) + '</button>',
+			'  <button type="button" class="rc-tool-btn' + (state.buildTool === 'edit' ? ' active' : '') + '" data-btool="edit">&#9998; ' + escapeHtml(t('toolEdit')) + '</button>',
+			'  <span class="rc-build-hint">' + escapeHtml(hint) + '</span>',
+			'</div>',
+			'<div class="rc-build-row">',
+			'  <button type="button" class="rc-add-btn" data-addcmd="trackedit&amp;track=0">' + escapeHtml(t('addTrack')) + '</button>',
+			'  <button type="button" class="rc-add-btn" data-addcmd="switchedit&amp;switch=0">' + escapeHtml(t('addSwitch')) + '</button>',
+			'  <button type="button" class="rc-add-btn" data-addcmd="signaledit&amp;signal=0">' + escapeHtml(t('addSignal')) + '</button>',
+			'  <button type="button" class="rc-add-btn" data-addcmd="accessoryedit&amp;accessory=0">' + escapeHtml(t('addAccessory')) + '</button>',
+			'  <button type="button" class="rc-add-btn" data-addcmd="feedbackedit&amp;feedback=0">' + escapeHtml(t('addFeedback')) + '</button>',
+			'  <button type="button" class="rc-add-btn" data-addcmd="routeedit&amp;route=0">' + escapeHtml(t('addRoute')) + '</button>',
+			'  <button type="button" class="rc-add-btn" data-addcmd="textedit&amp;text=0">' + escapeHtml(t('addText')) + '</button>',
+			'</div>'
+		].join('\n');
+
+		bar.querySelectorAll('[data-btool]').forEach(function (btn) {
+			btn.addEventListener('click', function () {
+				clearMoveSelection();
+				state.buildTool = btn.getAttribute('data-btool');
+				renderLayoutControls();
+				updateGridCursor();
+			});
+		});
+
+		bar.querySelectorAll('[data-addcmd]').forEach(function (btn) {
+			btn.addEventListener('click', function () {
+				window.layoutPosX = state.buildPosX;
+				window.layoutPosY = state.buildPosY;
+				if (typeof window.loadPopup === 'function') {
+					window.loadPopup('/?cmd=' + btn.getAttribute('data-addcmd'));
+				}
+			});
+		});
+	}
+
+	function bindLayoutBuildHandler(layout) {
+		if (layout.getAttribute('data-rc-build-bound') === '1') return;
+		layout.setAttribute('data-rc-build-bound', '1');
+
+		layout.addEventListener('click', function (event) {
+			if (!state.buildMode || state.uiMode !== 'modern') return;
+
+			const item = event.target.closest ? event.target.closest('.layout_item') : null;
+			const rect = layout.getBoundingClientRect();
+			const gx = Math.max(0, Math.floor((event.clientX - rect.left) / (36 * state.layoutZoom)));
+			const gy = Math.max(0, Math.floor((event.clientY - rect.top) / (36 * state.layoutZoom)));
+
+			if (state.buildTool === 'place') {
+				if (!item) {
+					state.buildPosX = gx;
+					state.buildPosY = gy;
+					window.layoutPosX = gx;
+					window.layoutPosY = gy;
+					updateGridCursor();
+					renderLayoutControls();
+				}
+				return;
+			}
+
+			event.preventDefault();
+			event.stopPropagation();
+
+			if (state.buildTool === 'rotate') {
+				if (item && item.id && typeof window.rotateObject === 'function') {
+					window.rotateObject(item.id);
+				}
+				return;
+			}
+
+			if (state.buildTool === 'type') {
+				if (item && item.id && typeof window.changeLayoutItemType === 'function') {
+					window.changeLayoutItemType(item.id, true);
+				}
+				return;
+			}
+
+			if (state.buildTool === 'edit') {
+				if (item && item.id && typeof window.parseObjectIdentifier === 'function' && typeof window.loadPopup === 'function') {
+					const parsed = window.parseObjectIdentifier(item.id); // e.g. "switch=2"
+					const eq = parsed.indexOf('=');
+					if (eq > 0) {
+						const typeName = parsed.slice(0, eq);
+						window.loadPopup('/?cmd=' + typeName + 'edit&' + parsed);
+					}
+				}
+				return;
+			}
+
+			if (state.buildTool === 'move') {
+				if (!state.buildMoveId) {
+					if (item && item.id) {
+						state.buildMoveId = item.id;
+						item.classList.add('rc-build-moving');
+						renderLayoutControls();
+					}
+				} else {
+					const movingEl = document.getElementById(state.buildMoveId);
+					if (movingEl && typeof window.parseObjectIdentifier === 'function') {
+						const curX = Math.round((parseFloat(movingEl.style.left) || 0) / 36);
+						const curY = Math.round((parseFloat(movingEl.style.top) || 0) / 36);
+						const dx = gx - curX;
+						const dy = gy - curY;
+						const parsed = window.parseObjectIdentifier(state.buildMoveId);
+						clearMoveSelection();
+						renderLayoutControls();
+						if (dx !== 0 || dy !== 0) {
+							fetch('/?cmd=movegroup&ids=' + encodeURIComponent(parsed) + '&dx=' + dx + '&dy=' + dy, { cache: 'no-store' })
+								.then(function () {
+									if (typeof window.loadLayout === 'function') window.loadLayout();
+								})
+								.catch(function () {});
+						}
+					} else {
+						clearMoveSelection();
+						renderLayoutControls();
+					}
+				}
+			}
+		}, true);
 	}
 
 	function restoreLayoutToLegacy() {
 		if (!state.layoutMountedInModern) return;
+		state.buildMode = false;
+		clearMoveSelection();
+		const cursor = document.getElementById('rc-grid-cursor');
+		if (cursor && cursor.parentNode) cursor.parentNode.removeChild(cursor);
 		const layerSel = document.getElementById('layer_selector');
 		const layout = document.getElementById('layout');
 		const anchor = document.getElementById('reduce_locos');
+		if (layout) {
+			layout.style.transform = '';
+			layout.style.transformOrigin = '';
+		}
 		if (layerSel) document.body.insertBefore(layerSel, anchor || null);
 		if (layout) document.body.insertBefore(layout, anchor || null);
 		state.layoutMountedInModern = false;
