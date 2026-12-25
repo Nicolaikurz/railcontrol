@@ -1,15 +1,16 @@
-/* RailControl Modern Responsive Smartphone & Tablet UI (Phase 1)
- * - 4 Tabs: STEUERUNG, ADRESSE, GLEISPLAN, MEHR
+/* RailControl Modern Responsive UI (Smartphone 4-Tab + PC/Tablet Cockpit)
+ * - Smartphone (<960px): 4 Tabs (STEUERUNG, ADRESSE, GLEISPLAN, MEHR)
+ * - PC & Tablet (>=960px): Anpassbares Cockpit (Lok Links | Gleisplan | Lok Rechts) + Mehr/CV
  * - Feste untere Not-Aus-Leiste (STOP / EIN)
  * - Umschaltbar zur Legacy-UI via localStorage ('rc_ui_mode')
  */
 (function () {
 	'use strict';
 
-	const STORAGE_UI_MODE = 'rc_ui_mode';      // 'modern' | 'legacy'
-	const STORAGE_TAB = 'rc_active_tab';       // 'control' | 'address' | 'layout' | 'more'
-	const STORAGE_LOCO = 'rc_selected_loco';
-	const STORAGE_DIRECT = 'rc_direct_state';
+	const STORAGE_UI_MODE = 'rc_ui_mode';            // 'modern' | 'legacy'
+	const STORAGE_TAB = 'rc_active_tab';             // 'control' | 'address' | 'layout' | 'more'
+	const STORAGE_COCKPIT = 'rc_cockpit_panels';     // JSON { left, center, right, custom }
+	const STORAGE_SLOTS = 'rc_loco_slots';           // JSON { left: {...}, right: {...} }
 
 	const DEFAULT_FUNC_LABELS = [
 		'Licht',
@@ -29,52 +30,107 @@
 		{ cv: 29, name: 'Konfiguration', min: 0, max: 255 }
 	];
 
+	function defaultSlotState(defaultAddr) {
+		return {
+			mode: 'loco',        // 'loco' | 'direct'
+			locoId: 0,
+			controlId: 0,
+			protocol: 'MM',
+			address: defaultAddr,
+			speed: 0,
+			orientation: 1,
+			functions: [false, false, false, false, false, false]
+		};
+	}
+
+	function loadSlots() {
+		try {
+			const parsed = JSON.parse(localStorage.getItem(STORAGE_SLOTS) || '{}');
+			return {
+				left: Object.assign(defaultSlotState(4), parsed.left || {}),
+				right: Object.assign(defaultSlotState(3), parsed.right || {})
+			};
+		} catch (e) {
+			return { left: defaultSlotState(4), right: defaultSlotState(3) };
+		}
+	}
+
+	function saveSlots() {
+		try {
+			localStorage.setItem(STORAGE_SLOTS, JSON.stringify({
+				left: {
+					mode: state.slots.left.mode,
+					locoId: state.slots.left.locoId,
+					controlId: state.slots.left.controlId,
+					protocol: state.slots.left.protocol,
+					address: state.slots.left.address
+				},
+				right: {
+					mode: state.slots.right.mode,
+					locoId: state.slots.right.locoId,
+					controlId: state.slots.right.controlId,
+					protocol: state.slots.right.protocol,
+					address: state.slots.right.address
+				}
+			}));
+		} catch (e) { /* ignore */ }
+	}
+
+	function getAutoCockpitPanels() {
+		const w = window.innerWidth || 1024;
+		return {
+			left: true,
+			center: true,
+			right: w >= 1320,
+			custom: false
+		};
+	}
+
+	function loadCockpitPanels() {
+		try {
+			const saved = JSON.parse(localStorage.getItem(STORAGE_COCKPIT) || 'null');
+			if (saved && saved.custom) {
+				return {
+					left: !!saved.left,
+					center: !!saved.center,
+					right: !!saved.right,
+					custom: true
+				};
+			}
+		} catch (e) { /* ignore */ }
+		return getAutoCockpitPanels();
+	}
+
+	function saveCockpitPanels() {
+		try {
+			localStorage.setItem(STORAGE_COCKPIT, JSON.stringify(state.cockpit));
+		} catch (e) { /* ignore */ }
+	}
+
 	const state = {
 		uiMode: localStorage.getItem(STORAGE_UI_MODE) || 'modern',
 		activeTab: localStorage.getItem(STORAGE_TAB) || 'control',
+		cockpit: loadCockpitPanels(),
+		cockpitMoreOpen: false,
 		booster: false,
 		mfxMasterEnabled: true,
 		controls: [],
 		locos: [],
-		selectedLocoId: parseInt(localStorage.getItem(STORAGE_LOCO) || '0', 10) || 0,
-		direct: loadDirectState(),
+		slots: loadSlots(),
+		timers: { left: null, right: null },
 		cv: {
-			mode: 1,         // 1 = DCC Programmiergleis, 2 = PoM Lok, 4 = MM Programmiergleis
+			mode: 1,
 			address: 3,
 			manualCv: 1,
 			manualVal: 0,
 			values: {},
 			status: 'Bereit (Programmiergleis: Lesen & Schreiben, PoM: Schreiben auf Hauptgleis).'
 		},
-		speedTimer: null,
-		directSpeedTimer: null,
 		layoutMountedInModern: false
 	};
 
-	function loadDirectState() {
-		try {
-			const saved = JSON.parse(localStorage.getItem(STORAGE_DIRECT) || '{}');
-			return {
-				controlId: saved.controlId || 0,
-				protocol: saved.protocol || 'MM',
-				address: saved.address || 4,
-				speed: 0,
-				orientation: 1,
-				functions: [false, false, false, false, false, false]
-			};
-		} catch (e) {
-			return { controlId: 0, protocol: 'MM', address: 4, speed: 0, orientation: 1, functions: [false, false, false, false, false, false] };
-		}
-	}
-
-	function saveDirectState() {
-		try {
-			localStorage.setItem(STORAGE_DIRECT, JSON.stringify({
-				controlId: state.direct.controlId,
-				protocol: state.direct.protocol,
-				address: state.direct.address
-			}));
-		} catch (e) { /* ignore */ }
+	function isDesktopOrTablet() {
+		return (window.innerWidth || 0) >= 960;
 	}
 
 	function sendCmd(url) {
@@ -93,12 +149,24 @@
 			.replace(/"/g, '&quot;');
 	}
 
+	function getDefaultControlId(slot) {
+		if (slot && slot.controlId && state.controls.some(function (c) { return c.id === slot.controlId; })) {
+			return slot.controlId;
+		}
+		return state.controls.length > 0 ? state.controls[0].id : 0;
+	}
+
+	function protocolNameToId(protoName) {
+		const map = { MM: 9, DCC: 5, mfx: 4 };
+		return map[protoName] || 9;
+	}
+
 	function buildShell() {
 		if (document.getElementById('rc-modern-app')) {
 			return;
 		}
 
-		// Floating Rueckschalter fuer Legacy-Ansicht
+		// Floating Rueckschalter in der Legacy-Ansicht
 		const legacyBtn = document.createElement('button');
 		legacyBtn.id = 'rc-legacy-switch-btn';
 		legacyBtn.type = 'button';
@@ -116,6 +184,12 @@
 			'    <div class="rc-conn-status">',
 			'      <span id="rc-conn-dot" class="rc-conn-dot"></span>',
 			'      <span id="rc-conn-text" class="rc-conn-text">Verbinde...</span>',
+			'    </div>',
+			'    <div class="rc-cockpit-bar" id="rc-cockpit-bar" aria-label="Ansicht anpassen">',
+			'      <button type="button" class="rc-cockpit-pill" data-pane="left">Lok Links</button>',
+			'      <button type="button" class="rc-cockpit-pill" data-pane="center">Gleisplan</button>',
+			'      <button type="button" class="rc-cockpit-pill" data-pane="right">Lok Rechts</button>',
+			'      <button type="button" class="rc-cockpit-pill" data-pane="more">Mehr / CV</button>',
 			'    </div>',
 			'    <div class="rc-brand">RailControl</div>',
 			'  </div>',
@@ -139,13 +213,15 @@
 			'  </nav>',
 			'</div></header>',
 			'<main class="rc-main">',
-			'  <section id="rc-panel-control" class="rc-tab-panel"></section>',
-			'  <section id="rc-panel-address" class="rc-tab-panel"></section>',
-			'  <section id="rc-panel-layout" class="rc-tab-panel rc-panel-layout">',
-			'    <div id="rc-layout-toolbar" class="rc-layout-toolbar"></div>',
-			'    <div id="rc-layout-host" class="rc-layout-host"></div>',
-			'  </section>',
-			'  <section id="rc-panel-more" class="rc-tab-panel"></section>',
+			'  <div id="rc-workspace" class="rc-workspace">',
+			'    <section id="rc-pane-left" class="rc-pane"></section>',
+			'    <section id="rc-pane-center" class="rc-pane rc-pane-layout">',
+			'      <div id="rc-layout-toolbar" class="rc-layout-toolbar"></div>',
+			'      <div id="rc-layout-host" class="rc-layout-host"></div>',
+			'    </section>',
+			'    <section id="rc-pane-right" class="rc-pane"></section>',
+			'    <section id="rc-pane-more" class="rc-pane"></section>',
+			'  </div>',
 			'</main>',
 			'<footer class="rc-bottom-bar"><div class="rc-bottom-inner">',
 			'  <button type="button" id="rc-btn-stop" class="rc-stop-btn">&#9888; STOP (AUS)</button>',
@@ -155,9 +231,41 @@
 
 		document.body.appendChild(app);
 
+		// Mobile Tabs
 		app.querySelectorAll('.rc-tab-btn').forEach(function (btn) {
 			btn.addEventListener('click', function () {
-				setActiveTab(btn.getAttribute('data-tab'));
+				const tab = btn.getAttribute('data-tab');
+				if (tab === 'control') {
+					state.slots.left.mode = 'loco';
+				} else if (tab === 'address') {
+					state.slots.left.mode = 'direct';
+				}
+				saveSlots();
+				setActiveTab(tab);
+			});
+		});
+
+		// Desktop/Tablet Cockpit Panel Toggles
+		app.querySelectorAll('.rc-cockpit-pill').forEach(function (btn) {
+			btn.addEventListener('click', function () {
+				const pane = btn.getAttribute('data-pane');
+				if (pane === 'more') {
+					state.cockpitMoreOpen = !state.cockpitMoreOpen;
+					applyLayout();
+					if (state.cockpitMoreOpen) {
+						renderMorePane();
+					}
+					return;
+				}
+				state.cockpitMoreOpen = false;
+				state.cockpit.custom = true;
+				state.cockpit[pane] = !state.cockpit[pane];
+				// Mindestens ein Panel aktiv halten
+				if (!state.cockpit.left && !state.cockpit.center && !state.cockpit.right) {
+					state.cockpit[pane] = true;
+				}
+				saveCockpitPanels();
+				applyLayout();
 			});
 		});
 
@@ -173,6 +281,15 @@
 			state.booster = true;
 			updateBoosterButtons();
 		});
+
+		window.addEventListener('resize', function () {
+			if (!state.cockpit.custom) {
+				state.cockpit = getAutoCockpitPanels();
+			}
+			if (state.uiMode === 'modern') {
+				applyLayout();
+			}
+		});
 	}
 
 	function setUiMode(mode) {
@@ -184,7 +301,7 @@
 		if (state.uiMode === 'modern') {
 			document.body.classList.add('rc-modern-ui');
 			mountLayoutIntoModern();
-			setActiveTab(state.activeTab);
+			applyLayout();
 			refreshUiStatus();
 		} else {
 			restoreLayoutToLegacy();
@@ -233,24 +350,75 @@
 		try {
 			localStorage.setItem(STORAGE_TAB, tab);
 		} catch (e) { /* ignore */ }
+		applyLayout();
+	}
 
+	function applyLayout() {
 		const app = document.getElementById('rc-modern-app');
-		if (!app) {
+		const ws = document.getElementById('rc-workspace');
+		if (!app || !ws) {
 			return;
 		}
-		app.querySelectorAll('.rc-tab-btn').forEach(function (b) {
-			b.classList.toggle('active', b.getAttribute('data-tab') === tab);
-		});
-		app.querySelectorAll('.rc-tab-panel').forEach(function (p) {
-			p.classList.toggle('active', p.id === 'rc-panel-' + tab);
+
+		const pLeft = document.getElementById('rc-pane-left');
+		const pCenter = document.getElementById('rc-pane-center');
+		const pRight = document.getElementById('rc-pane-right');
+		const pMore = document.getElementById('rc-pane-more');
+
+		[pLeft, pCenter, pRight, pMore].forEach(function (p) {
+			p.classList.remove('mobile-active', 'cockpit-visible');
 		});
 
-		if (tab === 'control') {
-			renderControlTab();
-		} else if (tab === 'address') {
-			renderAddressTab();
-		} else if (tab === 'more') {
-			renderMoreTab();
+		if (isDesktopOrTablet()) {
+			// Cockpit-Modus (PC & Tablet)
+			app.querySelectorAll('.rc-cockpit-pill').forEach(function (b) {
+				const k = b.getAttribute('data-pane');
+				if (k === 'more') {
+					b.classList.toggle('active', state.cockpitMoreOpen);
+				} else {
+					b.classList.toggle('active', !state.cockpitMoreOpen && !!state.cockpit[k]);
+				}
+			});
+
+			if (state.cockpitMoreOpen) {
+				ws.setAttribute('data-layout', 'MORE');
+				pMore.classList.add('cockpit-visible');
+				renderMorePane();
+			} else {
+				const parts = [];
+				if (state.cockpit.left) {
+					parts.push('L');
+					pLeft.classList.add('cockpit-visible');
+					renderLocoPane('left');
+				}
+				if (state.cockpit.center) {
+					parts.push('C');
+					pCenter.classList.add('cockpit-visible');
+				}
+				if (state.cockpit.right) {
+					parts.push('R');
+					pRight.classList.add('cockpit-visible');
+					renderLocoPane('right');
+				}
+				ws.setAttribute('data-layout', parts.join('-') || 'L');
+			}
+		} else {
+			// Smartphone 4-Tab-Modus
+			ws.removeAttribute('data-layout');
+			app.querySelectorAll('.rc-tab-btn').forEach(function (b) {
+				b.classList.toggle('active', b.getAttribute('data-tab') === state.activeTab);
+			});
+
+			if (state.activeTab === 'control' || state.activeTab === 'address') {
+				state.slots.left.mode = (state.activeTab === 'address') ? 'direct' : 'loco';
+				pLeft.classList.add('mobile-active');
+				renderLocoPane('left');
+			} else if (state.activeTab === 'layout') {
+				pCenter.classList.add('mobile-active');
+			} else if (state.activeTab === 'more') {
+				pMore.classList.add('mobile-active');
+				renderMorePane();
+			}
 		}
 	}
 
@@ -276,35 +444,82 @@
 		}
 	}
 
-	function getSelectedLoco() {
+	function getLocoForSlot(slotName) {
+		const slot = state.slots[slotName];
 		if (state.locos.length === 0) {
 			return null;
 		}
-		let found = state.locos.find(function (l) { return l.id === state.selectedLocoId; });
+		let found = state.locos.find(function (l) { return l.id === slot.locoId; });
 		if (!found) {
-			found = state.locos[0];
-			state.selectedLocoId = found.id;
+			// Fuer Lok Rechts nach Moeglichkeit die zweite Lok waehlen
+			if (slotName === 'right' && state.locos.length > 1) {
+				found = state.locos.find(function (l) { return l.id !== state.slots.left.locoId; }) || state.locos[1];
+			} else {
+				found = state.locos[0];
+			}
+			slot.locoId = found.id;
 		}
 		return found;
 	}
 
-	function renderControlTab() {
-		const panel = document.getElementById('rc-panel-control');
-		if (!panel) {
+	function renderLocoPane(slotName) {
+		const container = document.getElementById('rc-pane-' + slotName);
+		if (!container) {
 			return;
 		}
-		const loco = getSelectedLoco();
+		const slot = state.slots[slotName];
+		const prefix = 'rc-' + slotName + '-';
+		const titleText = slotName === 'left' ? 'Lok Links' : 'Lok Rechts';
+
+		// Header mit Umschalter "Lok" vs. "Adresse" (auf PC/Tablet immer sichtbar)
+		const paneHeaderHtml = isDesktopOrTablet()
+			? [
+				'<div class="rc-pane-header">',
+				'  <span class="rc-pane-label">' + titleText + '</span>',
+				'  <div class="rc-mode-pills">',
+				'    <button type="button" class="rc-mode-pill' + (slot.mode === 'loco' ? ' active' : '') + '" data-slot-mode="loco">Lok</button>',
+				'    <button type="button" class="rc-mode-pill' + (slot.mode === 'direct' ? ' active' : '') + '" data-slot-mode="direct">Adresse</button>',
+				'  </div>',
+				'</div>'
+			].join('\n')
+			: '';
+
+		if (slot.mode === 'direct') {
+			renderDirectSlot(container, slotName, slot, prefix, paneHeaderHtml);
+		} else {
+			renderSavedLocoSlot(container, slotName, slot, prefix, paneHeaderHtml);
+		}
+
+		container.querySelectorAll('[data-slot-mode]').forEach(function (btn) {
+			btn.addEventListener('click', function () {
+				slot.mode = btn.getAttribute('data-slot-mode');
+				saveSlots();
+				renderLocoPane(slotName);
+			});
+		});
+	}
+
+	function renderSavedLocoSlot(container, slotName, slot, prefix, paneHeaderHtml) {
+		const loco = getLocoForSlot(slotName);
 		if (!loco) {
-			panel.innerHTML = [
+			container.innerHTML = paneHeaderHtml + [
 				'<div class="rc-card">',
 				'  <h2 class="rc-card-title">Keine Lok angelegt</h2>',
-				'  <p style="color:var(--rc-text-muted);font-size:14px;margin:0 0 12px;">Lege eine Lok an oder fahre direkt ueber den Tab ADRESSE.</p>',
-				'  <button type="button" class="rc-btn-primary" id="rc-goto-addr-empty">Zur Direkt-Adresse</button>',
+				'  <p style="color:var(--rc-text-muted);font-size:14px;margin:0 0 12px;">Lege eine Lok an oder fahre direkt per Adresse.</p>',
+				'  <button type="button" class="rc-btn-primary" id="' + prefix + 'goto-direct">Direkt-Adresse &ouml;ffnen</button>',
 				'</div>'
-			].join('');
-			const btn = document.getElementById('rc-goto-addr-empty');
+			].join('\n');
+			const btn = document.getElementById(prefix + 'goto-direct');
 			if (btn) {
-				btn.addEventListener('click', function () { setActiveTab('address'); });
+				btn.addEventListener('click', function () {
+					slot.mode = 'direct';
+					saveSlots();
+					if (!isDesktopOrTablet()) {
+						setActiveTab('address');
+					} else {
+						renderLocoPane(slotName);
+					}
+				});
 			}
 			return;
 		}
@@ -339,7 +554,6 @@
 				+ '</button>';
 		});
 
-		// Funktionen F0-F5 (oder alle konfigurierten Funktionen der Lok)
 		const funcs = (loco.functions && loco.functions.length > 0)
 			? loco.functions
 			: [0, 1, 2, 3, 4, 5].map(function (nr) { return { nr: nr, type: 1, state: false }; });
@@ -353,111 +567,105 @@
 				+ '</button>';
 		});
 
-		panel.innerHTML = [
+		const shortcutHtml = !isDesktopOrTablet()
+			? '<button type="button" id="' + prefix + 'shortcut-addr" class="rc-shortcut-banner"><span>Schnell-Adresse im Tab &bdquo;ADRESSE&ldquo; eingeben &amp; speichern</span><span style="font-size:18px;color:var(--rc-text-muted);">&rsaquo;</span></button>'
+			: '';
+
+		container.innerHTML = paneHeaderHtml + [
 			'<div class="rc-loco-bar">',
-			'  <select id="rc-loco-select" class="rc-select">' + optionsHtml + '</select>',
-			'  <button type="button" id="rc-loco-edit-btn" class="rc-icon-btn" title="Lok bearbeiten">&#9881;</button>',
+			'  <select id="' + prefix + 'loco-select" class="rc-select">' + optionsHtml + '</select>',
+			'  <button type="button" id="' + prefix + 'loco-edit" class="rc-icon-btn" title="Lok bearbeiten">&#9881;</button>',
 			'</div>',
 			'<div class="rc-card">',
 			'  <div class="rc-loco-hero">',
 			'    <div>',
 			'      <h2 class="rc-loco-name">' + escapeHtml(loco.name) + '</h2>',
-			'      <div class="rc-loco-meta">Adresse ' + loco.address + ' , ' + escapeHtml(loco.protocolName) + '</div>',
+			'      <div class="rc-loco-meta">Adresse ' + loco.address + ', ' + escapeHtml(loco.protocolName) + '</div>',
 			'    </div>',
 			'    ' + thumbHtml,
 			'  </div>',
-			'  <div class="rc-speed-header">',
-			'    <div class="rc-speed-pct">Geschwindigkeit: <span id="rc-speed-pct">' + pct + '%</span></div>',
-			'  </div>',
-			'  <div class="rc-speed-raw"><span id="rc-speed-raw">' + speed + '</span> / ' + maxSpeed + '</div>',
-			'  <input type="range" id="rc-speed-slider" class="rc-slider" min="0" max="' + maxSpeed + '" value="' + speed + '" style="--rc-pct:' + pct + '%;">',
+			'  <div class="rc-speed-header"><div class="rc-speed-pct">Geschwindigkeit: <span id="' + prefix + 'pct">' + pct + '%</span></div></div>',
+			'  <div class="rc-speed-raw"><span id="' + prefix + 'raw">' + speed + '</span> / ' + maxSpeed + '</div>',
+			'  <input type="range" id="' + prefix + 'slider" class="rc-slider" min="0" max="' + maxSpeed + '" value="' + speed + '" style="--rc-pct:' + pct + '%;">',
 			'  <div class="rc-slider-scale"><span>0</span><span>' + maxSpeed + '</span></div>',
 			'  <div class="rc-section-label">Fahrstufen</div>',
 			'  <div class="rc-steps-grid">' + stepsHtml + '</div>',
 			'  <div class="rc-dir-grid">',
-			'    <button type="button" id="rc-dir-rev" class="rc-dir-btn' + (loco.orientation === 0 ? ' active' : '') + '">&lsaquo; ZUR&Uuml;CK</button>',
-			'    <button type="button" id="rc-dir-fwd" class="rc-dir-btn' + (loco.orientation === 1 ? ' active' : '') + '">VORW&Auml;RTS &rsaquo;</button>',
+			'    <button type="button" id="' + prefix + 'rev" class="rc-dir-btn' + (loco.orientation === 0 ? ' active' : '') + '">&lsaquo; ZUR&Uuml;CK</button>',
+			'    <button type="button" id="' + prefix + 'fwd" class="rc-dir-btn' + (loco.orientation === 1 ? ' active' : '') + '">VORW&Auml;RTS &rsaquo;</button>',
 			'  </div>',
 			'  <div class="rc-func-grid">' + funcsHtml + '</div>',
 			'</div>',
-			'<button type="button" id="rc-shortcut-addr" class="rc-shortcut-banner">',
-			'  <span>Schnell-Adresse im Tab &bdquo;ADRESSE&ldquo; eingeben &amp; speichern</span>',
-			'  <span style="font-size:18px;color:var(--rc-text-muted);">&rsaquo;</span>',
-			'</button>'
+			shortcutHtml
 		].join('\n');
 
-		document.getElementById('rc-loco-select').addEventListener('change', function (e) {
-			state.selectedLocoId = parseInt(e.target.value, 10) || 0;
-			try { localStorage.setItem(STORAGE_LOCO, String(state.selectedLocoId)); } catch (err) { /* ignore */ }
-			renderControlTab();
+		document.getElementById(prefix + 'loco-select').addEventListener('change', function (e) {
+			slot.locoId = parseInt(e.target.value, 10) || 0;
+			saveSlots();
+			renderLocoPane(slotName);
 		});
 
-		document.getElementById('rc-loco-edit-btn').addEventListener('click', function () {
+		document.getElementById(prefix + 'loco-edit').addEventListener('click', function () {
 			if (typeof window.loadPopup === 'function') {
 				window.loadPopup('/?cmd=locoedit&loco=' + loco.id);
 			}
 		});
 
-		const slider = document.getElementById('rc-speed-slider');
-		function applyLocoSpeed(val, immediate) {
+		const slider = document.getElementById(prefix + 'slider');
+		function applySpeed(val, immediate) {
 			loco.speed = val;
 			const p = Math.round((val / maxSpeed) * 100);
 			slider.value = String(val);
 			slider.style.setProperty('--rc-pct', p + '%');
-			const pctEl = document.getElementById('rc-speed-pct');
-			const rawEl = document.getElementById('rc-speed-raw');
+			const pctEl = document.getElementById(prefix + 'pct');
+			const rawEl = document.getElementById(prefix + 'raw');
 			if (pctEl) pctEl.textContent = p + '%';
 			if (rawEl) rawEl.textContent = String(val);
 
-			panel.querySelectorAll('.rc-step-btn').forEach(function (b) {
+			container.querySelectorAll('.rc-step-btn').forEach(function (b) {
 				const sv = parseInt(b.getAttribute('data-speed'), 10);
 				b.classList.toggle('active', (sv === 0 && val === 0) || (sv > 0 && Math.abs(val - sv) <= 15));
 			});
 
-			if (state.speedTimer) {
-				clearTimeout(state.speedTimer);
-				state.speedTimer = null;
+			if (state.timers[slotName]) {
+				clearTimeout(state.timers[slotName]);
+				state.timers[slotName] = null;
 			}
 			if (immediate) {
 				sendCmd('/?cmd=locospeed&loco=' + loco.id + '&speed=' + val);
 			} else {
-				state.speedTimer = setTimeout(function () {
+				state.timers[slotName] = setTimeout(function () {
 					sendCmd('/?cmd=locospeed&loco=' + loco.id + '&speed=' + val);
 				}, 60);
 			}
 		}
 
-		slider.addEventListener('input', function () {
-			applyLocoSpeed(parseInt(slider.value, 10) || 0, false);
-		});
-		slider.addEventListener('change', function () {
-			applyLocoSpeed(parseInt(slider.value, 10) || 0, true);
-		});
+		slider.addEventListener('input', function () { applySpeed(parseInt(slider.value, 10) || 0, false); });
+		slider.addEventListener('change', function () { applySpeed(parseInt(slider.value, 10) || 0, true); });
 
-		panel.querySelectorAll('.rc-step-btn').forEach(function (btn) {
+		container.querySelectorAll('.rc-step-btn').forEach(function (btn) {
 			btn.addEventListener('click', function () {
-				applyLocoSpeed(parseInt(btn.getAttribute('data-speed'), 10) || 0, true);
+				applySpeed(parseInt(btn.getAttribute('data-speed'), 10) || 0, true);
 			});
 		});
 
-		document.getElementById('rc-dir-rev').addEventListener('click', function () {
+		document.getElementById(prefix + 'rev').addEventListener('click', function () {
 			loco.orientation = 0;
 			loco.speed = 0;
 			sendCmd('/?cmd=locoorientation&loco=' + loco.id + '&on=0');
-			renderControlTab();
+			renderLocoPane(slotName);
 		});
-		document.getElementById('rc-dir-fwd').addEventListener('click', function () {
+		document.getElementById(prefix + 'fwd').addEventListener('click', function () {
 			loco.orientation = 1;
 			loco.speed = 0;
 			sendCmd('/?cmd=locoorientation&loco=' + loco.id + '&on=1');
-			renderControlTab();
+			renderLocoPane(slotName);
 		});
 
-		panel.querySelectorAll('.rc-func-btn').forEach(function (btn) {
+		container.querySelectorAll('.rc-func-btn').forEach(function (btn) {
 			const fnNr = parseInt(btn.getAttribute('data-fn'), 10);
 			const fnType = parseInt(btn.getAttribute('data-type'), 10);
 			if (fnType === 2) {
-				// Moment-Funktion
 				btn.addEventListener('pointerdown', function () {
 					btn.classList.add('active');
 					sendCmd('/?cmd=locofunction&loco=' + loco.id + '&function=' + fnNr + '&on=1');
@@ -477,197 +685,183 @@
 			}
 		});
 
-		document.getElementById('rc-shortcut-addr').addEventListener('click', function () {
-			setActiveTab('address');
-		});
-	}
-
-	function getDirectControlId() {
-		if (state.direct.controlId && state.controls.some(function (c) { return c.id === state.direct.controlId; })) {
-			return state.direct.controlId;
+		const scBtn = document.getElementById(prefix + 'shortcut-addr');
+		if (scBtn) {
+			scBtn.addEventListener('click', function () {
+				setActiveTab('address');
+			});
 		}
-		return state.controls.length > 0 ? state.controls[0].id : 0;
 	}
 
-	function protocolNameToId(protoName) {
-		const map = { MM: 9, DCC: 5, mfx: 4 };
-		return map[protoName] || 9;
-	}
-
-	function renderAddressTab() {
-		const panel = document.getElementById('rc-panel-address');
-		if (!panel) {
-			return;
-		}
-		const d = state.direct;
-		const controlId = getDirectControlId();
-		const pct = Math.round((d.speed / 1000) * 100);
+	function renderDirectSlot(container, slotName, slot, prefix, paneHeaderHtml) {
+		const cid = getDefaultControlId(slot);
+		const pct = Math.round((slot.speed / 1000) * 100);
 
 		let controlRowHtml = '';
 		if (state.controls.length > 1) {
 			let opts = '';
 			state.controls.forEach(function (c) {
-				opts += '<option value="' + c.id + '"' + (c.id === controlId ? ' selected' : '') + '>' + escapeHtml(c.name) + '</option>';
+				opts += '<option value="' + c.id + '"' + (c.id === cid ? ' selected' : '') + '>' + escapeHtml(c.name) + '</option>';
 			});
-			controlRowHtml = '<div style="margin-bottom:10px;"><div class="rc-section-label">Zentrale</div><select id="rc-direct-control" class="rc-select">' + opts + '</select></div>';
+			controlRowHtml = '<div style="margin-bottom:10px;"><div class="rc-section-label">Zentrale</div><select id="' + prefix + 'dctrl" class="rc-select">' + opts + '</select></div>';
 		}
 
 		let funcsHtml = '';
 		for (let i = 0; i < 6; i++) {
-			funcsHtml += '<button type="button" class="rc-func-btn' + (d.functions[i] ? ' active' : '') + '" data-dfn="' + i + '">'
+			funcsHtml += '<button type="button" class="rc-func-btn' + (slot.functions[i] ? ' active' : '') + '" data-dfn="' + i + '">'
 				+ '<span class="rc-func-head">F' + i + '</span>'
 				+ '<span class="rc-func-sub">' + escapeHtml(DEFAULT_FUNC_LABELS[i]) + '</span>'
 				+ '</button>';
 		}
 
-		panel.innerHTML = [
+		container.innerHTML = paneHeaderHtml + [
 			'<div class="rc-card">',
 			'  <h2 class="rc-card-title">Direkt-Adresse fahren (ohne Anlegen)</h2>',
 			controlRowHtml,
 			'  <div class="rc-section-label">Protokoll</div>',
 			'  <div class="rc-proto-grid">',
-			'    <button type="button" class="rc-proto-btn' + (d.protocol === 'MM' ? ' active' : '') + '" data-proto="MM">MM</button>',
-			'    <button type="button" class="rc-proto-btn' + (d.protocol === 'DCC' ? ' active' : '') + '" data-proto="DCC">DCC</button>',
-			'    <button type="button" class="rc-proto-btn' + (d.protocol === 'mfx' ? ' active' : '') + '" data-proto="mfx">mfx</button>',
+			'    <button type="button" class="rc-proto-btn' + (slot.protocol === 'MM' ? ' active' : '') + '" data-proto="MM">MM</button>',
+			'    <button type="button" class="rc-proto-btn' + (slot.protocol === 'DCC' ? ' active' : '') + '" data-proto="DCC">DCC</button>',
+			'    <button type="button" class="rc-proto-btn' + (slot.protocol === 'mfx' ? ' active' : '') + '" data-proto="mfx">mfx</button>',
 			'  </div>',
 			'  <div class="rc-section-label">Lok-Adresse</div>',
 			'  <div class="rc-addr-row">',
-			'    <button type="button" id="rc-addr-minus" class="rc-icon-btn" style="font-size:20px;">&minus;</button>',
-			'    <input type="number" id="rc-addr-input" class="rc-input" inputmode="numeric" min="1" max="10239" value="' + d.address + '">',
-			'    <button type="button" id="rc-addr-plus" class="rc-icon-btn" style="font-size:20px;">+</button>',
+			'    <button type="button" id="' + prefix + 'addr-minus" class="rc-icon-btn">&minus;</button>',
+			'    <input type="number" id="' + prefix + 'addr-input" class="rc-input" inputmode="numeric" min="1" max="10239" value="' + slot.address + '">',
+			'    <button type="button" id="' + prefix + 'addr-plus" class="rc-icon-btn">+</button>',
 			'  </div>',
-			'  <div class="rc-speed-header"><div class="rc-speed-pct">Geschwindigkeit: <span id="rc-dspeed-pct">' + pct + '%</span></div></div>',
-			'  <div class="rc-speed-raw"><span id="rc-dspeed-raw">' + d.speed + '</span> / 1000</div>',
-			'  <input type="range" id="rc-dspeed-slider" class="rc-slider" min="0" max="1000" value="' + d.speed + '" style="--rc-pct:' + pct + '%;">',
+			'  <div class="rc-speed-header"><div class="rc-speed-pct">Geschwindigkeit: <span id="' + prefix + 'dpct">' + pct + '%</span></div></div>',
+			'  <div class="rc-speed-raw"><span id="' + prefix + 'draw">' + slot.speed + '</span> / 1000</div>',
+			'  <input type="range" id="' + prefix + 'dslider" class="rc-slider" min="0" max="1000" value="' + slot.speed + '" style="--rc-pct:' + pct + '%;">',
 			'  <div class="rc-slider-scale"><span>0</span><span>1000</span></div>',
 			'  <div class="rc-steps-grid">',
-			'    <button type="button" class="rc-step-btn" data-dspeed="0"><span class="rc-step-num">0</span><span class="rc-step-lbl">Halt</span></button>',
+			'    <button type="button" class="rc-step-btn" data-step="0" data-dspeed="0"><span class="rc-step-num">0</span><span class="rc-step-lbl">Halt</span></button>',
 			'    <button type="button" class="rc-step-btn" data-dspeed="150"><span class="rc-step-num">I</span><span class="rc-step-lbl">Rangieren</span></button>',
 			'    <button type="button" class="rc-step-btn" data-dspeed="350"><span class="rc-step-num">II</span><span class="rc-step-lbl">Langsam</span></button>',
 			'    <button type="button" class="rc-step-btn" data-dspeed="700"><span class="rc-step-num">III</span><span class="rc-step-lbl">Reise</span></button>',
 			'    <button type="button" class="rc-step-btn" data-dspeed="1000"><span class="rc-step-num">IV</span><span class="rc-step-lbl">Vollfahrt</span></button>',
 			'  </div>',
 			'  <div class="rc-dir-grid">',
-			'    <button type="button" id="rc-ddir-rev" class="rc-dir-btn' + (d.orientation === 0 ? ' active' : '') + '">&lsaquo; ZUR&Uuml;CK</button>',
-			'    <button type="button" id="rc-ddir-fwd" class="rc-dir-btn' + (d.orientation === 1 ? ' active' : '') + '">VORW&Auml;RTS &rsaquo;</button>',
+			'    <button type="button" id="' + prefix + 'drev" class="rc-dir-btn' + (slot.orientation === 0 ? ' active' : '') + '">&lsaquo; ZUR&Uuml;CK</button>',
+			'    <button type="button" id="' + prefix + 'dfwd" class="rc-dir-btn' + (slot.orientation === 1 ? ' active' : '') + '">VORW&Auml;RTS &rsaquo;</button>',
 			'  </div>',
 			'  <div class="rc-func-grid">' + funcsHtml + '</div>',
 			'</div>',
 			'<div class="rc-card">',
 			'  <h2 class="rc-card-title">Als Lok in RailControl speichern</h2>',
-			'  <input type="text" id="rc-save-name" class="rc-input" placeholder="Name (z. B. BR 41)" style="margin-bottom:10px;">',
-			'  <button type="button" id="rc-save-loco-btn" class="rc-btn-primary">Lok speichern</button>',
-			'  <div id="rc-save-feedback" class="rc-feedback-msg"></div>',
+			'  <input type="text" id="' + prefix + 'save-name" class="rc-input" placeholder="Name (z. B. BR 41)" style="margin-bottom:10px;">',
+			'  <button type="button" id="' + prefix + 'save-btn" class="rc-btn-primary">Lok speichern</button>',
+			'  <div id="' + prefix + 'save-fb" class="rc-feedback-msg"></div>',
 			'</div>',
-			'<button type="button" id="rc-goto-cv-from-addr" class="rc-shortcut-banner">',
+			'<button type="button" id="' + prefix + 'goto-cv" class="rc-shortcut-banner">',
 			'  <span>CV-Programmierung (Programmiergleis / PoM) &ouml;ffnen</span>',
 			'  <span style="font-size:18px;color:var(--rc-text-muted);">&rsaquo;</span>',
 			'</button>'
 		].join('\n');
 
-		const ctrlSel = document.getElementById('rc-direct-control');
+		const ctrlSel = document.getElementById(prefix + 'dctrl');
 		if (ctrlSel) {
 			ctrlSel.addEventListener('change', function () {
-				d.controlId = parseInt(ctrlSel.value, 10) || 0;
-				saveDirectState();
+				slot.controlId = parseInt(ctrlSel.value, 10) || 0;
+				saveSlots();
 			});
 		}
 
-		panel.querySelectorAll('.rc-proto-btn').forEach(function (btn) {
+		container.querySelectorAll('.rc-proto-btn').forEach(function (btn) {
 			btn.addEventListener('click', function () {
-				d.protocol = btn.getAttribute('data-proto');
-				saveDirectState();
-				renderAddressTab();
+				slot.protocol = btn.getAttribute('data-proto');
+				saveSlots();
+				renderLocoPane(slotName);
 			});
 		});
 
-		const addrInput = document.getElementById('rc-addr-input');
+		const addrInput = document.getElementById(prefix + 'addr-input');
 		function updateAddr(val) {
 			const n = Math.max(1, Math.min(10239, parseInt(val, 10) || 1));
-			d.address = n;
+			slot.address = n;
 			addrInput.value = String(n);
-			saveDirectState();
+			saveSlots();
 		}
 		addrInput.addEventListener('change', function () { updateAddr(addrInput.value); });
-		document.getElementById('rc-addr-minus').addEventListener('click', function () { updateAddr(d.address - 1); });
-		document.getElementById('rc-addr-plus').addEventListener('click', function () { updateAddr(d.address + 1); });
+		document.getElementById(prefix + 'addr-minus').addEventListener('click', function () { updateAddr(slot.address - 1); });
+		document.getElementById(prefix + 'addr-plus').addEventListener('click', function () { updateAddr(slot.address + 1); });
 
-		const dSlider = document.getElementById('rc-dspeed-slider');
+		const dSlider = document.getElementById(prefix + 'dslider');
 		function applyDirectSpeed(val, immediate) {
-			d.speed = val;
+			slot.speed = val;
 			const p = Math.round((val / 1000) * 100);
 			dSlider.value = String(val);
 			dSlider.style.setProperty('--rc-pct', p + '%');
-			document.getElementById('rc-dspeed-pct').textContent = p + '%';
-			document.getElementById('rc-dspeed-raw').textContent = String(val);
+			document.getElementById(prefix + 'dpct').textContent = p + '%';
+			document.getElementById(prefix + 'draw').textContent = String(val);
 
-			const url = '/?cmd=locodirectspeed&control=' + getDirectControlId()
-				+ '&protocol=' + encodeURIComponent(d.protocol)
-				+ '&address=' + d.address
+			const url = '/?cmd=locodirectspeed&control=' + getDefaultControlId(slot)
+				+ '&protocol=' + encodeURIComponent(slot.protocol)
+				+ '&address=' + slot.address
 				+ '&speed=' + val;
 
-			if (state.directSpeedTimer) {
-				clearTimeout(state.directSpeedTimer);
-				state.directSpeedTimer = null;
+			if (state.timers[slotName]) {
+				clearTimeout(state.timers[slotName]);
+				state.timers[slotName] = null;
 			}
 			if (immediate) {
 				sendCmd(url);
 			} else {
-				state.directSpeedTimer = setTimeout(function () { sendCmd(url); }, 60);
+				state.timers[slotName] = setTimeout(function () { sendCmd(url); }, 60);
 			}
 		}
 
 		dSlider.addEventListener('input', function () { applyDirectSpeed(parseInt(dSlider.value, 10) || 0, false); });
 		dSlider.addEventListener('change', function () { applyDirectSpeed(parseInt(dSlider.value, 10) || 0, true); });
 
-		panel.querySelectorAll('[data-dspeed]').forEach(function (btn) {
+		container.querySelectorAll('[data-dspeed]').forEach(function (btn) {
 			btn.addEventListener('click', function () {
 				applyDirectSpeed(parseInt(btn.getAttribute('data-dspeed'), 10) || 0, true);
 			});
 		});
 
-		document.getElementById('rc-ddir-rev').addEventListener('click', function () {
-			d.orientation = 0;
-			d.speed = 0;
-			sendCmd('/?cmd=locodirectorientation&control=' + getDirectControlId() + '&protocol=' + encodeURIComponent(d.protocol) + '&address=' + d.address + '&on=0');
-			renderAddressTab();
+		document.getElementById(prefix + 'drev').addEventListener('click', function () {
+			slot.orientation = 0;
+			slot.speed = 0;
+			sendCmd('/?cmd=locodirectorientation&control=' + getDefaultControlId(slot) + '&protocol=' + encodeURIComponent(slot.protocol) + '&address=' + slot.address + '&on=0');
+			renderLocoPane(slotName);
 		});
-		document.getElementById('rc-ddir-fwd').addEventListener('click', function () {
-			d.orientation = 1;
-			d.speed = 0;
-			sendCmd('/?cmd=locodirectorientation&control=' + getDirectControlId() + '&protocol=' + encodeURIComponent(d.protocol) + '&address=' + d.address + '&on=1');
-			renderAddressTab();
+		document.getElementById(prefix + 'dfwd').addEventListener('click', function () {
+			slot.orientation = 1;
+			slot.speed = 0;
+			sendCmd('/?cmd=locodirectorientation&control=' + getDefaultControlId(slot) + '&protocol=' + encodeURIComponent(slot.protocol) + '&address=' + slot.address + '&on=1');
+			renderLocoPane(slotName);
 		});
 
-		panel.querySelectorAll('[data-dfn]').forEach(function (btn) {
+		container.querySelectorAll('[data-dfn]').forEach(function (btn) {
 			btn.addEventListener('click', function () {
 				const fn = parseInt(btn.getAttribute('data-dfn'), 10);
-				const next = !d.functions[fn];
-				d.functions[fn] = next;
+				const next = !slot.functions[fn];
+				slot.functions[fn] = next;
 				btn.classList.toggle('active', next);
-				sendCmd('/?cmd=locodirectfunction&control=' + getDirectControlId()
-					+ '&protocol=' + encodeURIComponent(d.protocol)
-					+ '&address=' + d.address
+				sendCmd('/?cmd=locodirectfunction&control=' + getDefaultControlId(slot)
+					+ '&protocol=' + encodeURIComponent(slot.protocol)
+					+ '&address=' + slot.address
 					+ '&function=' + fn
 					+ '&on=' + (next ? '1' : '0'));
 			});
 		});
 
-		document.getElementById('rc-save-loco-btn').addEventListener('click', function () {
-			const cid = getDirectControlId();
-			const fb = document.getElementById('rc-save-feedback');
-			if (!cid) {
-				fb.textContent = 'Bitte zuerst eine Zentrale unter MEHR -> Zentralen anlegen.';
+		document.getElementById(prefix + 'save-btn').addEventListener('click', function () {
+			const controlId = getDefaultControlId(slot);
+			const fb = document.getElementById(prefix + 'save-fb');
+			if (!controlId) {
+				fb.textContent = 'Bitte zuerst eine Zentrale unter Mehr -> Zentralen anlegen.';
 				return;
 			}
-			const rawName = (document.getElementById('rc-save-name').value || '').trim();
-			const name = rawName || ('Lok ' + d.address + ' (' + d.protocol + ')');
-			const protoId = protocolNameToId(d.protocol);
+			const rawName = (document.getElementById(prefix + 'save-name').value || '').trim();
+			const name = rawName || ('Lok ' + slot.address + ' (' + slot.protocol + ')');
+			const protoId = protocolNameToId(slot.protocol);
 			const url = '/?cmd=locosave&loco=0'
 				+ '&name=' + encodeURIComponent(name)
-				+ '&control=' + cid
+				+ '&control=' + controlId
 				+ '&protocol=' + protoId
-				+ '&address=' + d.address
+				+ '&address=' + slot.address
 				+ '&f0_type=1&f0_icon=1&f1_type=1&f1_icon=2&f2_type=1&f2_icon=3&f3_type=1&f3_icon=4&f4_type=1&f4_icon=5&f5_type=1&f5_icon=6';
 			fb.textContent = 'Speichere...';
 			fetch(url, { cache: 'no-store' })
@@ -675,11 +869,11 @@
 					fb.textContent = 'Gespeichert: ' + name;
 					refreshUiStatus(function () {
 						const created = state.locos.find(function (l) {
-							return l.address === d.address && l.controlId === cid;
+							return l.address === slot.address && l.controlId === controlId;
 						});
 						if (created) {
-							state.selectedLocoId = created.id;
-							try { localStorage.setItem(STORAGE_LOCO, String(created.id)); } catch (err) { /* ignore */ }
+							slot.locoId = created.id;
+							saveSlots();
 						}
 					});
 				})
@@ -688,18 +882,20 @@
 				});
 		});
 
-		const cvJumpBtn = document.getElementById('rc-goto-cv-from-addr');
-		if (cvJumpBtn) {
-			cvJumpBtn.addEventListener('click', function () {
-				state.cv.address = d.address;
+		document.getElementById(prefix + 'goto-cv').addEventListener('click', function () {
+			state.cv.address = slot.address;
+			if (isDesktopOrTablet()) {
+				state.cockpitMoreOpen = true;
+				applyLayout();
+			} else {
 				setActiveTab('more');
-				const cvDetails = document.getElementById('rc-cv-details');
-				if (cvDetails) {
-					cvDetails.open = true;
-					cvDetails.scrollIntoView({ behavior: 'smooth', block: 'start' });
-				}
-			});
-		}
+			}
+			const cvDetails = document.getElementById('rc-cv-details');
+			if (cvDetails) {
+				cvDetails.open = true;
+				cvDetails.scrollIntoView({ behavior: 'smooth', block: 'start' });
+			}
+		});
 	}
 
 	function setCvStatus(msg) {
@@ -711,7 +907,7 @@
 	}
 
 	function sendCvRead(cvNum) {
-		const cid = getDirectControlId();
+		const cid = getDefaultControlId(state.slots.left);
 		if (!cid) {
 			setCvStatus('Fehler: Keine Zentrale konfiguriert.');
 			return;
@@ -725,7 +921,7 @@
 	}
 
 	function sendCvWrite(cvNum, cvVal) {
-		const cid = getDirectControlId();
+		const cid = getDefaultControlId(state.slots.left);
 		if (!cid) {
 			setCvStatus('Fehler: Keine Zentrale konfiguriert.');
 			return;
@@ -737,15 +933,30 @@
 		sendCmd('/?cmd=programwrite&control=' + cid + '&mode=' + state.cv.mode + '&address=' + state.cv.address + '&cv=' + cvNum + '&value=' + val);
 	}
 
-	function renderMoreTab() {
-		const panel = document.getElementById('rc-panel-more');
+	function renderMorePane() {
+		const panel = document.getElementById('rc-pane-more');
 		if (!panel) {
 			return;
 		}
 		const statusEl = document.getElementById('status');
 		const logText = statusEl ? statusEl.innerText : '';
 
+		const cockpitCardHtml = isDesktopOrTablet()
+			? [
+				'<div class="rc-card">',
+				'  <div class="rc-toggle-row">',
+				'    <div>',
+				'      <div style="font-weight:700;font-size:15px;">Cockpit-Ansicht (PC &amp; Tablet)</div>',
+				'      <div style="font-size:12px;color:var(--rc-text-muted);margin-top:2px;">Spalten oben in der Leiste einzeln an-/abschaltbar</div>',
+				'    </div>',
+				'    <button type="button" id="rc-cockpit-auto-btn" class="rc-cv-btn write">Auto-Layout</button>',
+				'  </div>',
+				'</div>'
+			].join('\n')
+			: '';
+
 		panel.innerHTML = [
+			cockpitCardHtml,
 			'<div class="rc-card">',
 			'  <div class="rc-toggle-row">',
 			'    <div>',
@@ -774,7 +985,7 @@
 			'    <button type="button" class="rc-btn-secondary" data-popup="settingsedit">&#9881; Einstellungen</button>',
 			'    <button type="button" class="rc-btn-secondary" data-popup="controllist">&#128268; Zentralen</button>',
 			'    <button type="button" class="rc-btn-secondary" data-popup="locolist">&#128642; Loks verwalten</button>',
-			'    <button type="button" class="rc-btn-secondary" data-popup="program">&#128295; CV-Programmierer</button>',
+			'    <button type="button" class="rc-btn-secondary" data-popup="program">&#128295; Nativer Programmierer</button>',
 			'    <button type="button" class="rc-btn-secondary" data-popup="switchlist">&#8621; Weichen</button>',
 			'    <button type="button" class="rc-btn-secondary" data-popup="signallist">&#128678; Signale</button>',
 			'    <button type="button" class="rc-btn-secondary" data-popup="routelist">&#128256; Fahrstra&szlig;en</button>',
@@ -826,6 +1037,16 @@
 			'</div>'
 		].join('\n');
 
+		const autoBtn = document.getElementById('rc-cockpit-auto-btn');
+		if (autoBtn) {
+			autoBtn.addEventListener('click', function () {
+				state.cockpit = getAutoCockpitPanels();
+				state.cockpitMoreOpen = false;
+				saveCockpitPanels();
+				applyLayout();
+			});
+		}
+
 		document.getElementById('rc-legacy-toggle').addEventListener('change', function (e) {
 			setUiMode(e.target.checked ? 'legacy' : 'modern');
 		});
@@ -847,12 +1068,11 @@
 			});
 		});
 
-		// Phase 3: CV-Programmierung Event-Handler
 		panel.querySelectorAll('[data-cvmode]').forEach(function (btn) {
 			btn.addEventListener('click', function () {
 				state.cv.mode = parseInt(btn.getAttribute('data-cvmode'), 10) || 1;
 				const wasOpen = document.getElementById('rc-cv-details') && document.getElementById('rc-cv-details').open;
-				renderMoreTab();
+				renderMorePane();
 				if (wasOpen && document.getElementById('rc-cv-details')) {
 					document.getElementById('rc-cv-details').open = true;
 				}
@@ -935,8 +1155,7 @@
 				updateConnectionHeader();
 				updateBoosterButtons();
 				if (state.uiMode === 'modern') {
-					if (state.activeTab === 'control') renderControlTab();
-					if (state.activeTab === 'address') renderAddressTab();
+					applyLayout();
 				}
 				if (typeof callback === 'function') {
 					callback();
@@ -946,7 +1165,6 @@
 	}
 
 	function observeNativeUpdates() {
-		// Booster-Button & Status-Log von RailControls nativem SSE mitbeobachten
 		const boosterBtn = document.getElementById('skip_booster');
 		if (boosterBtn && typeof MutationObserver !== 'undefined') {
 			new MutationObserver(function () {
@@ -966,7 +1184,6 @@
 			}).observe(statusEl, { childList: true, subtree: true, characterData: true });
 		}
 
-		// Bei Schliessen eines Popups (z. B. Lok/Zentrale bearbeitet) UI-Status aktualisieren
 		const popupEl = document.getElementById('popup');
 		if (popupEl && typeof MutationObserver !== 'undefined') {
 			new MutationObserver(function () {
@@ -976,7 +1193,6 @@
 			}).observe(popupEl, { attributes: true, attributeFilter: ['style', 'class'] });
 		}
 
-		// SSE-Antworten fuer CV-Lesen (command=program;cv=...;value=...) live uebernehmen
 		if (window.updater && typeof window.updater.addEventListener === 'function') {
 			window.updater.addEventListener('message', function (event) {
 				if (!event || !event.data || event.data.indexOf('command=program') === -1) {

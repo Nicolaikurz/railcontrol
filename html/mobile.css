@@ -1,4 +1,4 @@
-/* RailControl Modern Responsive Mobile & Tablet UI (Phase 1)
+/* RailControl Modern Responsive UI (Smartphone, Tablet & PC Cockpit)
  * Aktiviert ueber body.rc-modern-ui; im Legacy-Modus komplett inaktiv.
  */
 
@@ -14,13 +14,11 @@
 	--rc-accent: #06b6d4;
 	--rc-accent-2: #0ea5e9;
 	--rc-danger: #dc2626;
-	--rc-danger-hover: #ef4444;
 	--rc-success: #16a34a;
-	--rc-success-hover: #22c55e;
 	--rc-warning: #f59e0b;
 	--rc-radius: 14px;
 	--rc-radius-sm: 10px;
-	--rc-bottom-bar-h: 82px;
+	--rc-bottom-bar-h: 78px;
 }
 
 /* Standardmaessig (Legacy UI): Modern-Shell ausblenden */
@@ -28,21 +26,57 @@
 	display: none;
 }
 
+/* WICHTIG: Globale style.css-Regeln (button { width: 45px; height: 45px; }, input { width: 240px; })
+ * sauber fuer unsere moderne UI neutralisieren!
+ */
+#rc-modern-app *,
+#rc-modern-app *::before,
+#rc-modern-app *::after {
+	box-sizing: border-box;
+}
+
+#rc-modern-app button,
+#rc-legacy-switch-btn {
+	width: auto;
+	height: auto;
+	min-width: 0;
+	min-height: 0;
+	margin: 0;
+	padding: 0;
+	background-color: transparent;
+	border: none;
+	border-radius: 0;
+	font-family: inherit;
+	line-height: 1.25;
+	transform: none;
+}
+
+#rc-modern-app button:active {
+	background-color: transparent;
+}
+
+#rc-modern-app input,
+#rc-modern-app select {
+	width: 100%;
+	height: auto;
+	margin: 0;
+	font-family: inherit;
+}
+
 /* Floating Rueckschalter in der Legacy-Ansicht */
 #rc-legacy-switch-btn {
 	position: fixed;
-	right: 12px;
-	bottom: 12px;
+	right: 14px;
+	bottom: 14px;
 	z-index: 900;
 	background: linear-gradient(135deg, #06b6d4, #0284c7);
 	color: #ffffff;
-	border: none;
 	border-radius: 999px;
-	padding: 8px 14px;
+	padding: 10px 16px;
 	font-size: 13px;
-	font-weight: 600;
+	font-weight: 700;
 	cursor: pointer;
-	box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45);
+	box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5);
 	display: inline-flex;
 	align-items: center;
 	gap: 6px;
@@ -56,7 +90,7 @@ body.rc-modern-ui #rc-legacy-switch-btn {
 	display: none !important;
 }
 
-/* Legacy-Elemente im Modern-Modus ausblenden (bleiben aber fuer SSE/JS im DOM!) */
+/* Legacy-Elemente im Modern-Modus ausblenden (bleiben fuer SSE/JS im DOM) */
 body.rc-modern-ui {
 	background-color: var(--rc-bg);
 	color: var(--rc-text);
@@ -83,7 +117,6 @@ body.rc-modern-ui #rc-modern-app {
 	flex-direction: column;
 	min-height: 100dvh;
 	padding-bottom: calc(var(--rc-bottom-bar-h) + env(safe-area-inset-bottom, 0px));
-	box-sizing: border-box;
 }
 
 /* Native RailControl Popups im Modern-Modus responsiv darstellen */
@@ -93,7 +126,7 @@ body.rc-modern-ui #popup {
 	max-height: 84dvh;
 	overflow: auto;
 	border-radius: var(--rc-radius);
-	box-shadow: 0 18px 48px rgba(0, 0, 0, 0.7);
+	box-shadow: 0 18px 48px rgba(0, 0, 0, 0.75);
 }
 
 body.rc-modern-ui #infobox {
@@ -105,14 +138,14 @@ body.rc-modern-ui #infobox {
 	position: sticky;
 	top: 0;
 	z-index: 200;
-	background: rgba(11, 15, 23, 0.94);
+	background: rgba(11, 15, 23, 0.95);
 	backdrop-filter: blur(10px);
 	border-bottom: 1px solid var(--rc-border);
-	padding: 10px 14px 8px;
+	padding: 10px 14px;
 }
 
 .rc-header-inner {
-	max-width: 720px;
+	max-width: 100%;
 	margin: 0 auto;
 }
 
@@ -120,8 +153,8 @@ body.rc-modern-ui #infobox {
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
-	gap: 10px;
-	margin-bottom: 10px;
+	gap: 12px;
+	flex-wrap: wrap;
 }
 
 .rc-conn-status {
@@ -160,7 +193,42 @@ body.rc-modern-ui #infobox {
 	color: #ffffff;
 }
 
-/* Tab Navigation */
+/* Cockpit-Panel-Schalter (nur auf PC/Tablet >= 960px sichtbar) */
+.rc-cockpit-bar {
+	display: none;
+	align-items: center;
+	gap: 6px;
+	background: var(--rc-bg-elevated);
+	border: 1px solid var(--rc-border);
+	border-radius: 10px;
+	padding: 3px;
+}
+
+#rc-modern-app button.rc-cockpit-pill {
+	padding: 6px 12px;
+	border-radius: 7px;
+	font-size: 12px;
+	font-weight: 700;
+	color: var(--rc-text-muted);
+	background: transparent;
+	cursor: pointer;
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	transition: background 0.15s ease, color 0.15s ease;
+}
+
+#rc-modern-app button.rc-cockpit-pill:hover {
+	color: var(--rc-text);
+}
+
+#rc-modern-app button.rc-cockpit-pill.active {
+	background: linear-gradient(135deg, var(--rc-accent), var(--rc-accent-2));
+	color: #ffffff;
+	box-shadow: 0 2px 8px rgba(6, 182, 212, 0.35);
+}
+
+/* Mobile Tab Navigation (< 960px) */
 .rc-tabs {
 	display: grid;
 	grid-template-columns: repeat(4, 1fr);
@@ -169,13 +237,11 @@ body.rc-modern-ui #infobox {
 	border: 1px solid var(--rc-border);
 	border-radius: 12px;
 	padding: 4px;
+	margin-top: 10px;
 }
 
-.rc-tab-btn {
-	appearance: none;
-	border: none;
-	background: transparent;
-	color: var(--rc-text-muted);
+#rc-modern-app button.rc-tab-btn {
+	width: 100%;
 	border-radius: 9px;
 	padding: 8px 4px;
 	display: flex;
@@ -186,6 +252,7 @@ body.rc-modern-ui #infobox {
 	font-size: 11px;
 	font-weight: 700;
 	letter-spacing: 0.4px;
+	color: var(--rc-text-muted);
 	cursor: pointer;
 	transition: background 0.15s ease, color 0.15s ease;
 }
@@ -200,37 +267,109 @@ body.rc-modern-ui #infobox {
 	stroke-linejoin: round;
 }
 
-.rc-tab-btn.active {
+#rc-modern-app button.rc-tab-btn.active {
 	background: linear-gradient(135deg, var(--rc-accent), var(--rc-accent-2));
 	color: #ffffff;
 	box-shadow: 0 2px 10px rgba(6, 182, 212, 0.35);
 }
 
-/* Main Content */
+/* Main Content Area */
 .rc-main {
 	flex: 1;
 	width: 100%;
-	box-sizing: border-box;
-	padding: 12px 14px 18px;
+	padding: 12px 14px 16px;
 }
 
-.rc-tab-panel {
-	display: none;
-	max-width: 720px;
+/* Mobile Panels (Standard < 960px) */
+.rc-workspace {
+	display: block;
+	max-width: 680px;
 	margin: 0 auto;
 }
 
-.rc-tab-panel.active {
+.rc-pane {
+	display: none;
+}
+
+.rc-pane.mobile-active {
 	display: block;
 }
 
-/* Gleisplan-Tab nutzt volle Breite/Hoehe */
-.rc-tab-panel.rc-panel-layout.active {
-	max-width: 100%;
+.rc-pane-layout.mobile-active {
 	display: flex;
 	flex-direction: column;
-	height: calc(100dvh - 140px - var(--rc-bottom-bar-h));
+	height: calc(100dvh - 146px - var(--rc-bottom-bar-h));
 	min-height: 360px;
+}
+
+/* Desktop & Tablet Cockpit Mode (>= 960px) */
+@media (min-width: 960px) {
+	.rc-cockpit-bar {
+		display: inline-flex;
+	}
+
+	.rc-tabs {
+		display: none;
+	}
+
+	.rc-main {
+		padding: 12px 16px;
+		height: calc(100dvh - 60px - var(--rc-bottom-bar-h));
+		overflow: hidden;
+	}
+
+	.rc-workspace {
+		max-width: 100%;
+		height: 100%;
+		display: grid;
+		gap: 14px;
+		align-items: stretch;
+	}
+
+	/* Dynamische Spalten je nach aktiven Panels */
+	.rc-workspace[data-layout="L-C-R"] {
+		grid-template-columns: minmax(310px, 370px) minmax(0, 1fr) minmax(310px, 370px);
+	}
+	.rc-workspace[data-layout="L-C"] {
+		grid-template-columns: minmax(320px, 390px) minmax(0, 1fr);
+	}
+	.rc-workspace[data-layout="C-R"] {
+		grid-template-columns: minmax(0, 1fr) minmax(320px, 390px);
+	}
+	.rc-workspace[data-layout="L-R"] {
+		grid-template-columns: repeat(2, minmax(340px, 460px));
+		justify-content: center;
+	}
+	.rc-workspace[data-layout="C"] {
+		grid-template-columns: minmax(0, 1fr);
+	}
+	.rc-workspace[data-layout="L"],
+	.rc-workspace[data-layout="R"] {
+		grid-template-columns: minmax(360px, 520px);
+		justify-content: center;
+	}
+	.rc-workspace[data-layout="MORE"] {
+		grid-template-columns: minmax(360px, 720px);
+		justify-content: center;
+	}
+
+	.rc-pane {
+		display: none;
+		height: 100%;
+		overflow-y: auto;
+		padding-right: 2px;
+	}
+
+	.rc-pane.cockpit-visible {
+		display: block;
+	}
+
+	.rc-pane-layout.cockpit-visible {
+		display: flex;
+		flex-direction: column;
+		height: 100%;
+		overflow: hidden;
+	}
 }
 
 /* Cards */
@@ -240,7 +379,6 @@ body.rc-modern-ui #infobox {
 	border-radius: var(--rc-radius);
 	padding: 14px;
 	margin-bottom: 12px;
-	box-sizing: border-box;
 }
 
 .rc-card-title {
@@ -248,6 +386,46 @@ body.rc-modern-ui #infobox {
 	font-weight: 700;
 	color: var(--rc-text);
 	margin: 0 0 10px 0;
+}
+
+/* Pane Mode Toggle (Gespeicherte Lok vs. Direkt-Adresse) */
+.rc-pane-header {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	margin-bottom: 10px;
+}
+
+.rc-pane-label {
+	font-size: 12px;
+	font-weight: 700;
+	text-transform: uppercase;
+	letter-spacing: 0.6px;
+	color: var(--rc-text-muted);
+}
+
+.rc-mode-pills {
+	display: inline-flex;
+	background: var(--rc-bg-elevated);
+	border: 1px solid var(--rc-border);
+	border-radius: 8px;
+	padding: 2px;
+	gap: 2px;
+}
+
+#rc-modern-app button.rc-mode-pill {
+	padding: 5px 10px;
+	border-radius: 6px;
+	font-size: 12px;
+	font-weight: 700;
+	color: var(--rc-text-muted);
+	cursor: pointer;
+}
+
+#rc-modern-app button.rc-mode-pill.active {
+	background: linear-gradient(135deg, var(--rc-accent), var(--rc-accent-2));
+	color: #ffffff;
 }
 
 /* Loco Selector Bar */
@@ -258,8 +436,8 @@ body.rc-modern-ui #infobox {
 	margin-bottom: 12px;
 }
 
-.rc-select,
-.rc-input {
+#rc-modern-app .rc-select,
+#rc-modern-app .rc-input {
 	background: var(--rc-bg-elevated);
 	color: var(--rc-text);
 	border: 1px solid var(--rc-border);
@@ -267,16 +445,15 @@ body.rc-modern-ui #infobox {
 	padding: 10px 12px;
 	font-size: 15px;
 	width: 100%;
-	box-sizing: border-box;
 	outline: none;
 }
 
-.rc-select:focus,
-.rc-input:focus {
+#rc-modern-app .rc-select:focus,
+#rc-modern-app .rc-input:focus {
 	border-color: var(--rc-accent);
 }
 
-.rc-icon-btn {
+#rc-modern-app button.rc-icon-btn {
 	flex-shrink: 0;
 	width: 42px;
 	height: 42px;
@@ -287,11 +464,12 @@ body.rc-modern-ui #infobox {
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
+	font-size: 18px;
 	cursor: pointer;
 }
 
-.rc-icon-btn:active {
-	transform: scale(0.96);
+#rc-modern-app button.rc-icon-btn:hover {
+	border-color: var(--rc-accent);
 }
 
 /* Loco Hero Header */
@@ -302,14 +480,14 @@ body.rc-modern-ui #infobox {
 	gap: 12px;
 	padding-bottom: 12px;
 	border-bottom: 1px solid var(--rc-border);
-	margin-bottom: 14px;
+	margin-bottom: 12px;
 }
 
 .rc-loco-name {
-	font-size: 22px;
+	font-size: 20px;
 	font-weight: 700;
 	color: #ffffff;
-	margin: 0 0 4px 0;
+	margin: 0 0 3px 0;
 }
 
 .rc-loco-meta {
@@ -318,8 +496,8 @@ body.rc-modern-ui #infobox {
 }
 
 .rc-loco-thumb {
-	width: 112px;
-	height: 52px;
+	width: 104px;
+	height: 48px;
 	border-radius: 8px;
 	background: #0f172a;
 	border: 1px solid var(--rc-border);
@@ -337,7 +515,7 @@ body.rc-modern-ui #infobox {
 }
 
 .rc-speed-pct {
-	font-size: 20px;
+	font-size: 19px;
 	font-weight: 700;
 	color: #ffffff;
 }
@@ -345,10 +523,10 @@ body.rc-modern-ui #infobox {
 .rc-speed-raw {
 	font-size: 13px;
 	color: var(--rc-text-muted);
-	margin-bottom: 10px;
+	margin-bottom: 8px;
 }
 
-.rc-slider {
+#rc-modern-app input.rc-slider {
 	-webkit-appearance: none;
 	appearance: none;
 	width: 100%;
@@ -360,11 +538,11 @@ body.rc-modern-ui #infobox {
 	touch-action: none;
 }
 
-.rc-slider::-webkit-slider-thumb {
+#rc-modern-app input.rc-slider::-webkit-slider-thumb {
 	-webkit-appearance: none;
 	appearance: none;
-	width: 32px;
-	height: 32px;
+	width: 30px;
+	height: 30px;
 	border-radius: 50%;
 	background: #0b0f17;
 	border: 3px solid #ffffff;
@@ -372,9 +550,9 @@ body.rc-modern-ui #infobox {
 	cursor: pointer;
 }
 
-.rc-slider::-moz-range-thumb {
-	width: 30px;
-	height: 30px;
+#rc-modern-app input.rc-slider::-moz-range-thumb {
+	width: 28px;
+	height: 28px;
 	border-radius: 50%;
 	background: #0b0f17;
 	border: 3px solid #ffffff;
@@ -387,7 +565,7 @@ body.rc-modern-ui #infobox {
 	justify-content: space-between;
 	font-size: 12px;
 	color: var(--rc-text-muted);
-	margin-bottom: 14px;
+	margin-bottom: 12px;
 }
 
 /* Fahrstufen 0 - IV */
@@ -402,26 +580,26 @@ body.rc-modern-ui #infobox {
 	display: grid;
 	grid-template-columns: repeat(5, 1fr);
 	gap: 6px;
-	margin-bottom: 14px;
+	margin-bottom: 12px;
 }
 
-.rc-step-btn {
-	appearance: none;
+#rc-modern-app button.rc-step-btn {
+	width: 100%;
 	border: 1px solid var(--rc-border);
 	background: var(--rc-card-inner);
 	color: var(--rc-text);
 	border-radius: var(--rc-radius-sm);
-	padding: 10px 4px;
+	padding: 9px 4px;
 	display: flex;
 	flex-direction: column;
 	align-items: center;
-	gap: 3px;
+	gap: 2px;
 	cursor: pointer;
 	transition: all 0.12s ease;
 }
 
 .rc-step-btn .rc-step-num {
-	font-size: 17px;
+	font-size: 16px;
 	font-weight: 700;
 	color: #38bdf8;
 }
@@ -436,14 +614,10 @@ body.rc-modern-ui #infobox {
 	white-space: nowrap;
 }
 
-.rc-step-btn.active {
+#rc-modern-app button.rc-step-btn.active {
 	border-color: var(--rc-accent);
-	background: rgba(6, 182, 212, 0.18);
-	box-shadow: inset 0 0 0 1px rgba(6, 182, 212, 0.4);
-}
-
-.rc-step-btn:active {
-	transform: scale(0.96);
+	background: rgba(6, 182, 212, 0.2);
+	box-shadow: inset 0 0 0 1px rgba(6, 182, 212, 0.45);
 }
 
 /* Direction Buttons */
@@ -451,16 +625,16 @@ body.rc-modern-ui #infobox {
 	display: grid;
 	grid-template-columns: 1fr 1fr;
 	gap: 10px;
-	margin-bottom: 16px;
+	margin-bottom: 14px;
 }
 
-.rc-dir-btn {
-	appearance: none;
+#rc-modern-app button.rc-dir-btn {
+	width: 100%;
 	border: 1px solid var(--rc-border);
 	background: var(--rc-card-inner);
 	color: var(--rc-text);
 	border-radius: var(--rc-radius-sm);
-	padding: 13px 10px;
+	padding: 12px 10px;
 	font-size: 14px;
 	font-weight: 700;
 	letter-spacing: 0.4px;
@@ -471,7 +645,7 @@ body.rc-modern-ui #infobox {
 	gap: 8px;
 }
 
-.rc-dir-btn.active {
+#rc-modern-app button.rc-dir-btn.active {
 	background: linear-gradient(135deg, var(--rc-accent), var(--rc-accent-2));
 	border-color: transparent;
 	color: #ffffff;
@@ -485,19 +659,13 @@ body.rc-modern-ui #infobox {
 	gap: 8px;
 }
 
-@media (min-width: 560px) {
-	.rc-func-grid {
-		grid-template-columns: repeat(4, 1fr);
-	}
-}
-
-.rc-func-btn {
-	appearance: none;
+#rc-modern-app button.rc-func-btn {
+	width: 100%;
 	border: 1px solid var(--rc-border);
 	background: var(--rc-card-inner);
 	color: var(--rc-text);
 	border-radius: var(--rc-radius-sm);
-	padding: 10px 8px;
+	padding: 9px 8px;
 	text-align: left;
 	cursor: pointer;
 	display: flex;
@@ -522,9 +690,9 @@ body.rc-modern-ui #infobox {
 	text-overflow: ellipsis;
 }
 
-.rc-func-btn.active {
+#rc-modern-app button.rc-func-btn.active {
 	border-color: var(--rc-warning);
-	background: rgba(245, 158, 11, 0.16);
+	background: rgba(245, 158, 11, 0.18);
 	color: #fef3c7;
 }
 
@@ -533,9 +701,8 @@ body.rc-modern-ui #infobox {
 }
 
 /* Shortcut Banner */
-.rc-shortcut-banner {
+#rc-modern-app button.rc-shortcut-banner {
 	width: 100%;
-	appearance: none;
 	border: 1px solid var(--rc-border);
 	background: var(--rc-card);
 	color: var(--rc-text);
@@ -548,13 +715,14 @@ body.rc-modern-ui #infobox {
 	font-size: 14px;
 	cursor: pointer;
 	text-align: left;
+	margin-bottom: 12px;
 }
 
-.rc-shortcut-banner:hover {
+#rc-modern-app button.rc-shortcut-banner:hover {
 	border-color: var(--rc-accent);
 }
 
-/* Protocol Segmented Control (Tab ADRESSE) */
+/* Protocol Segmented Control */
 .rc-proto-grid {
 	display: grid;
 	grid-template-columns: repeat(3, 1fr);
@@ -562,19 +730,20 @@ body.rc-modern-ui #infobox {
 	margin-bottom: 12px;
 }
 
-.rc-proto-btn {
-	appearance: none;
+#rc-modern-app button.rc-proto-btn {
+	width: 100%;
 	border: 1px solid var(--rc-border);
 	background: var(--rc-card-inner);
 	color: var(--rc-text-muted);
 	border-radius: var(--rc-radius-sm);
-	padding: 11px 8px;
-	font-size: 15px;
+	padding: 10px 8px;
+	font-size: 14px;
 	font-weight: 700;
 	cursor: pointer;
+	text-align: center;
 }
 
-.rc-proto-btn.active {
+#rc-modern-app button.rc-proto-btn.active {
 	background: linear-gradient(135deg, var(--rc-accent), var(--rc-accent-2));
 	border-color: transparent;
 	color: #ffffff;
@@ -584,19 +753,18 @@ body.rc-modern-ui #infobox {
 	display: flex;
 	align-items: center;
 	gap: 8px;
-	margin-bottom: 14px;
+	margin-bottom: 12px;
 }
 
-.rc-addr-row .rc-input {
+#rc-modern-app .rc-addr-row .rc-input {
 	text-align: center;
-	font-size: 22px;
+	font-size: 20px;
 	font-weight: 700;
-	padding: 10px;
+	padding: 8px;
 }
 
-.rc-btn-primary {
-	appearance: none;
-	border: none;
+#rc-modern-app button.rc-btn-primary {
+	width: 100%;
 	background: linear-gradient(135deg, var(--rc-accent), var(--rc-accent-2));
 	color: #ffffff;
 	border-radius: var(--rc-radius-sm);
@@ -604,11 +772,11 @@ body.rc-modern-ui #infobox {
 	font-size: 15px;
 	font-weight: 700;
 	cursor: pointer;
-	width: 100%;
+	text-align: center;
 }
 
-.rc-btn-secondary {
-	appearance: none;
+#rc-modern-app button.rc-btn-secondary {
+	width: 100%;
 	border: 1px solid var(--rc-border);
 	background: var(--rc-card-inner);
 	color: var(--rc-text);
@@ -620,7 +788,7 @@ body.rc-modern-ui #infobox {
 	text-align: left;
 }
 
-.rc-btn-secondary:hover {
+#rc-modern-app button.rc-btn-secondary:hover {
 	border-color: var(--rc-accent);
 }
 
@@ -636,7 +804,9 @@ body.rc-modern-ui #infobox {
 	margin-bottom: 8px;
 	display: flex;
 	align-items: center;
+	justify-content: space-between;
 	gap: 8px;
+	flex-shrink: 0;
 }
 
 .rc-layout-host {
@@ -670,7 +840,7 @@ body.rc-modern-ui #infobox {
 	min-height: 100%;
 }
 
-/* MEHR Tab */
+/* MEHR Tab / Panel */
 .rc-toggle-row {
 	display: flex;
 	align-items: center;
@@ -686,7 +856,7 @@ body.rc-modern-ui #infobox {
 	flex-shrink: 0;
 }
 
-.rc-switch input {
+#rc-modern-app .rc-switch input {
 	opacity: 0;
 	width: 0;
 	height: 0;
@@ -753,77 +923,6 @@ body.rc-modern-ui #infobox {
 	word-break: break-word;
 }
 
-/* Feste untere Not-Aus-Leiste */
-.rc-bottom-bar {
-	position: fixed;
-	left: 0;
-	right: 0;
-	bottom: 0;
-	z-index: 300;
-	background: rgba(11, 15, 23, 0.96);
-	backdrop-filter: blur(12px);
-	border-top: 1px solid var(--rc-border);
-	padding: 10px 14px calc(10px + env(safe-area-inset-bottom, 0px));
-}
-
-.rc-bottom-inner {
-	max-width: 720px;
-	margin: 0 auto;
-	display: grid;
-	grid-template-columns: 1fr 96px;
-	gap: 10px;
-}
-
-.rc-stop-btn {
-	appearance: none;
-	border: none;
-	border-radius: 14px;
-	background: linear-gradient(180deg, #ef4444, #b91c1c);
-	color: #ffffff;
-	font-size: 18px;
-	font-weight: 800;
-	letter-spacing: 0.5px;
-	padding: 16px 14px;
-	cursor: pointer;
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	gap: 10px;
-	box-shadow: 0 4px 18px rgba(220, 38, 38, 0.45);
-}
-
-.rc-stop-btn:active {
-	transform: scale(0.98);
-}
-
-.rc-go-btn {
-	appearance: none;
-	border: none;
-	border-radius: 14px;
-	background: linear-gradient(180deg, #22c55e, #15803d);
-	color: #ffffff;
-	font-size: 14px;
-	font-weight: 800;
-	padding: 10px 8px;
-	cursor: pointer;
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	justify-content: center;
-	gap: 3px;
-	box-shadow: 0 4px 16px rgba(22, 163, 74, 0.4);
-	opacity: 0.78;
-}
-
-.rc-go-btn.active {
-	opacity: 1;
-	box-shadow: 0 0 0 2px #86efac, 0 4px 18px rgba(34, 197, 94, 0.55);
-}
-
-.rc-go-btn:active {
-	transform: scale(0.97);
-}
-
 /* Phase 3: CV-Programmierung */
 .rc-cv-row {
 	display: grid;
@@ -856,7 +955,7 @@ body.rc-modern-ui #infobox {
 	text-overflow: ellipsis;
 }
 
-.rc-cv-input {
+#rc-modern-app input.rc-cv-input {
 	background: var(--rc-bg-elevated);
 	color: var(--rc-text);
 	border: 1px solid var(--rc-border);
@@ -866,11 +965,9 @@ body.rc-modern-ui #infobox {
 	font-weight: 600;
 	text-align: center;
 	width: 100%;
-	box-sizing: border-box;
 }
 
-.rc-cv-btn {
-	appearance: none;
+#rc-modern-app button.rc-cv-btn {
 	border: 1px solid var(--rc-border);
 	background: var(--rc-card-inner);
 	color: var(--rc-text);
@@ -882,13 +979,13 @@ body.rc-modern-ui #infobox {
 	white-space: nowrap;
 }
 
-.rc-cv-btn.write {
-	background: rgba(6, 182, 212, 0.2);
+#rc-modern-app button.rc-cv-btn.write {
+	background: rgba(6, 182, 212, 0.22);
 	border-color: var(--rc-accent);
 	color: #e0f2fe;
 }
 
-.rc-cv-btn:disabled {
+#rc-modern-app button.rc-cv-btn:disabled {
 	opacity: 0.4;
 	cursor: not-allowed;
 }
@@ -909,4 +1006,65 @@ body.rc-modern-ui #infobox {
 	font-size: 13px;
 	color: #38bdf8;
 	min-height: 18px;
+}
+
+/* Feste untere Not-Aus-Leiste */
+.rc-bottom-bar {
+	position: fixed;
+	left: 0;
+	right: 0;
+	bottom: 0;
+	z-index: 300;
+	background: rgba(11, 15, 23, 0.96);
+	backdrop-filter: blur(12px);
+	border-top: 1px solid var(--rc-border);
+	padding: 10px 14px calc(10px + env(safe-area-inset-bottom, 0px));
+}
+
+.rc-bottom-inner {
+	max-width: 720px;
+	margin: 0 auto;
+	display: grid;
+	grid-template-columns: 1fr 112px;
+	gap: 10px;
+}
+
+#rc-modern-app button.rc-stop-btn {
+	width: 100%;
+	border-radius: 14px;
+	background: linear-gradient(180deg, #ef4444, #b91c1c);
+	color: #ffffff;
+	font-size: 17px;
+	font-weight: 800;
+	letter-spacing: 0.5px;
+	padding: 15px 14px;
+	cursor: pointer;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 10px;
+	box-shadow: 0 4px 18px rgba(220, 38, 38, 0.45);
+}
+
+#rc-modern-app button.rc-go-btn {
+	width: 100%;
+	border-radius: 14px;
+	background: linear-gradient(180deg, #22c55e, #15803d);
+	color: #ffffff;
+	font-size: 14px;
+	font-weight: 800;
+	padding: 10px 8px;
+	cursor: pointer;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: 2px;
+	box-shadow: 0 4px 16px rgba(22, 163, 74, 0.4);
+	opacity: 0.8;
+}
+
+#rc-modern-app button.rc-go-btn.active {
+	opacity: 1;
+	box-shadow: 0 0 0 2px #86efac, 0 4px 18px rgba(34, 197, 94, 0.55);
 }
