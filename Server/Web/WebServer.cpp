@@ -73,9 +73,8 @@ namespace Server { namespace Web
 		AddUpdate(Languages::TextRailControlStarted);
 
 		LogBrowserInfo(webserveraddress, port);
-#ifndef NOUPDATECHECK
-		updateAvailable = Utils::Network::HostResolves(GetVersionInfoGitHash() + ".hash.railcontrol.org");
-#endif
+		// Update check against upstream railcontrol.org disabled for custom fork builds
+		updateAvailable = false;
 	}
 
 	WebServer::~WebServer()

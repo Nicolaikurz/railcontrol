@@ -122,6 +122,7 @@
 			toolType: 'Gleistyp',
 			toolMove: 'Verschieben',
 			toolEdit: 'Bearbeiten',
+			toolDelete: 'Löschen',
 			addTrack: '+ Gleis',
 			addSwitch: '+ Weiche',
 			addSignal: '+ Signal',
@@ -135,6 +136,7 @@
 			buildHintMovePick: 'Element zum Verschieben antippen',
 			buildHintMoveDrop: 'Zielfeld antippen zum Ablegen',
 			buildHintEdit: 'Element antippen zum Bearbeiten',
+			buildHintDelete: 'Element antippen zum Löschen',
 			discoverTitle: 'Lok erkennen (wie bei der MS2)',
 			discoverWarn: 'Hinweis: Für DCC & MM darf sich nur eine einzelne Lok auf dem Gleis befinden (alle anderen Loks vorher herunternehmen)! Bei mfx werden mehrere Loks automatisch nacheinander erkannt.',
 			discoverDcc: 'DCC erkennen',
@@ -268,6 +270,7 @@
 			toolType: 'Track type',
 			toolMove: 'Move',
 			toolEdit: 'Edit',
+			toolDelete: 'Delete',
 			addTrack: '+ Track',
 			addSwitch: '+ Switch',
 			addSignal: '+ Signal',
@@ -281,6 +284,7 @@
 			buildHintMovePick: 'Tap an item to pick up',
 			buildHintMoveDrop: 'Tap destination cell to drop',
 			buildHintEdit: 'Tap any item to edit',
+			buildHintDelete: 'Tap any item to delete',
 			discoverTitle: 'Detect Locomotive (MS2 style)',
 			discoverWarn: 'Note: For DCC & MM, only ONE single locomotive may be on the track (remove all other locos first)! For mfx, multiple locos are detected automatically one after another.',
 			discoverDcc: 'Detect DCC',
@@ -414,6 +418,7 @@
 			toolType: 'Tipo vía',
 			toolMove: 'Mover',
 			toolEdit: 'Editar',
+			toolDelete: 'Eliminar',
 			addTrack: '+ Vía',
 			addSwitch: '+ Desvío',
 			addSignal: '+ Señal',
@@ -427,6 +432,7 @@
 			buildHintMovePick: 'Toca un elemento para mover',
 			buildHintMoveDrop: 'Toca la casilla destino',
 			buildHintEdit: 'Toca un elemento para editar',
+			buildHintDelete: 'Toca un elemento para eliminar',
 			discoverTitle: 'Detectar locomotora (estilo MS2)',
 			discoverWarn: 'Nota: Para DCC y MM solo puede haber UNA locomotora en la vía (retira las demás antes). Con mfx se detectan varias automáticamente.',
 			discoverDcc: 'Detectar DCC',
@@ -1087,6 +1093,7 @@
 		else if (state.buildTool === 'type') hint = t('buildHintType');
 		else if (state.buildTool === 'move') hint = state.buildMoveId ? t('buildHintMoveDrop') : t('buildHintMovePick');
 		else if (state.buildTool === 'edit') hint = t('buildHintEdit');
+		else if (state.buildTool === 'delete') hint = t('buildHintDelete');
 
 		bar.innerHTML = [
 			'<div class="rc-build-row">',
@@ -1095,6 +1102,7 @@
 			'  <button type="button" class="rc-tool-btn' + (state.buildTool === 'type' ? ' active' : '') + '" data-btool="type">&#10227; ' + escapeHtml(t('toolType')) + '</button>',
 			'  <button type="button" class="rc-tool-btn' + (state.buildTool === 'move' ? ' active' : '') + '" data-btool="move">&#10019; ' + escapeHtml(t('toolMove')) + '</button>',
 			'  <button type="button" class="rc-tool-btn' + (state.buildTool === 'edit' ? ' active' : '') + '" data-btool="edit">&#9998; ' + escapeHtml(t('toolEdit')) + '</button>',
+			'  <button type="button" class="rc-tool-btn' + (state.buildTool === 'delete' ? ' active' : '') + '" data-btool="delete">&#128465; ' + escapeHtml(t('toolDelete')) + '</button>',
 			'  <span class="rc-build-hint">' + escapeHtml(hint) + '</span>',
 			'</div>',
 			'<div class="rc-build-row">',
@@ -1181,6 +1189,18 @@
 				return;
 			}
 
+			if (state.buildTool === 'delete') {
+				if (item && item.id && typeof window.parseObjectIdentifier === 'function' && typeof window.loadPopup === 'function') {
+					const parsed = window.parseObjectIdentifier(item.id);
+					const eq = parsed.indexOf('=');
+					if (eq > 0) {
+						const typeName = parsed.slice(0, eq);
+						window.loadPopup('/?cmd=' + typeName + 'askdelete&' + parsed);
+					}
+				}
+				return;
+			}
+
 			if (state.buildTool === 'move') {
 				if (!state.buildMoveId) {
 					if (item && item.id) {
@@ -1195,11 +1215,12 @@
 						const curY = Math.round((parseFloat(movingEl.style.top) || 0) / 36);
 						const dx = gx - curX;
 						const dy = gy - curY;
-						const parsed = window.parseObjectIdentifier(state.buildMoveId);
+						// movegroup erwartet z.B. "track1" (ohne '='), siehe html/javascript.js
+						const objId = window.parseObjectIdentifier(state.buildMoveId).replace('=', '');
 						clearMoveSelection();
 						renderLayoutControls();
 						if (dx !== 0 || dy !== 0) {
-							fetch('/?cmd=movegroup&ids=' + encodeURIComponent(parsed) + '&dx=' + dx + '&dy=' + dy, { cache: 'no-store' })
+							fetch('/?cmd=movegroup&ids=' + encodeURIComponent(objId) + '&dx=' + dx + '&dy=' + dy, { cache: 'no-store' })
 								.then(function () {
 									if (typeof window.loadLayout === 'function') window.loadLayout();
 								})
