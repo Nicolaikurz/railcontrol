@@ -744,8 +744,8 @@
 		partners: loadPartners(),
 		links: loadLinks(),
 		coupleForm: {
-			left: { open: false, kind: 'cabcar', source: 'direct', protocol: 'DCC', address: 50, locoId: 0, invertDir: false, name: '' },
-			right: { open: false, kind: 'cabcar', source: 'direct', protocol: 'DCC', address: 50, locoId: 0, invertDir: false, name: '' }
+			left: { panelOpen: false, open: false, kind: 'cabcar', source: 'direct', protocol: 'DCC', address: 50, locoId: 0, invertDir: false, name: '' },
+			right: { panelOpen: false, open: false, kind: 'cabcar', source: 'direct', protocol: 'DCC', address: 50, locoId: 0, invertDir: false, name: '' }
 		},
 		timers: { left: null, right: null },
 		cv: {
@@ -1556,30 +1556,38 @@
 			'</div>'
 		].join('\n');
 
-		const shortcutHtml = !isDesktopOrTablet()
-			? '<button type="button" id="' + prefix + 'shortcut-addr" class="rc-shortcut-banner"><span>' + escapeHtml(t('shortcutAddr')) + '</span><span style="font-size:18px;color:var(--rc-text-muted);">&rsaquo;</span></button>'
+		const shortcutHtml = '';
+
+		const showHero = isDesktopOrTablet() || loco.hasImage || linkedPartners.length > 0;
+		const heroHtml = showHero
+			? [
+				'  <div class="rc-loco-hero' + (!isDesktopOrTablet() ? ' rc-loco-hero-compact' : '') + '">',
+				'    <div>',
+				(isDesktopOrTablet() ? '      <h2 class="rc-loco-name">' + escapeHtml(loco.name) + '</h2>' : ''),
+				(isDesktopOrTablet() ? '      <div class="rc-loco-meta">' + escapeHtml(metaText) + '</div>' : ''),
+				'      ' + coupledBadgesHtml,
+				'    </div>',
+				(loco.hasImage || isDesktopOrTablet() ? '    ' + thumbHtml : ''),
+				'  </div>'
+			].join('\n')
 			: '';
+
+		const mobileCoupleTop = !isDesktopOrTablet() && cForm.panelOpen;
 
 		container.innerHTML = paneHeaderHtml + [
 			'<div class="rc-loco-bar">',
 			'  <select id="' + prefix + 'loco-select" class="rc-select">' + optionsHtml + '</select>',
-			'  <button type="button" id="' + prefix + 'loco-couple-jump" class="rc-icon-btn' + (linkedPartners.length > 0 ? ' has-coupled' : '') + '" title="' + escapeHtml(t('coupleTitle')) + '">&#128279;</button>',
+			'  <button type="button" id="' + prefix + 'loco-couple-jump" class="rc-icon-btn' + ((linkedPartners.length > 0 || cForm.panelOpen) ? ' has-coupled' : '') + '" title="' + escapeHtml(t('coupleTitle')) + '">&#128279;' + (linkedPartners.length > 0 ? '<span class="rc-couple-dot">' + linkedPartners.length + '</span>' : '') + '</button>',
 			'  <button type="button" id="' + prefix + 'loco-edit" class="rc-icon-btn" title="' + escapeHtml(t('editLoco')) + '">&#9881;</button>',
 			'</div>',
+			(mobileCoupleTop ? coupleCardHtml : ''),
 			'<div class="rc-card">',
-			'  <div class="rc-loco-hero">',
-			'    <div>',
-			'      <h2 class="rc-loco-name">' + escapeHtml(loco.name) + '</h2>',
-			'      <div class="rc-loco-meta">' + escapeHtml(metaText) + '</div>',
-			'      ' + coupledBadgesHtml,
-			'    </div>',
-			'    ' + thumbHtml,
+			heroHtml,
+			'  <div class="rc-speed-header">',
+			'    <div class="rc-speed-pct">' + escapeHtml(t('speed')) + ': <span id="' + prefix + 'pct">' + pct + '%</span></div>',
+			'    <div class="rc-speed-raw"><span id="' + prefix + 'raw">' + speed + '</span> / ' + maxSpeed + '</div>',
 			'  </div>',
-			'  <div class="rc-speed-header"><div class="rc-speed-pct">' + escapeHtml(t('speed')) + ': <span id="' + prefix + 'pct">' + pct + '%</span></div></div>',
-			'  <div class="rc-speed-raw"><span id="' + prefix + 'raw">' + speed + '</span> / ' + maxSpeed + '</div>',
 			'  <input type="range" id="' + prefix + 'slider" class="rc-slider" min="0" max="' + maxSpeed + '" value="' + speed + '" style="--rc-pct:' + pct + '%;">',
-			'  <div class="rc-slider-scale"><span>0</span><span>' + maxSpeed + '</span></div>',
-			'  <div class="rc-section-label">' + escapeHtml(t('speedSteps')) + '</div>',
 			'  <div class="rc-steps-grid">' + stepsHtml + '</div>',
 			'  <div class="rc-dir-grid">',
 			'    <button type="button" id="' + prefix + 'rev" class="rc-dir-btn' + (loco.orientation === 0 ? ' active' : '') + '">&lsaquo; ' + escapeHtml(t('reverse')) + '</button>',
@@ -1587,7 +1595,7 @@
 			'  </div>',
 			'  <div class="rc-func-grid">' + funcsHtml + '</div>',
 			'</div>',
-			coupleCardHtml,
+			(isDesktopOrTablet() ? coupleCardHtml : ''),
 			shortcutHtml
 		].join('\n');
 
@@ -1598,8 +1606,13 @@
 		});
 
 		document.getElementById(prefix + 'loco-couple-jump').addEventListener('click', function () {
-			const cCard = document.getElementById(prefix + 'couple-card');
-			if (cCard) cCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+			if (!isDesktopOrTablet()) {
+				cForm.panelOpen = !cForm.panelOpen;
+				renderLocoPane(slotName);
+			} else {
+				const cCard = document.getElementById(prefix + 'couple-card');
+				if (cCard) cCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+			}
 		});
 
 		document.getElementById(prefix + 'loco-edit').addEventListener('click', function () {
