@@ -302,23 +302,21 @@ namespace Server { namespace Web
 		}
 
 		json << "],\"locos\":[";
-		const map<string,LocoID> locoIds = manager.LocoIdsByName();
-		bool firstLoco = true;
-		for (const auto& entry : locoIds)
+		auto appendLocoJson = [&](const LocoConfig& loco, const bool isMultipleUnit, bool& firstEntry)
 		{
-			const LocoConfig loco = manager.GetLoco(entry.second);
-			if (loco.GetLocoID() != entry.second)
-			{
-				continue;
-			}
-			if (!firstLoco)
+			if (!firstEntry)
 			{
 				json << ",";
 			}
-			firstLoco = false;
-			const Protocol proto = loco.GetProtocol();
+			firstEntry = false;
+			const Protocol proto = isMultipleUnit ? ProtocolMultipleUnit : loco.GetProtocol();
 			const string protoName = Utils::Utils::ProtocolToString(proto);
-			json << "{\"id\":" << static_cast<unsigned int>(loco.GetLocoID())
+			const unsigned int combinedId = isMultipleUnit
+				? static_cast<unsigned int>(MultipleUnitIdPrefix | loco.GetLocoID())
+				: static_cast<unsigned int>(loco.GetLocoID());
+			json << "{\"id\":" << combinedId
+				<< ",\"isMultipleUnit\":" << (isMultipleUnit ? "true" : "false")
+				<< ",\"rawId\":" << static_cast<unsigned int>(loco.GetLocoID())
 				<< ",\"name\":\"" << EscapeJsonString(loco.GetName()) << "\""
 				<< ",\"controlId\":" << static_cast<unsigned int>(loco.GetControlID())
 				<< ",\"address\":" << static_cast<unsigned int>(loco.GetAddress())
@@ -330,7 +328,7 @@ namespace Server { namespace Web
 				<< ",\"reducedSpeed\":" << loco.GetReducedSpeed()
 				<< ",\"creepingSpeed\":" << loco.GetCreepingSpeed()
 				<< ",\"orientation\":" << (loco.GetOrientation() == OrientationRight ? 1 : 0)
-				<< ",\"hasImage\":" << (!loco.GetImage().empty() ? "true" : "false")
+				<< ",\"hasImage\":" << (!isMultipleUnit && !loco.GetImage().empty() ? "true" : "false")
 				<< ",\"functions\":[";
 			const vector<DataModel::LocoFunctionEntry> funcs = loco.GetFunctionStates();
 			bool firstFunc = true;
@@ -356,6 +354,28 @@ namespace Server { namespace Web
 				json << "}";
 			}
 			json << "]}";
+		};
+
+		const map<string,LocoID> locoIds = manager.LocoIdsByName();
+		bool firstLoco = true;
+		for (const auto& entry : locoIds)
+		{
+			const LocoConfig loco = manager.GetLoco(entry.second);
+			if (loco.GetLocoID() != entry.second)
+			{
+				continue;
+			}
+			appendLocoJson(loco, false, firstLoco);
+		}
+		const map<string,LocoConfig> muConfigs = manager.MultipleUnitConfigByName();
+		for (const auto& entry : muConfigs)
+		{
+			const LocoConfig& mu = entry.second;
+			if (mu.GetLocoID() == MultipleUnitNone)
+			{
+				continue;
+			}
+			appendLocoJson(mu, true, firstLoco);
 		}
 		json << "]}";
 		client.ReplyHtmlWithHeader(HtmlTag().AddContent(json.str()));
