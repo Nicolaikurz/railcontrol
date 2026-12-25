@@ -31,6 +31,8 @@
 			modeAddress: 'Adresse',
 			stopAll: 'STOP (AUS)',
 			powerOn: 'EIN',
+			trackPowerOn: 'GLEIS EIN',
+			trackPowerOff: 'GLEIS AUS',
 			noLocoTitle: 'Keine Lok angelegt',
 			noLocoDesc: 'Lege eine Lok an oder fahre direkt per Adresse.',
 			openDirect: 'Direkt-Adresse öffnen',
@@ -146,6 +148,8 @@
 			modeAddress: 'Address',
 			stopAll: 'STOP (OFF)',
 			powerOn: 'ON',
+			trackPowerOn: 'TRACK ON',
+			trackPowerOff: 'TRACK OFF',
 			noLocoTitle: 'No locomotive configured',
 			noLocoDesc: 'Add a locomotive or drive directly by address.',
 			openDirect: 'Open Direct Address',
@@ -261,6 +265,8 @@
 			modeAddress: 'Dirección',
 			stopAll: 'STOP (PARO)',
 			powerOn: 'ON',
+			trackPowerOn: 'VÍA ON',
+			trackPowerOff: 'VÍA OFF',
 			noLocoTitle: 'Sin locomotora configurada',
 			noLocoDesc: 'Crea una locomotora o conduce directamente por dirección.',
 			openDirect: 'Abrir dirección directa',
@@ -581,6 +587,7 @@
 
 		renderLayoutControls();
 		updateConnectionHeader();
+		updateBoosterButtons();
 	}
 
 	function buildShell() {
@@ -605,6 +612,7 @@
 			'    <div class="rc-conn-status">',
 			'      <span id="rc-conn-dot" class="rc-conn-dot"></span>',
 			'      <span id="rc-conn-text" class="rc-conn-text">' + escapeHtml(t('connecting')) + '</span>',
+			'      <span id="rc-power-pill" class="rc-power-pill"></span>',
 			'    </div>',
 			'    <div class="rc-cockpit-bar" id="rc-cockpit-bar">',
 			'      <button type="button" class="rc-cockpit-pill" data-pane="left"></button>',
@@ -1041,8 +1049,16 @@
 	}
 
 	function updateBoosterButtons() {
+		const isOn = !!state.booster;
 		const goBtn = document.getElementById('rc-btn-go');
-		if (goBtn) goBtn.classList.toggle('active', !!state.booster);
+		const stopBtn = document.getElementById('rc-btn-stop');
+		const pill = document.getElementById('rc-power-pill');
+		if (goBtn) goBtn.classList.toggle('active', isOn);
+		if (stopBtn) stopBtn.classList.toggle('active', !isOn);
+		if (pill) {
+			pill.classList.toggle('on', isOn);
+			pill.textContent = (isOn ? '● ' : '○ ') + (isOn ? t('trackPowerOn') : t('trackPowerOff'));
+		}
 	}
 
 	function updateConnectionHeader() {

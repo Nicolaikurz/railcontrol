@@ -159,7 +159,8 @@ namespace Hardware { namespace Protocols
 			{
 				CanSubCommandStop       = 0x00,
 				CanSubCommandGo         = 0x01,
-				CanSubCommandMfxCounter = 0x09
+				CanSubCommandMfxCounter = 0x09,
+				CanSubCommandOverload   = 0x0A
 			};
 
 			enum CanResponse : unsigned char
@@ -458,6 +459,7 @@ namespace Hardware { namespace Protocols
 			void VerifyAllMfxLocos();
 			void UpdateCanParticipants();
 			bool IsMfxMasterActive() const;
+			void AdoptMfxAddressFromBus(const MfxUid mfxUid, const Address mfxSid);
 			static inline bool IsMs2DeviceType(const uint16_t deviceType)
 			{
 				return (deviceType == CanDeviceMs2)

@@ -670,6 +670,10 @@ namespace Hardware { namespace Protocols
 		{
 			switch (command)
 			{
+				case CanCommandSystem:
+					ParseCommandSystem(buffer);
+					return;
+
 				case CanCommandDiscovery:
 					ParseResponseDiscovery(buffer);
 					return;
@@ -927,13 +931,21 @@ namespace Hardware { namespace Protocols
 			details += ", unsupported bind length";
 		}
 		logger->Debug(Languages::TextMaerklinCANFrameReceived, "MFX Bind", details);
-
-		if (!IsMfxMasterActive() || ParseLength(buffer) != 6)
+		if (ParseLength(buffer) != 6)
 		{
 			return;
 		}
+
 		const MfxUid mfxUid = ParseUid(buffer);
 		const Address mfxSid = Utils::Integer::DataBigEndianToShort(buffer + 9);
+		if (!IsMfxMasterActive())
+		{
+			if (mfxUid != 0 && mfxSid != AddressNone)
+			{
+				AdoptMfxAddressFromBus(mfxUid, mfxSid);
+			}
+			return;
+		}
 		if (!IsPendingMfxBinding(mfxUid, mfxSid))
 		{
 			return;
@@ -977,8 +989,7 @@ namespace Hardware { namespace Protocols
 			details += ", unsupported verify length";
 		}
 		logger->Debug(Languages::TextMaerklinCANFrameReceived, "MFX Verify", details);
-		if (!IsMfxMasterActive()
-			|| (ParseResponse(buffer) != CanResponseResponse)
+		if ((ParseResponse(buffer) != CanResponseResponse)
 			|| ((length != 6) && (length != 7)))
 		{
 			return;
@@ -986,6 +997,14 @@ namespace Hardware { namespace Protocols
 
 		const MfxUid mfxUid = ParseUid(buffer);
 		const Address mfxSid = Utils::Integer::DataBigEndianToShort(buffer + 9);
+		if (!IsMfxMasterActive())
+		{
+			if (mfxUid != 0 && mfxSid != AddressNone)
+			{
+				AdoptMfxAddressFromBus(mfxUid, mfxSid);
+			}
+			return;
+		}
 		Address bindSid = AddressNone;
 		{
 			const std::lock_guard<std::mutex> lock(pendingMfxVerificationsMutex);
@@ -1025,9 +1044,57 @@ namespace Hardware { namespace Protocols
 		ReadMfxDecoder(mfxSid, mfxUid);
 	}
 
+	void MaerklinCANCommon::AdoptMfxAddressFromBus(const MfxUid mfxUid, const Address mfxSid)
+	{
+		if (mfxUid == 0 || mfxSid == AddressNone)
+		{
+			return;
+		}
+		DataModel::LocoConfig existing = manager->GetLocoByMfxUid(mfxUid);
+		const string uidHex = Utils::Integer::IntegerToHex(mfxUid, 8);
+		if (existing.GetType() == LocoTypeLoco)
+		{
+			if (existing.GetAddress() != mfxSid)
+			{
+				existing.SetAddress(mfxSid);
+				string result;
+				if (manager->LocoSave(existing, result))
+				{
+					logger->Info("MS2 mfx-Adresse uebernommen: '{0}' (UID 0x{1}) -> Adresse {2}", existing.GetName(), uidHex, mfxSid);
+				}
+			}
+			return;
+		}
+
+		DataModel::LocoConfig loco(LocoTypeLoco);
+		loco.SetName("mfx " + std::to_string(mfxSid) + " (0x" + uidHex + ")");
+		loco.SetControlID(controlID);
+		loco.SetProtocol(ProtocolMFX);
+		loco.SetAddress(mfxSid);
+		loco.SetMfxUid(mfxUid);
+		std::vector<DataModel::LocoFunctionEntry> functions;
+		for (DataModel::LocoFunctionNr nr = 0; nr <= 5; ++nr)
+		{
+			DataModel::LocoFunctionEntry fn;
+			fn.nr = nr;
+			fn.type = DataModel::LocoFunctionTypePermanent;
+			fn.icon = (nr == 0 ? DataModel::LocoFunctionIconLight : DataModel::LocoFunctionIconDefault);
+			fn.timer = 0;
+			fn.state = DataModel::LocoFunctionStateOff;
+			functions.push_back(fn);
+		}
+		loco.SetFunctionStates(functions);
+		string result;
+		if (manager->LocoSave(loco, result))
+		{
+			logger->Info("MS2 mfx-Lok automatisch uebernommen: UID=0x{0}, mfx-Adresse={1}", uidHex, mfxSid);
+		}
+	}
+
 	void MaerklinCANCommon::ParseCommandSystem(const unsigned char* const buffer)
 	{
-		if (ParseLength(buffer) != 5)
+		const CanLength length = ParseLength(buffer);
+		if (length < 5)
 		{
 			return;
 		}
@@ -1042,6 +1109,12 @@ namespace Hardware { namespace Protocols
 			case CanSubCommandGo:
 				// system go
 				manager->Booster(ControlTypeHardware, BoosterStateGo);
+				return;
+
+			case CanSubCommandOverload:
+				// short circuit / overload reported by Gleisbox/Booster
+				logger->Info("Kurzschluss / Ueberlast an Gleisbox erkannt -> Gleisstrom abgeschaltet!");
+				manager->Booster(ControlTypeHardware, BoosterStateStop);
 				return;
 
 			case CanSubCommandMfxCounter:
