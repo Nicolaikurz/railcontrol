@@ -97,6 +97,7 @@ namespace Hardware { namespace Protocols
 				hash(CalcHash(this->uid)),
 				mfxCounter(0),
 				gleisboxUid(0),
+				lastCanRxEpochSec(0),
 				statusConfigRequested(false),
 				hasCs2Main(false),
 				hasMs2(false),
@@ -509,6 +510,7 @@ namespace Hardware { namespace Protocols
 			CanHash hash;
 			MfxCounter mfxCounter;
 			std::atomic<CanUid> gleisboxUid;
+			std::atomic<int64_t> lastCanRxEpochSec;
 			bool statusConfigRequested;
 			std::atomic_bool hasCs2Main; // true if a CS2 main station is detected on the CAN bus
 			std::atomic_bool hasMs2; // true if an MS2 is detected on the CAN bus

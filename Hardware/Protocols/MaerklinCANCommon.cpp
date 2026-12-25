@@ -187,7 +187,23 @@ namespace Hardware { namespace Protocols
 				wasBoosterGo = boosterGo;
 
 				const CanUid gbUid = gleisboxUid.load();
-				if (gbUid != 0)
+				const int64_t nowSec = static_cast<int64_t>(time(nullptr));
+				const int64_t lastRx = lastCanRxEpochSec.load();
+				const bool canBusSilent = (lastRx == 0) || ((nowSec - lastRx) >= 8);
+				if (canBusSilent && (tick % 2 == 1))
+				{
+					// Gleisbox/CAN antwortet gerade nicht (z. B. nach Ab-/Anstecken der Gleisbox) ->
+					// schnell neu wecken (alle 4s) und Telemetrie-Konfig neu anfordern sobald sie wieder da ist
+					if (statusConfigRequested)
+					{
+						statusConfigRequested = false;
+						verifySent = false;
+					}
+					SendBootloaderCan();
+					Utils::Utils::SleepForMilliseconds(80);
+					SendPing();
+				}
+				else if (gbUid != 0)
 				{
 					if (!statusConfigRequested)
 					{
@@ -810,6 +826,7 @@ namespace Hardware { namespace Protocols
 
 	void MaerklinCANCommon::Parse(const unsigned char* buffer)
 	{
+		lastCanRxEpochSec.store(static_cast<int64_t>(time(nullptr)));
 		CanResponse response = ParseResponse(buffer);
 		CanCommand command = ParseCommand(buffer);
 		CanLength length = ParseLength(buffer);
