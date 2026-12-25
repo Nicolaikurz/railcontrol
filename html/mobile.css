@@ -599,16 +599,25 @@ body.rc-modern-ui #infobox .infoboxerror {
 .rc-cockpit-bar {
 	display: none;
 	align-items: center;
-	gap: 6px;
+	justify-content: space-between;
+	gap: 10px;
+	margin-top: 6px;
+}
+
+.rc-cockpit-group {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
 	background: var(--rc-bg-elevated);
 	border: 1px solid var(--rc-border);
-	border-radius: 10px;
+	border-radius: 9px;
 	padding: 3px;
 }
 
-#rc-modern-app button.rc-cockpit-pill {
-	padding: 6px 12px;
-	border-radius: 7px;
+#rc-modern-app button.rc-cockpit-pill,
+#rc-modern-app button.rc-cockpit-seg {
+	padding: 5px 11px;
+	border-radius: 6px;
 	font-size: 12px;
 	font-weight: 700;
 	color: var(--rc-text-muted);
@@ -620,14 +629,58 @@ body.rc-modern-ui #infobox .infoboxerror {
 	transition: background 0.15s ease, color 0.15s ease;
 }
 
-#rc-modern-app button.rc-cockpit-pill:hover {
+#rc-modern-app button.rc-cockpit-pill:hover,
+#rc-modern-app button.rc-cockpit-seg:hover {
 	color: var(--rc-text);
 }
 
-#rc-modern-app button.rc-cockpit-pill.active {
+#rc-modern-app button.rc-cockpit-pill.active,
+#rc-modern-app button.rc-cockpit-seg.active {
 	background: linear-gradient(135deg, var(--rc-accent), var(--rc-accent-2));
 	color: #ffffff;
 	box-shadow: 0 2px 8px rgba(6, 182, 212, 0.35);
+}
+
+#rc-modern-app button.rc-cockpit-seg[data-sidemode="off"].active {
+	background: rgba(148, 163, 184, 0.22);
+	color: #e2e8f0;
+	box-shadow: none;
+}
+
+@media (min-width: 960px) {
+	.rc-header {
+		padding: 6px 16px 8px;
+	}
+
+	.rc-topbar {
+		justify-content: center;
+		position: relative;
+	}
+
+	.rc-topbar .rc-brand {
+		position: absolute;
+		right: 0;
+		font-size: 15px;
+		color: var(--rc-text-muted);
+	}
+
+	.rc-cockpit-bar {
+		display: grid !important;
+		grid-template-columns: 1fr auto 1fr;
+		align-items: center;
+	}
+
+	.rc-cockpit-left {
+		justify-self: start;
+	}
+
+	.rc-cockpit-center {
+		justify-self: center;
+	}
+
+	.rc-cockpit-right {
+		justify-self: end;
+	}
 }
 
 /* Mobile Tab Navigation (< 960px) */

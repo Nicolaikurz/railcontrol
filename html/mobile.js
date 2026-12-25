@@ -30,6 +30,7 @@
 			tabLayout: 'GLEISPLAN',
 			tabMore: 'MEHR',
 			modeLoco: 'Lok',
+			modeOff: 'Aus',
 			modeAddress: 'Adresse',
 			stopAll: 'STOP (AUS)',
 			powerOn: 'EIN',
@@ -183,6 +184,7 @@
 			tabLayout: 'LAYOUT',
 			tabMore: 'MORE',
 			modeLoco: 'Loco',
+			modeOff: 'Off',
 			modeAddress: 'Address',
 			stopAll: 'STOP (OFF)',
 			powerOn: 'ON',
@@ -336,6 +338,7 @@
 			tabLayout: 'PLANO',
 			tabMore: 'MÁS',
 			modeLoco: 'Loco',
+			modeOff: 'Off',
 			modeAddress: 'Dirección',
 			stopAll: 'STOP (PARO)',
 			powerOn: 'ON',
@@ -735,7 +738,6 @@
 		activeTab: localStorage.getItem(STORAGE_TAB) || 'control',
 		cockpit: loadCockpitPanels(),
 		cockpitMoreOpen: false,
-		cockpitAddressOpen: false,
 		booster: false,
 		mfxMasterEnabled: true,
 		trackProtocols: 7,
@@ -807,10 +809,16 @@
 		const legacyBtn = document.getElementById('rc-legacy-switch-btn');
 		if (legacyBtn) legacyBtn.textContent = t('modernView');
 
-		const pillMap = { left: 'paneLeft', center: 'paneCenter', right: 'paneRight', address: 'modeAddress', more: 'paneMore' };
+		const pillMap = { center: 'paneCenter', more: 'paneMore' };
 		document.querySelectorAll('.rc-cockpit-pill').forEach(function (b) {
 			const k = b.getAttribute('data-pane');
 			if (pillMap[k]) b.textContent = t(pillMap[k]);
+		});
+
+		const sideModeMap = { loco: 'modeLoco', off: 'modeOff', direct: 'modeAddress' };
+		document.querySelectorAll('[data-sidemode]').forEach(function (b) {
+			const m = b.getAttribute('data-sidemode');
+			if (sideModeMap[m]) b.textContent = t(sideModeMap[m]);
 		});
 
 		const tabMap = { control: 'tabControl', address: 'tabAddress', layout: 'tabLayout', more: 'tabMore' };
@@ -855,14 +863,23 @@
 			'      <span id="rc-power-pill" class="rc-power-pill"></span>',
 			'      <span id="rc-telemetry-pill" class="rc-telemetry-pill"></span>',
 			'    </div>',
-			'    <div class="rc-cockpit-bar" id="rc-cockpit-bar">',
-			'      <button type="button" class="rc-cockpit-pill" data-pane="left"></button>',
+			'    <div class="rc-brand">RailControl</div>',
+			'  </div>',
+			'  <div class="rc-cockpit-bar" id="rc-cockpit-bar">',
+			'    <div class="rc-cockpit-group rc-cockpit-left">',
+			'      <button type="button" class="rc-cockpit-seg" data-side="left" data-sidemode="loco"></button>',
+			'      <button type="button" class="rc-cockpit-seg" data-side="left" data-sidemode="off"></button>',
+			'      <button type="button" class="rc-cockpit-seg" data-side="left" data-sidemode="direct"></button>',
+			'    </div>',
+			'    <div class="rc-cockpit-group rc-cockpit-center">',
 			'      <button type="button" class="rc-cockpit-pill" data-pane="center"></button>',
-			'      <button type="button" class="rc-cockpit-pill" data-pane="right"></button>',
-			'      <button type="button" class="rc-cockpit-pill" data-pane="address"></button>',
 			'      <button type="button" class="rc-cockpit-pill" data-pane="more"></button>',
 			'    </div>',
-			'    <div class="rc-brand">RailControl</div>',
+			'    <div class="rc-cockpit-group rc-cockpit-right">',
+			'      <button type="button" class="rc-cockpit-seg" data-side="right" data-sidemode="loco"></button>',
+			'      <button type="button" class="rc-cockpit-seg" data-side="right" data-sidemode="off"></button>',
+			'      <button type="button" class="rc-cockpit-seg" data-side="right" data-sidemode="direct"></button>',
+			'    </div>',
 			'  </div>',
 			'  <nav class="rc-tabs" role="tablist">',
 			'    <button type="button" class="rc-tab-btn" data-tab="control">',
@@ -917,27 +934,40 @@
 			});
 		});
 
+		app.querySelectorAll('.rc-cockpit-seg').forEach(function (btn) {
+			btn.addEventListener('click', function () {
+				const side = btn.getAttribute('data-side');
+				const mode = btn.getAttribute('data-sidemode');
+				state.cockpitMoreOpen = false;
+				state.cockpit.custom = true;
+				if (mode === 'off') {
+					state.cockpit[side] = false;
+					if (!state.cockpit.left && !state.cockpit.center && !state.cockpit.right) {
+						state.cockpit.center = true;
+					}
+				} else {
+					state.cockpit[side] = true;
+					state.slots[side].mode = mode;
+					saveSlots();
+				}
+				saveCockpitPanels();
+				applyLayout();
+			});
+		});
+
 		app.querySelectorAll('.rc-cockpit-pill').forEach(function (btn) {
 			btn.addEventListener('click', function () {
 				const pane = btn.getAttribute('data-pane');
 				if (pane === 'more') {
 					state.cockpitMoreOpen = !state.cockpitMoreOpen;
-					if (state.cockpitMoreOpen) state.cockpitAddressOpen = false;
 					applyLayout();
 					if (state.cockpitMoreOpen) renderMorePane();
 					return;
 				}
-				if (pane === 'address') {
-					state.cockpitAddressOpen = !state.cockpitAddressOpen;
-					if (state.cockpitAddressOpen) state.cockpitMoreOpen = false;
-					applyLayout();
-					return;
-				}
-				// Wenn wir aus "Mehr / CV" oder "Adresse" zurueckwechseln: nur die Ansicht wiederherstellen,
+				// Wenn wir aus "Mehr / CV" zurueckwechseln: nur die Ansicht wiederherstellen,
 				// ohne die aktiven Spalten (Lok Links / Gleisplan / Lok Rechts) zu veraendern!
-				if (state.cockpitMoreOpen || state.cockpitAddressOpen) {
+				if (state.cockpitMoreOpen) {
 					state.cockpitMoreOpen = false;
-					state.cockpitAddressOpen = false;
 					applyLayout();
 					return;
 				}
@@ -1320,23 +1350,22 @@
 		});
 
 		if (isDesktopOrTablet()) {
-			const overlayOpen = state.cockpitMoreOpen || state.cockpitAddressOpen;
+			app.querySelectorAll('.rc-cockpit-seg').forEach(function (b) {
+				const side = b.getAttribute('data-side');
+				const mode = b.getAttribute('data-sidemode');
+				const curMode = state.cockpit[side] ? (state.slots[side].mode || 'loco') : 'off';
+				b.classList.toggle('active', !state.cockpitMoreOpen && curMode === mode);
+			});
 			app.querySelectorAll('.rc-cockpit-pill').forEach(function (b) {
 				const k = b.getAttribute('data-pane');
 				if (k === 'more') b.classList.toggle('active', state.cockpitMoreOpen);
-				else if (k === 'address') b.classList.toggle('active', state.cockpitAddressOpen);
-				else b.classList.toggle('active', !overlayOpen && !!state.cockpit[k]);
+				else b.classList.toggle('active', !state.cockpitMoreOpen && !!state.cockpit[k]);
 			});
 
 			if (state.cockpitMoreOpen) {
 				ws.setAttribute('data-layout', 'MORE');
 				pMore.classList.add('cockpit-visible');
 				renderMorePane();
-			} else if (state.cockpitAddressOpen) {
-				ws.setAttribute('data-layout', 'MORE');
-				pLeft.classList.remove('rc-has-saved-loco');
-				pLeft.classList.add('cockpit-visible');
-				renderDirectSlot(pLeft, 'left', state.slots.left, 'rc-left-', '');
 			} else {
 				const parts = [];
 				if (state.cockpit.left) { parts.push('L'); pLeft.classList.add('cockpit-visible'); renderLocoPane('left'); }
@@ -1427,7 +1456,7 @@
 		const slot = state.slots[slotName];
 		const prefix = 'rc-' + slotName + '-';
 
-		if (!isDesktopOrTablet() && slot.mode === 'direct') {
+		if (slot.mode === 'direct') {
 			container.classList.remove('rc-has-saved-loco');
 			renderDirectSlot(container, slotName, slot, prefix, '');
 		} else {
@@ -1450,15 +1479,10 @@
 			const btn = document.getElementById(prefix + 'goto-direct');
 			if (btn) {
 				btn.addEventListener('click', function () {
-					if (!isDesktopOrTablet()) {
-						slot.mode = 'direct';
-						saveSlots();
-						setActiveTab('address');
-					} else {
-						state.cockpitAddressOpen = true;
-						state.cockpitMoreOpen = false;
-						applyLayout();
-					}
+					slot.mode = 'direct';
+					saveSlots();
+					if (!isDesktopOrTablet()) setActiveTab('address');
+					else renderLocoPane(slotName);
 				});
 			}
 			return;
