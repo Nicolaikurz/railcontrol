@@ -187,9 +187,9 @@ namespace Hardware { namespace Protocols
 				wasBoosterGo = boosterGo;
 
 				const CanUid gbUid = gleisboxUid.load();
-				const int64_t nowSec = static_cast<int64_t>(time(nullptr));
-				const int64_t lastRx = lastCanRxEpochSec.load();
-				const bool canBusSilent = (lastRx == 0) || ((nowSec - lastRx) >= 8);
+				const uint32_t nowSec = static_cast<uint32_t>(time(nullptr));
+				const uint32_t lastRx = lastCanRxEpochSec.load();
+				const bool canBusSilent = (lastRx == 0) || (nowSec >= lastRx && (nowSec - lastRx) >= 8);
 				if (canBusSilent && (tick % 2 == 1))
 				{
 					// Gleisbox/CAN antwortet gerade nicht (z. B. nach Ab-/Anstecken der Gleisbox) ->
@@ -826,7 +826,7 @@ namespace Hardware { namespace Protocols
 
 	void MaerklinCANCommon::Parse(const unsigned char* buffer)
 	{
-		lastCanRxEpochSec.store(static_cast<int64_t>(time(nullptr)));
+		lastCanRxEpochSec.store(static_cast<uint32_t>(time(nullptr)));
 		CanResponse response = ParseResponse(buffer);
 		CanCommand command = ParseCommand(buffer);
 		CanLength length = ParseLength(buffer);
