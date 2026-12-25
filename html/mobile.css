@@ -382,10 +382,17 @@ body.rc-modern-ui #popup button:hover {
 
 body.rc-modern-ui #popup button[name="ok"],
 body.rc-modern-ui #popup button.button_ok,
-body.rc-modern-ui #popup button#b_popup_ok {
+body.rc-modern-ui #popup button#b_popup_ok,
+body.rc-modern-ui #popup #rc-popup-trackprotos button.rc-proto-btn.active {
 	background: linear-gradient(135deg, var(--rc-accent), var(--rc-accent-2)) !important;
 	border-color: transparent !important;
 	color: #ffffff !important;
+}
+
+body.rc-modern-ui #popup #rc-popup-trackprotos button.rc-proto-btn {
+	width: 100% !important;
+	min-width: 0 !important;
+	margin: 0 !important;
 }
 
 body.rc-modern-ui #popup a {

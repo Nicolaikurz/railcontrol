@@ -2153,15 +2153,6 @@
 			'      <span class="rc-switch-slider"></span>',
 			'    </label>',
 			'  </div>',
-			'  <div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--rc-border);">',
-			'    <div style="font-weight:700;font-size:15px;margin-bottom:2px;">' + escapeHtml(t('trackProtoTitle')) + '</div>',
-			'    <div style="font-size:12px;color:var(--rc-text-muted);margin-bottom:8px;">' + escapeHtml(t('trackProtoDesc')) + '</div>',
-			'    <div class="rc-proto-grid" style="margin-bottom:0;">',
-			'      <button type="button" class="rc-proto-btn' + ((state.trackProtocols & 1) ? ' active' : '') + '" data-trackproto="1">MM2</button>',
-			'      <button type="button" class="rc-proto-btn' + ((state.trackProtocols & 2) ? ' active' : '') + '" data-trackproto="2">mfx</button>',
-			'      <button type="button" class="rc-proto-btn' + ((state.trackProtocols & 4) ? ' active' : '') + '" data-trackproto="4">DCC</button>',
-			'    </div>',
-			'  </div>',
 			'</div>',
 			'<div class="rc-card">',
 			'  <h2 class="rc-card-title">' + escapeHtml(t('manageTitle')) + '</h2>',
@@ -2254,17 +2245,6 @@
 				sendCmd('/?cmd=mfxmaster&on=' + (state.mfxMasterEnabled ? '1' : '0'));
 			});
 		}
-
-		panel.querySelectorAll('[data-trackproto]').forEach(function (btn) {
-			btn.addEventListener('click', function () {
-				const bit = parseInt(btn.getAttribute('data-trackproto'), 10) || 0;
-				const nextMask = state.trackProtocols ^ bit;
-				if (nextMask === 0) return; // mindestens 1 Protokoll aktiv lassen
-				state.trackProtocols = nextMask;
-				renderMorePane();
-				sendCmd('/?cmd=trackprotocols&mask=' + nextMask);
-			});
-		});
 
 		panel.querySelectorAll('[data-popup]').forEach(function (btn) {
 			btn.addEventListener('click', function () {
@@ -2412,12 +2392,49 @@
 				popupEl.appendChild(footer);
 			}
 
+			function injectTrackProtocolsInControlPopup() {
+				if (state.uiMode !== 'modern') return;
+				const isControlPopup = !!popupEl.querySelector('#b_controledit_0, input[name="cmd"][value="controlsave"]');
+				if (!isControlPopup) return;
+				const contentBox = popupEl.querySelector('.popup_content');
+				if (!contentBox || contentBox.querySelector('#rc-popup-trackprotos')) return;
+
+				const wrap = document.createElement('div');
+				wrap.id = 'rc-popup-trackprotos';
+				wrap.style.cssText = 'margin-top:16px;padding-top:12px;border-top:1px solid var(--rc-border);';
+				wrap.innerHTML = [
+					'<div style="font-weight:700;font-size:14px;color:#fff;margin-bottom:2px;">' + escapeHtml(t('trackProtoTitle')) + '</div>',
+					'<div style="font-size:12px;color:var(--rc-text-muted);margin-bottom:8px;">' + escapeHtml(t('trackProtoDesc')) + '</div>',
+					'<div class="rc-proto-grid" style="margin-bottom:0;">',
+					'  <button type="button" class="rc-proto-btn' + ((state.trackProtocols & 1) ? ' active' : '') + '" data-popup-trackproto="1">MM2</button>',
+					'  <button type="button" class="rc-proto-btn' + ((state.trackProtocols & 2) ? ' active' : '') + '" data-popup-trackproto="2">mfx</button>',
+					'  <button type="button" class="rc-proto-btn' + ((state.trackProtocols & 4) ? ' active' : '') + '" data-popup-trackproto="4">DCC</button>',
+					'</div>'
+				].join('');
+				contentBox.appendChild(wrap);
+
+				wrap.querySelectorAll('[data-popup-trackproto]').forEach(function (btn) {
+					btn.addEventListener('click', function () {
+						const bit = parseInt(btn.getAttribute('data-popup-trackproto'), 10) || 0;
+						const nextMask = state.trackProtocols ^ bit;
+						if (nextMask === 0) return;
+						state.trackProtocols = nextMask;
+						wrap.querySelectorAll('[data-popup-trackproto]').forEach(function (b) {
+							const bBit = parseInt(b.getAttribute('data-popup-trackproto'), 10) || 0;
+							b.classList.toggle('active', !!(state.trackProtocols & bBit));
+						});
+						sendCmd('/?cmd=trackprotocols&mask=' + nextMask);
+					});
+				});
+			}
+
 			new MutationObserver(function () {
 				if (state.uiMode === 'modern') {
 					if (popupEl.style.display === 'none') {
 						refreshUiStatus();
 					} else {
 						wrapPopupFooterButtons();
+						injectTrackProtocolsInControlPopup();
 					}
 				}
 			}).observe(popupEl, { attributes: true, attributeFilter: ['style', 'class'], childList: true });
