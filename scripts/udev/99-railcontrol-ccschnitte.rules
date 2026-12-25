@@ -1,0 +1,5 @@
+# RailControl: Serielle USB-Adapter (insb. CC-Schnitte / FTDI) fuer den
+# lokal angemeldeten Benutzer sofort ohne Ab-/Anmelden freigeben (uaccess).
+SUBSYSTEM=="tty", ATTRS{idVendor}=="0403", ATTRS{idProduct}=="6001", MODE="0660", TAG+="uaccess"
+SUBSYSTEM=="tty", KERNEL=="ttyUSB[0-9]*", MODE="0660", TAG+="uaccess"
+SUBSYSTEM=="tty", KERNEL=="ttyACM[0-9]*", MODE="0660", TAG+="uaccess"

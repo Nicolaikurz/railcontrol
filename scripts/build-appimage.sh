@@ -102,9 +102,12 @@ mkdir -p \
 cp "${BINARY}" "${APPDIR}/usr/bin/railcontrol"
 strip "${APPDIR}/usr/bin/railcontrol" 2>/dev/null || true
 
-# Web-Assets und Standard-Konfiguration einpacken
+# Web-Assets, Standard-Konfiguration und USB-Rechte-Setup einpacken
 cp -r "${ROOT_DIR}/html" "${APPDIR}/usr/share/railcontrol/html"
 cp "${ROOT_DIR}/railcontrol.conf.dist" "${APPDIR}/usr/share/railcontrol/railcontrol.conf.dist"
+cp "${SCRIPT_DIR}/setup-serial-permissions.sh" "${APPDIR}/usr/share/railcontrol/setup-serial-permissions.sh"
+chmod +x "${APPDIR}/usr/share/railcontrol/setup-serial-permissions.sh"
+cp "${SCRIPT_DIR}/udev/99-railcontrol-ccschnitte.rules" "${APPDIR}/usr/share/railcontrol/99-railcontrol-ccschnitte.rules"
 
 # AppRun, Desktop-Datei und Icon
 cp "${SCRIPT_DIR}/appimage/AppRun" "${APPDIR}/AppRun"

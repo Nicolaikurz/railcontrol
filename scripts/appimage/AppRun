@@ -4,7 +4,8 @@ set -euo pipefail
 # Intelligentes AppRun-Skript fuer RailControl
 # - Lagert Daten nach ~/.config/railcontrol/ aus
 # - Erkennt GUI (zenity) vs. Headless (--headless / kein Display)
-# - Prueft serielle Rechte fuer CC-Schnitte (/dev/ttyUSB*, Gruppe dialout)
+# - Prueft serielle Rechte fuer CC-Schnitte (/dev/ttyUSB*, udev/uaccess, uucp/dialout)
+# - Bietet im GUI-Dialog (oder per --setup-usb) eine Ein-Klick-Einrichtung via pkexec
 
 APPDIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 RAILCONTROL_BIN="${APPDIR}/usr/bin/railcontrol"
@@ -15,9 +16,35 @@ if [ -d "${APPDIR}/usr/lib" ]; then
 	export LD_LIBRARY_PATH="${APPDIR}/usr/lib:${LD_LIBRARY_PATH:-}"
 fi
 
+# Hilfsfunktion: Serielle USB-Rechte (udev uaccess + Gruppe) via pkexec/sudo einrichten
+run_usb_setup() {
+	local setup_src="${RAILCONTROL_SHARE}/setup-serial-permissions.sh"
+	if [ ! -f "${setup_src}" ]; then
+		return 1
+	fi
+	# In /tmp kopieren, da root oft nicht in benutzereigene FUSE-AppImage-Mounts lesen darf
+	local tmp_script
+	tmp_script="$(mktemp /tmp/railcontrol-usb-setup.XXXXXX.sh)"
+	cp "${setup_src}" "${tmp_script}"
+	chmod 755 "${tmp_script}"
+	local rc=0
+	if [ "$(id -u)" -eq 0 ]; then
+		"${tmp_script}" "${USER:-}" || rc=$?
+	elif command -v pkexec >/dev/null 2>&1 && [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]; then
+		pkexec "${tmp_script}" "$(id -un)" || rc=$?
+	elif command -v sudo >/dev/null 2>&1; then
+		sudo "${tmp_script}" "$(id -un)" || rc=$?
+	else
+		rc=1
+	fi
+	rm -f "${tmp_script}"
+	return "${rc}"
+}
+
 # Eigene AppRun-Flags herausfiltern, Rest an railcontrol durchreichen
 FORCE_HEADLESS=0
 SHOW_HELP=0
+RUN_USB_SETUP_ONLY=0
 CUSTOM_CONFIG=""
 CUSTOM_LOGFILE=""
 PASS_ARGS=()
@@ -26,6 +53,9 @@ for arg in "$@"; do
 	case "$arg" in
 		--headless)
 			FORCE_HEADLESS=1
+			;;
+		--setup-usb)
+			RUN_USB_SETUP_ONLY=1
 			;;
 		-h|--help)
 			SHOW_HELP=1
@@ -45,10 +75,16 @@ for arg in "$@"; do
 	esac
 done
 
+if [ "${RUN_USB_SETUP_ONLY}" -eq 1 ]; then
+	run_usb_setup
+	exit $?
+fi
+
 if [ "$SHOW_HELP" -eq 1 ]; then
 	echo "RailControl AppImage"
-	echo "Zusaetzliche AppImage-Option:"
+	echo "Zusaetzliche AppImage-Optionen:"
 	echo "   --headless            Startet ohne GUI-Statusfenster direkt in der Konsole"
+	echo "   --setup-usb           Richtet serielle USB-Rechte (udev uaccess + Gruppe) ein"
 	echo ""
 	exec "${RAILCONTROL_BIN}" "${PASS_ARGS[@]}"
 fi
@@ -92,18 +128,38 @@ get_lan_ip() {
 	echo "${ip:-127.0.0.1}"
 }
 
-# Pruefung auf serielle Berechtigungen (CC-Schnitte / USB-Seriell)
-check_serial_permissions() {
-	local warning=""
-	if ! id -nG 2>/dev/null | grep -qwE 'dialout|uucp'; then
-		warning="Hinweis: Benutzer '$(id -un)' ist nicht in der Gruppe 'dialout'. Fuer CC-Schnitte (/dev/ttyUSB0) ggf. ausfuehren: sudo usermod -aG dialout \$USER (danach neu anmelden)."
-	elif [ -e /dev/ttyUSB0 ] && [ ! -r /dev/ttyUSB0 -o ! -w /dev/ttyUSB0 ]; then
-		warning="Hinweis: Kein Lese-/Schreibzugriff auf /dev/ttyUSB0. Bitte Rechte oder Gruppe 'dialout' pruefen."
+# Passende serielle Gruppe des Systems erkennen (Arch: uucp, Debian/Ubuntu/RPi: dialout)
+detect_serial_group() {
+	if getent group dialout >/dev/null 2>&1; then
+		echo "dialout"
+	elif getent group uucp >/dev/null 2>&1; then
+		echo "uucp"
+	else
+		echo "dialout"
 	fi
-	echo "$warning"
 }
 
-SERIAL_WARNING="$(check_serial_permissions)"
+# Pruefung auf serielle Berechtigungen (CC-Schnitte / USB-Seriell)
+check_serial_permissions() {
+	# 1. Unsere udev-uaccess-Regel ist bereits installiert -> sofortiger Zugriff ok
+	if [ -f /etc/udev/rules.d/99-railcontrol-ccschnitte.rules ]; then
+		echo ""
+		return
+	fi
+	# 2. Ein USB-Seriell-Geraet existiert bereits und ist les-/schreibbar -> ok
+	if [ -e /dev/ttyUSB0 ] && [ -r /dev/ttyUSB0 ] && [ -w /dev/ttyUSB0 ]; then
+		echo ""
+		return
+	fi
+	# 3. Benutzer ist bereits in der seriellen Gruppe (dialout oder uucp) -> ok
+	if id -nG 2>/dev/null | grep -qwE 'dialout|uucp'; then
+		echo ""
+		return
+	fi
+	local grp
+	grp="$(detect_serial_group)"
+	echo "Hinweis: Fuer CC-Schnitte (/dev/ttyUSB0) fehlen noch USB-Rechte (Gruppe '${grp}' / udev-Regel)."
+}
 
 # Standard-Argumente ergaenzen, falls nicht manuell uebergeben
 FINAL_ARGS=()
@@ -135,6 +191,8 @@ else
 	LAN_URL="http://${LAN_IP}:${WEB_PORT}"
 fi
 
+SERIAL_WARNING="$(check_serial_permissions)"
+
 if [ "${USE_GUI}" -eq 0 ]; then
 	echo "=========================================="
 	echo " RailControl (Headless-Modus)"
@@ -143,6 +201,7 @@ if [ "${USE_GUI}" -eq 0 ]; then
 	echo " Daten:      ${CONFIG_DIR}"
 	if [ -n "${SERIAL_WARNING}" ]; then
 		echo " ${SERIAL_WARNING}"
+		echo " Einrichten: ${ARGV0:-$0} --setup-usb"
 	fi
 	echo " Stoppen mit Strg+C oder SIGTERM"
 	echo "=========================================="
@@ -172,20 +231,42 @@ if ! kill -0 "${RC_PID}" 2>/dev/null; then
 	exit 1
 fi
 
-DIALOG_TEXT="<b>RailControl laeuft!</b>\n\n"
-DIALOG_TEXT+="<b>Dieser PC:</b> <a href=\"${LOCAL_URL}\">${LOCAL_URL}</a>\n"
-DIALOG_TEXT+="<b>Handy / Tablet (WLAN):</b> <a href=\"${LAN_URL}\">${LAN_URL}</a>\n\n"
-DIALOG_TEXT+="<b>Datenverzeichnis:</b>\n<tt>${CONFIG_DIR}</tt>"
+# Dialog-Schleife: erlaubt Ein-Klick "USB-Rechte einrichten" ohne RailControl zu beenden
+while kill -0 "${RC_PID}" 2>/dev/null; do
+	SERIAL_WARNING="$(check_serial_permissions)"
+	DIALOG_TEXT="<b>RailControl laeuft!</b>\n\n"
+	DIALOG_TEXT+="<b>Dieser PC:</b> <a href=\"${LOCAL_URL}\">${LOCAL_URL}</a>\n"
+	DIALOG_TEXT+="<b>Handy / Tablet (WLAN):</b> <a href=\"${LAN_URL}\">${LAN_URL}</a>\n\n"
+	DIALOG_TEXT+="<b>Datenverzeichnis:</b>\n<tt>${CONFIG_DIR}</tt>"
 
-if [ -n "${SERIAL_WARNING}" ]; then
-	DIALOG_TEXT+="\n\n<span foreground=\"#f59e0b\">${SERIAL_WARNING}</span>"
-fi
+	ZENITY_EXTRA=()
+	if [ -n "${SERIAL_WARNING}" ]; then
+		DIALOG_TEXT+="\n\n<span foreground=\"#f59e0b\">${SERIAL_WARNING}</span>"
+		ZENITY_EXTRA=(--extra-button="USB-Rechte einrichten")
+	fi
 
-# Dialog offen halten; Klick auf "Beenden" oder Schliessen beendet RailControl sauber
-zenity --info \
-	--title="RailControl" \
-	--width=460 \
-	--ok-label="RailControl beenden" \
-	--text="${DIALOG_TEXT}" || true
+	CHOICE="$(zenity --info \
+		--title="RailControl" \
+		--width=480 \
+		--ok-label="RailControl beenden" \
+		"${ZENITY_EXTRA[@]}" \
+		--text="${DIALOG_TEXT}" 2>/dev/null || true)"
+
+	if [ "${CHOICE}" = "USB-Rechte einrichten" ]; then
+		if run_usb_setup; then
+			zenity --info \
+				--title="RailControl – USB-Rechte" \
+				--width=420 \
+				--text="USB-Rechte wurden eingerichtet!\n\nDie CC-Schnitte ist ab sofort ohne Abmelden nutzbar (ggf. USB-Stecker einmal kurz ab- und wieder anstecken)." || true
+		else
+			zenity --warning \
+				--title="RailControl – USB-Rechte" \
+				--width=420 \
+				--text="Einrichtung wurde abgebrochen oder fehlgeschlagen." || true
+		fi
+		continue
+	fi
+	break
+done
 
 cleanup
