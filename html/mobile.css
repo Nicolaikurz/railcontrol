@@ -614,16 +614,24 @@ body.rc-modern-ui #infobox .infoboxerror {
 		grid-template-columns: minmax(0, 1fr) minmax(300px, 370px);
 	}
 	.rc-workspace[data-layout="L-R"] {
-		grid-template-columns: repeat(2, minmax(320px, 460px));
-		justify-content: center;
+		grid-template-columns: repeat(2, minmax(360px, 1fr));
+		max-width: 1440px;
+		margin: 0 auto;
+	}
+	.rc-workspace[data-layout="L-R"] .rc-func-grid {
+		grid-template-columns: repeat(auto-fill, minmax(116px, 1fr));
 	}
 	.rc-workspace[data-layout="C"] {
 		grid-template-columns: minmax(0, 1fr);
 	}
 	.rc-workspace[data-layout="L"],
 	.rc-workspace[data-layout="R"] {
-		grid-template-columns: minmax(340px, 520px);
+		grid-template-columns: minmax(380px, 960px);
 		justify-content: center;
+	}
+	.rc-workspace[data-layout="L"] .rc-func-grid,
+	.rc-workspace[data-layout="R"] .rc-func-grid {
+		grid-template-columns: repeat(auto-fill, minmax(126px, 1fr));
 	}
 	.rc-workspace[data-layout="MORE"] {
 		grid-template-columns: minmax(340px, 720px);
