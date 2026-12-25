@@ -179,6 +179,11 @@ namespace Hardware
 			{
 			}
 
+			// discover single loco (DCC / MM / mfx)
+			virtual void DiscoverLoco(__attribute__((unused)) const Protocol protocol)
+			{
+			}
+
 			// read CV value
 			virtual void ProgramRead(__attribute__((unused)) const ProgramMode mode,
 				__attribute__((unused)) const Address address,

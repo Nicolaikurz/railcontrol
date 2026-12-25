@@ -129,7 +129,14 @@
 			buildHintType: 'Gleis antippen für nächsten Typ',
 			buildHintMovePick: 'Element zum Verschieben antippen',
 			buildHintMoveDrop: 'Zielfeld antippen zum Ablegen',
-			buildHintEdit: 'Element antippen zum Bearbeiten'
+			buildHintEdit: 'Element antippen zum Bearbeiten',
+			discoverTitle: 'Lok erkennen (wie bei der MS2)',
+			discoverWarn: 'Hinweis: Für DCC & MM darf sich nur eine einzelne Lok auf dem Gleis befinden (alle anderen Loks vorher herunternehmen)! Bei mfx werden mehrere Loks automatisch nacheinander erkannt.',
+			discoverDcc: 'DCC erkennen',
+			discoverMm: 'MM erkennen',
+			discoverMfx: 'mfx suchen',
+			discoverSearching: 'Suche läuft – bitte kurz warten...',
+			discoverFound: 'Lok erkannt'
 		},
 		en: {
 			modernView: 'Modern View',
@@ -246,7 +253,14 @@
 			buildHintType: 'Tap a track to cycle type',
 			buildHintMovePick: 'Tap an item to pick up',
 			buildHintMoveDrop: 'Tap destination cell to drop',
-			buildHintEdit: 'Tap any item to edit'
+			buildHintEdit: 'Tap any item to edit',
+			discoverTitle: 'Detect Locomotive (MS2 style)',
+			discoverWarn: 'Note: For DCC & MM, only ONE single locomotive may be on the track (remove all other locos first)! For mfx, multiple locos are detected automatically one after another.',
+			discoverDcc: 'Detect DCC',
+			discoverMm: 'Detect MM',
+			discoverMfx: 'Scan mfx',
+			discoverSearching: 'Searching – please wait...',
+			discoverFound: 'Loco detected'
 		},
 		es: {
 			modernView: 'Vista moderna',
@@ -363,7 +377,14 @@
 			buildHintType: 'Toca una vía para cambiar tipo',
 			buildHintMovePick: 'Toca un elemento para mover',
 			buildHintMoveDrop: 'Toca la casilla destino',
-			buildHintEdit: 'Toca un elemento para editar'
+			buildHintEdit: 'Toca un elemento para editar',
+			discoverTitle: 'Detectar locomotora (estilo MS2)',
+			discoverWarn: 'Nota: Para DCC y MM solo puede haber UNA locomotora en la vía (retira las demás antes). Con mfx se detectan varias automáticamente.',
+			discoverDcc: 'Detectar DCC',
+			discoverMm: 'Detectar MM',
+			discoverMfx: 'Buscar mfx',
+			discoverSearching: 'Buscando – espera un momento...',
+			discoverFound: 'Locomotora detectada'
 		}
 	};
 
@@ -511,6 +532,9 @@
 		booster: false,
 		mfxMasterEnabled: true,
 		telemetry: null,
+		lastDiscoverSeq: 0,
+		discoverSlot: null,
+		discoverStatus: '',
 		controls: [],
 		locos: [],
 		slots: loadSlots(),
@@ -1376,6 +1400,16 @@
 			'  <div class="rc-func-grid">' + funcsHtml + '</div>',
 			'</div>',
 			'<div class="rc-card">',
+			'  <h2 class="rc-card-title">&#128269; ' + escapeHtml(t('discoverTitle')) + '</h2>',
+			'  <div class="rc-discover-warn">&#9888; ' + escapeHtml(t('discoverWarn')) + '</div>',
+			'  <div class="rc-proto-grid" style="margin-bottom:4px;">',
+			'    <button type="button" class="rc-proto-btn" data-discover="DCC">' + escapeHtml(t('discoverDcc')) + '</button>',
+			'    <button type="button" class="rc-proto-btn" data-discover="MM">' + escapeHtml(t('discoverMm')) + '</button>',
+			'    <button type="button" class="rc-proto-btn" data-discover="mfx">' + escapeHtml(t('discoverMfx')) + '</button>',
+			'  </div>',
+			'  <div id="' + prefix + 'discover-fb" class="rc-feedback-msg">' + escapeHtml(state.discoverStatus) + '</div>',
+			'</div>',
+			'<div class="rc-card">',
 			'  <h2 class="rc-card-title">' + escapeHtml(t('saveLocoTitle')) + '</h2>',
 			'  <input type="text" id="' + prefix + 'save-name" class="rc-input" placeholder="' + escapeHtml(t('saveLocoPlaceholder')) + '" style="margin-bottom:10px;">',
 			'  <button type="button" id="' + prefix + 'save-btn" class="rc-btn-primary">' + escapeHtml(t('saveLocoBtn')) + '</button>',
@@ -1467,6 +1501,50 @@
 					+ '&address=' + slot.address
 					+ '&function=' + fn
 					+ '&on=' + (next ? '1' : '0'));
+			});
+		});
+
+		container.querySelectorAll('[data-discover]').forEach(function (btn) {
+			btn.addEventListener('click', function () {
+				const proto = btn.getAttribute('data-discover');
+				const controlId = getDefaultControlId(slot);
+				const fb = document.getElementById(prefix + 'discover-fb');
+				if (!controlId) {
+					state.discoverStatus = t('needControl');
+					if (fb) fb.textContent = state.discoverStatus;
+					return;
+				}
+				state.discoverSlot = slotName;
+				state.discoverStatus = t('discoverSearching') + ' (' + proto + ')';
+				if (fb) fb.textContent = state.discoverStatus;
+				sendCmd('/?cmd=locodiscover&control=' + controlId + '&protocol=' + encodeURIComponent(proto));
+				// Kurzfristig alle 1s pollen bis Ergebnis kommt (max 10s)
+				let polls = 0;
+				const pollTimer = setInterval(function () {
+					polls += 1;
+					if (polls > 10) {
+						clearInterval(pollTimer);
+						return;
+					}
+					fetch('/?cmd=uistatus', { cache: 'no-store' })
+						.then(function (r) { return r.text(); })
+						.then(function (text) {
+							const start = text.indexOf('{');
+							const end = text.lastIndexOf('}');
+							if (start === -1 || end === -1 || end < start) return;
+							const data = JSON.parse(text.slice(start, end + 1));
+							if (data.discovered && data.discovered.seq > state.lastDiscoverSeq && data.discovered.address > 0) {
+								clearInterval(pollTimer);
+								state.lastDiscoverSeq = data.discovered.seq;
+								slot.protocol = data.discovered.protocol || proto;
+								slot.address = data.discovered.address;
+								saveSlots();
+								state.discoverStatus = t('discoverFound') + ': ' + slot.protocol + ' #' + slot.address;
+								renderLocoPane(slotName);
+							}
+						})
+						.catch(function () {});
+				}, 1000);
 			});
 		});
 
@@ -1782,6 +1860,9 @@
 				if (data.telemetry) {
 					state.telemetry = data.telemetry;
 					updateTelemetryHeader();
+				}
+				if (data.discovered && data.discovered.seq > state.lastDiscoverSeq) {
+					state.lastDiscoverSeq = data.discovered.seq;
 				}
 				state.controls = Array.isArray(data.controls) ? data.controls : [];
 				state.locos = Array.isArray(data.locos) ? data.locos : [];

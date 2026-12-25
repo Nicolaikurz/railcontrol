@@ -766,6 +766,29 @@ class Manager
 			telemetry.hasTemp = true;
 		}
 
+		struct DiscoveredLocoData
+		{
+			unsigned int seq = 0;
+			Protocol protocol = ProtocolNone;
+			Address address = AddressNone;
+		};
+
+		void SetDiscoveredLoco(const Protocol protocol, const Address address)
+		{
+			std::lock_guard<std::mutex> guard(telemetryMutex);
+			discoveredLoco.seq = discoveredLoco.seq + 1;
+			discoveredLoco.protocol = protocol;
+			discoveredLoco.address = address;
+		}
+
+		DiscoveredLocoData GetDiscoveredLoco() const
+		{
+			std::lock_guard<std::mutex> guard(telemetryMutex);
+			return discoveredLoco;
+		}
+
+		void DiscoverLoco(const ControlID controlID, const Protocol protocol);
+
 		TelemetryData GetTelemetry() const
 		{
 			std::lock_guard<std::mutex> guard(telemetryMutex);
@@ -1310,6 +1333,7 @@ class Manager
 		bool mfxMasterEnabled;
 		mutable std::mutex telemetryMutex;
 		TelemetryData telemetry;
+		DiscoveredLocoData discoveredLoco;
 		bool stopOnFeedbackInFreeTrack;
 		DataModel::SelectRouteApproach selectRouteApproach;
 		DataModel::Loco::NrOfTracksToReserve nrOfTracksToReserve;

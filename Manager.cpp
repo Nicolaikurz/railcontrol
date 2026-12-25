@@ -6154,6 +6154,16 @@ void Manager::ProgramReadMfx(const ControlID controlID, const Address address)
 	control->ProgramReadMfx(address);
 }
 
+void Manager::DiscoverLoco(const ControlID controlID, const Protocol protocol)
+{
+	ControlInterface* control = GetControl(controlID);
+	if (!control)
+	{
+		return;
+	}
+	control->DiscoverLoco(protocol);
+}
+
 void Manager::ProgramRead(const ControlID controlID, const ProgramMode mode, const Address address, const CvNumber cv)
 {
 	ControlInterface* control = GetControl(controlID);

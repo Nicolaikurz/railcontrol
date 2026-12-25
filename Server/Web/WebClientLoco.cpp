@@ -78,6 +78,7 @@ namespace Server { namespace Web
 		commands.Add("locodirectfunction", [this](const Arguments& arguments) { HandleLocoDirectFunction(arguments); });
 		commands.Add("mfxmaster", [this](const Arguments& arguments) { HandleMfxMaster(arguments); });
 		commands.Add("uilanguage", [this](const Arguments& arguments) { HandleUiLanguage(arguments); });
+		commands.Add("locodiscover", [this](const Arguments& arguments) { HandleLocoDiscover(arguments); });
 		commands.Add("uistatus", [this](const Arguments&) { HandleUiStatus(); });
 	}
 
@@ -232,11 +233,30 @@ namespace Server { namespace Web
 		client.ReplyHtmlWithHeaderAndParagraph("Language updated");
 	}
 
+	void WebClientLoco::HandleLocoDiscover(const map<string, string>& arguments)
+	{
+		ControlID controlID = Utils::Utils::GetIntegerMapEntry(arguments, "control", ControlIdNone);
+		if (controlID == ControlIdNone)
+		{
+			controlID = manager.GetPossibleControlForLoco();
+		}
+		const Protocol protocol = ParseProtocolArgument(Utils::Utils::GetStringMapEntry(arguments, "protocol", "dcc"));
+		if (controlID == ControlIdNone || protocol == ProtocolNone)
+		{
+			client.ReplyHtmlWithHeaderAndParagraph("Invalid discover parameters");
+			return;
+		}
+		manager.DiscoverLoco(controlID, protocol);
+		client.ReplyHtmlWithHeaderAndParagraph("Discovery started");
+	}
+
 	void WebClientLoco::HandleUiStatus()
 	{
 		const Languages::Language curLang = Languages::GetDefaultLanguage();
 		const char* langCode = (curLang == Languages::DE ? "de" : (curLang == Languages::ES ? "es" : "en"));
 		const Manager::TelemetryData telemetry = manager.GetTelemetry();
+		const Manager::DiscoveredLocoData discovered = manager.GetDiscoveredLoco();
+		const string discoveredProto = (discovered.protocol == ProtocolDCC ? "DCC" : (discovered.protocol == ProtocolMM ? "MM" : (discovered.protocol == ProtocolMFX ? "mfx" : "")));
 		std::ostringstream json;
 		json.imbue(std::locale::classic());
 		json << "{\"booster\":" << (manager.Booster() == BoosterStateGo ? "true" : "false")
@@ -249,6 +269,10 @@ namespace Server { namespace Web
 			<< ",\"current\":" << telemetry.currentA
 			<< ",\"hasTemp\":" << (telemetry.hasTemp ? "true" : "false")
 			<< ",\"temp\":" << telemetry.tempC
+			<< "},\"discovered\":{"
+			<< "\"seq\":" << discovered.seq
+			<< ",\"protocol\":\"" << discoveredProto << "\""
+			<< ",\"address\":" << static_cast<unsigned int>(discovered.address)
 			<< "},\"controls\":[";
 
 		const map<ControlID,string> controlNames = manager.ControlListNames(Hardware::CapabilityLoco);

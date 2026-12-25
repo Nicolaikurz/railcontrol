@@ -41,6 +41,12 @@ namespace Hardware { namespace Protocols
 
 			void ReadMfxDecoder(const Address mfxSid, const MfxUid mfxUid = 0);
 
+			inline bool HasActiveMfxRead()
+			{
+				std::lock_guard<std::mutex> lock(mfxDecodersMutex);
+				return !mfxDecoders.empty();
+			}
+
 			bool ParseMfxCVValue(const Address mfxSid,
 				CvNumber cv,
 				const CvValue value);

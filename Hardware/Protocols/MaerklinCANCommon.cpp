@@ -92,35 +92,15 @@ namespace Hardware { namespace Protocols
 
 		bool verifySent = false;
 		bool loksRequested = false;
+		bool wasBoosterGo = false;
+		unsigned int mfxBurstTicks = 0;
 		while (run)
 		{
 			UpdateCanParticipants();
 			SendBootloaderCan();
 			Utils::Utils::SleepForMilliseconds(100);
 			SendPing();
-			if (IsMfxMasterActive())
-			{
-				// Stand-alone Gleisbox without MS2/CS2: verify known mfx locos and start discovery once booster is ON.
-				if (!verifySent && manager->Booster() == BoosterStateGo)
-				{
-					Wait(1);
-					if (manager->LocoMfxUidsSids(controlID).empty())
-					{
-						// Frische DB ohne gespeicherte mfx-Loks: neuen mfx-Neuanmeldezaehler an die Gleisbox senden,
-						// damit sich bereits frueher gebundene mfx-Loks sofort neu melden.
-						mfxCounter = static_cast<MfxCounter>((time(nullptr) & 0x7FFF) + 1);
-						IncrementMfxCounter();
-						Utils::Utils::SleepForMilliseconds(200);
-					}
-					else
-					{
-						VerifyAllMfxLocos();
-					}
-					SendMfxDiscovery();
-					verifySent = true;
-				}
-			}
-			else
+			if (!IsMfxMasterActive())
 			{
 				// Passive/Slave mode (MS2 or CS2 detected, or mfx-Master disabled): stay strictly passive.
 				if (verifySent)
@@ -130,6 +110,8 @@ namespace Hardware { namespace Protocols
 					const std::lock_guard<std::mutex> lock(pendingMfxVerificationsMutex);
 					pendingMfxVerifications.clear();
 				}
+				mfxDiscoveryBurstActive = false;
+				mfxDiscoveryFoundNew = false;
 				if (hasCs2Main && !isCs2MainEmulation && !loksRequested)
 				{
 					RequestLoks();
@@ -137,9 +119,73 @@ namespace Hardware { namespace Protocols
 				}
 			}
 
-			// 20s Ping-Intervall in 2s-Schritte aufteilen, um Gleisbox-Telemetrie (Strom/Spannung/Temp) live zu pollen
+			// 20s Ping-Intervall in 2s-Schritte aufteilen:
+			// - Gleisbox-Telemetrie (Strom/Spannung/Temp) live pollen
+			// - Bei jedem Einschalten (Booster GO) mfx-Discovery starten und zyklisch wiederholen solange neue Loks antworten
 			for (int tick = 0; tick < 10 && run; ++tick)
 			{
+				const bool boosterGo = (manager->Booster() == BoosterStateGo);
+				if (IsMfxMasterActive())
+				{
+					if (boosterGo && !wasBoosterGo)
+					{
+						// Anlage wurde gerade eingeschaltet -> mfx-Discovery-Burst starten
+						Wait(1);
+						if (!verifySent)
+						{
+							if (manager->LocoMfxUidsSids(controlID).empty())
+							{
+								mfxCounter = static_cast<MfxCounter>((time(nullptr) & 0x7FFF) + 1);
+								IncrementMfxCounter();
+								Utils::Utils::SleepForMilliseconds(200);
+							}
+							else
+							{
+								VerifyAllMfxLocos();
+							}
+							verifySent = true;
+						}
+						mfxDiscoveryFoundNew = false;
+						mfxDiscoveryBurstActive = true;
+						mfxBurstTicks = 0;
+						SendMfxDiscovery();
+					}
+					else if (!boosterGo && wasBoosterGo)
+					{
+						mfxDiscoveryBurstActive = false;
+						mfxDiscoveryFoundNew = false;
+					}
+					else if (boosterGo && mfxDiscoveryBurstActive)
+					{
+						if (HasActiveMfxRead() || !pendingMfxBindings.empty())
+						{
+							// Gerade wird eine mfx-Lok gebunden/ausgelesen -> Timer zuruecksetzen
+							mfxBurstTicks = 0;
+						}
+						else
+						{
+							++mfxBurstTicks;
+							// Nach ~8 Sekunden Ruhe (4 Ticks a 2s):
+							if (mfxBurstTicks >= 4)
+							{
+								mfxBurstTicks = 0;
+								if (mfxDiscoveryFoundNew.exchange(false))
+								{
+									// Vorherige Runde fand eine mfx-Lok -> nochmal suchen fuer weitere mfx-Loks!
+									SendMfxDiscovery();
+								}
+								else
+								{
+									// Keine weitere mfx-Lok hat geantwortet -> Burst sauber beenden
+									mfxDiscoveryBurstActive = false;
+									logger->Info("mfx Discovery abgeschlossen (keine weiteren neuen mfx-Loks am Gleis)");
+								}
+							}
+						}
+					}
+				}
+				wasBoosterGo = boosterGo;
+
 				const CanUid gbUid = gleisboxUid.load();
 				if (gbUid != 0)
 				{
@@ -234,6 +280,74 @@ namespace Hardware { namespace Protocols
 		buffer[5] = 0x00;
 		SendInternal(buffer);
 		logger->Info("mfx Discovery gestartet (Stand-alone mfx-Master)");
+	}
+
+	void MaerklinCANCommon::SendProtocolDiscovery(const uint8_t protocolCode)
+	{
+		unsigned char buffer[CANCommandBufferLength];
+		CreateCommandHeader(buffer, CanCommandDiscovery, CanResponseCommand, 1);
+		buffer[5] = protocolCode;
+		SendInternal(buffer);
+	}
+
+	void MaerklinCANCommon::DiscoverLoco(const Protocol protocol)
+	{
+		if (protocol == ProtocolMFX)
+		{
+			if (!IsMfxMasterActive())
+			{
+				logger->Info("mfx Discovery uebersprungen (Passiv-/Slave-Modus aktiv)");
+				return;
+			}
+			mfxDiscoveryFoundNew = false;
+			mfxDiscoveryBurstActive = true;
+			SendMfxDiscovery();
+			return;
+		}
+
+		const unsigned int startSeq = manager->GetDiscoveredLoco().seq;
+		if (protocol == ProtocolDCC)
+		{
+			logger->Info("Starte Einzel-Lok-Erkennung fuer DCC (nur 1 Lok auf dem Gleis!)...");
+			std::thread([this, startSeq]() {
+				Utils::Utils::SetThreadName("DCC Discovery");
+				SendProtocolDiscovery(35); // DCC short address read
+				for (int i = 0; i < 30 && run; ++i)
+				{
+					Utils::Utils::SleepForMilliseconds(100);
+					if (manager->GetDiscoveredLoco().seq != startSeq)
+					{
+						return;
+					}
+				}
+				if (run)
+				{
+					SendProtocolDiscovery(36); // DCC long address read
+				}
+			}).detach();
+			return;
+		}
+
+		if (protocol == ProtocolMM)
+		{
+			logger->Info("Starte Einzel-Lok-Erkennung fuer MM (nur 1 Lok auf dem Gleis!)...");
+			std::thread([this, startSeq]() {
+				Utils::Utils::SetThreadName("MM Discovery");
+				SendProtocolDiscovery(33); // MM2 20 kHz
+				for (int i = 0; i < 40 && run; ++i)
+				{
+					Utils::Utils::SleepForMilliseconds(100);
+					if (manager->GetDiscoveredLoco().seq != startSeq)
+					{
+						return;
+					}
+				}
+				if (run)
+				{
+					SendProtocolDiscovery(34); // MM2 40 kHz
+				}
+			}).detach();
+		}
 	}
 
 	void MaerklinCANCommon::SendStatusDataRequest(const uint8_t channel)
@@ -916,6 +1030,11 @@ namespace Hardware { namespace Protocols
 					details += ", locId=0x" + Utils::Integer::IntegerToHex(id, 8)
 						+ ", protocol=" + Utils::Utils::ProtocolToString(parsedProtocol)
 						+ ", address=" + std::to_string(address);
+					if (length == 5 && address != AddressNone && (parsedProtocol == ProtocolDCC || parsedProtocol == ProtocolMM))
+					{
+						logger->Info("Lok erkannt: {0} Adresse {1}", Utils::Utils::ProtocolToString(parsedProtocol), address);
+						manager->SetDiscoveredLoco(parsedProtocol, address);
+					}
 				}
 				if (length == 6)
 				{
@@ -931,11 +1050,13 @@ namespace Hardware { namespace Protocols
 		}
 		logger->Debug(Languages::TextMaerklinCANFrameReceived, "Discovery", details);
 		// DLC 6 contains an intermediate ASK; only DLC 5 reports a complete UID.
-		if (!IsMfxMasterActive() || (length != 5))
+		if (!IsMfxMasterActive() || (length != 5) || !MaerklinCANDiscoveryIsMfx(buffer[9]))
 		{
 			return;
 		}
 
+		mfxDiscoveryFoundNew = true;
+		mfxDiscoveryBurstActive = true;
 		const MfxUid mfxUid = ParseUid(buffer);
 		logger->Info(Languages::TextMfxLocoDetected, Utils::Integer::IntegerToHex(mfxUid, 8));
 

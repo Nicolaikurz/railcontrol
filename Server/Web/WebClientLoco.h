@@ -60,6 +60,7 @@ namespace Server { namespace Web
 			void HandleLocoDirectFunction(const std::map<std::string,std::string>& arguments);
 			void HandleMfxMaster(const std::map<std::string,std::string>& arguments);
 			void HandleUiLanguage(const std::map<std::string,std::string>& arguments);
+			void HandleLocoDiscover(const std::map<std::string,std::string>& arguments);
 			void HandleUiStatus();
 
 		private:

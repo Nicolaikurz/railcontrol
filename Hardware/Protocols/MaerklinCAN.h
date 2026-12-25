@@ -128,6 +128,11 @@ namespace Hardware { namespace Protocols
 				MaerklinCANCommon::ProgramReadMfx(address);
 			}
 
+			void DiscoverLoco(const Protocol protocol) override
+			{
+				MaerklinCANCommon::DiscoverLoco(protocol);
+			}
+
 			void ProgramRead(const ProgramMode mode,
 				const Address address,
 				const CvNumber cv) override

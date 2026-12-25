@@ -876,6 +876,17 @@ body.rc-modern-ui #infobox {
 	min-height: 18px;
 }
 
+.rc-discover-warn {
+	background: rgba(245, 158, 11, 0.14);
+	border: 1px solid rgba(245, 158, 11, 0.45);
+	color: #fde68a;
+	border-radius: 8px;
+	padding: 8px 10px;
+	font-size: 12px;
+	line-height: 1.4;
+	margin-bottom: 10px;
+}
+
 /* Gleisplan Container */
 .rc-layout-toolbar {
 	margin-bottom: 8px;

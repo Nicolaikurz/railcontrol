@@ -63,6 +63,7 @@ namespace Hardware { namespace Protocols
 				const bool on);
 
 			void ProgramReadMfx(const Address address);
+			void DiscoverLoco(const Protocol protocol);
 			void ProgramRead(const ProgramMode mode, const Address address, const CvNumber cv, const uint8_t count = 1);
 			void ProgramWrite(const ProgramMode mode, const Address address, const CvNumber cv, const CvValue value) override;
 
@@ -99,6 +100,8 @@ namespace Hardware { namespace Protocols
 				statusConfigRequested(false),
 				hasCs2Main(false),
 				hasMs2(false),
+				mfxDiscoveryBurstActive(false),
+				mfxDiscoveryFoundNew(false),
 				lastLoggedMfxMasterActive(false),
 				mfxMasterStateLogged(false),
 				isCs2MainEmulation(isCs2MainEmulation)
@@ -461,6 +464,7 @@ namespace Hardware { namespace Protocols
 			void SendPing();
 			void SendBootloaderCan();
 			void SendMfxDiscovery();
+			void SendProtocolDiscovery(const uint8_t protocolCode);
 			void SendStatusDataRequest(const uint8_t channel);
 			void SendStatusDataConfigRequest(const uint8_t channel);
 			void VerifyAllMfxLocos();
@@ -508,6 +512,8 @@ namespace Hardware { namespace Protocols
 			bool statusConfigRequested;
 			std::atomic_bool hasCs2Main; // true if a CS2 main station is detected on the CAN bus
 			std::atomic_bool hasMs2; // true if an MS2 is detected on the CAN bus
+			std::atomic_bool mfxDiscoveryBurstActive;
+			std::atomic_bool mfxDiscoveryFoundNew;
 			bool lastLoggedMfxMasterActive;
 			bool mfxMasterStateLogged;
 			const bool isCs2MainEmulation; // true if this is a CS2 main station emulation (e.g. for a CS2 secondary station or an MS2)
