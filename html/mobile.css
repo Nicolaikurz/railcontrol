@@ -2526,6 +2526,239 @@ body.rc-modern-ui .rc-workspace {
 	color: var(--rc-text);
 }
 
+/* Schaltpult (Switchboard) & Gleisplan-Umschalter */
+.rc-center-mobile-switch {
+	display: inline-flex;
+	align-self: center;
+	background: var(--rc-bg-elevated);
+	border: 1px solid var(--rc-border);
+	border-radius: 9px;
+	padding: 3px;
+	gap: 3px;
+	margin-bottom: 8px;
+	flex-shrink: 0;
+}
+
+@media (min-width: 960px) {
+	.rc-center-mobile-switch {
+		display: none;
+	}
+}
+
+.rc-layout-view,
+.rc-switchboard-view {
+	display: flex;
+	flex-direction: column;
+	flex: 1 1 0;
+	min-height: 0;
+	overflow: hidden;
+}
+
+.rc-sb-toolbar {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	margin-bottom: 8px;
+	flex-shrink: 0;
+}
+
+.rc-sb-filters,
+.rc-sb-add-bar {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 5px;
+}
+
+#rc-modern-app button.rc-sb-link-open {
+	border-color: rgba(6, 182, 212, 0.6);
+	background: rgba(6, 182, 212, 0.16);
+	color: #67e8f9;
+}
+
+.rc-sb-scroll {
+	flex: 1 1 0;
+	min-height: 0;
+	overflow-y: auto;
+	overscroll-behavior: contain;
+	padding-bottom: 16px;
+	scrollbar-width: thin;
+	scrollbar-color: rgba(148, 163, 184, 0.35) transparent;
+}
+
+.rc-sb-grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
+	gap: 8px;
+}
+
+.rc-sb-tile {
+	background: var(--rc-card);
+	border: 1px solid var(--rc-border);
+	border-radius: var(--rc-radius-sm);
+	padding: 7px;
+	display: flex;
+	flex-direction: column;
+	gap: 5px;
+	transition: border-color 0.14s ease, background 0.14s ease;
+}
+
+.rc-sb-tile.active-turn {
+	border-color: rgba(56, 189, 248, 0.65);
+	background: rgba(6, 182, 212, 0.08);
+}
+
+.rc-sb-tile.active-green {
+	border-color: rgba(34, 197, 94, 0.65);
+	background: rgba(34, 197, 94, 0.08);
+}
+
+.rc-sb-tile.active-red {
+	border-color: rgba(239, 68, 68, 0.5);
+	background: rgba(239, 68, 68, 0.06);
+}
+
+.rc-sb-route-tile {
+	border-color: rgba(245, 158, 11, 0.45);
+	background: rgba(245, 158, 11, 0.06);
+}
+
+.rc-sb-tile-top {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 4px;
+}
+
+.rc-sb-badge {
+	font-size: 10px;
+	font-weight: 700;
+	color: var(--rc-text-muted);
+	background: var(--rc-bg-elevated);
+	border: 1px solid var(--rc-border);
+	border-radius: 6px;
+	padding: 1px 6px;
+}
+
+#rc-modern-app button.rc-sb-edit-mini {
+	width: 24px;
+	height: 24px;
+	border-radius: 6px;
+	border: 1px solid var(--rc-border);
+	background: transparent;
+	color: var(--rc-text-muted);
+	font-size: 12px;
+	cursor: pointer;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+}
+
+#rc-modern-app button.rc-sb-edit-mini:hover {
+	border-color: var(--rc-accent);
+	color: var(--rc-text);
+}
+
+#rc-modern-app button.rc-sb-main-btn {
+	width: 100%;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: 4px;
+	padding: 6px 4px;
+	border-radius: 8px;
+	background: var(--rc-card-inner);
+	border: 1px solid rgba(148, 163, 184, 0.14);
+	cursor: pointer;
+	color: var(--rc-text);
+}
+
+#rc-modern-app button.rc-sb-main-btn:hover {
+	border-color: var(--rc-accent);
+}
+
+.rc-sb-svg {
+	width: 40px;
+	height: 40px;
+	flex-shrink: 0;
+}
+
+.rc-sb-svg-dkw {
+	width: 32px;
+	height: 48px;
+}
+
+.rc-sb-name {
+	font-size: 12px;
+	font-weight: 700;
+	color: #ffffff;
+	text-align: center;
+	width: 100%;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.rc-sb-state {
+	font-size: 10px;
+	font-weight: 600;
+	color: var(--rc-text-muted);
+}
+
+.rc-sb-3way {
+	display: grid;
+	grid-template-columns: repeat(3, 1fr);
+	gap: 4px;
+}
+
+.rc-sb-3way button.rc-mini-sync-btn {
+	justify-content: center;
+	padding: 4px 2px;
+}
+
+.rc-sb-link-list {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+
+.rc-sb-link-row {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	padding: 6px 8px;
+	border-radius: 8px;
+	background: var(--rc-bg-elevated);
+	border: 1px solid var(--rc-border);
+}
+
+.rc-sb-link-chk {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	font-size: 13px;
+	color: var(--rc-text);
+	min-width: 0;
+	flex: 1;
+	cursor: pointer;
+}
+
+.rc-sb-link-chk input {
+	width: 17px !important;
+	height: 17px !important;
+	accent-color: var(--rc-accent);
+	flex-shrink: 0;
+}
+
+.rc-sb-link-sel {
+	width: 112px !important;
+	padding: 5px 24px 5px 8px !important;
+	font-size: 12px !important;
+	flex-shrink: 0;
+}
+
 .rc-func-scroll {
 	flex: 1 1 0;
 	min-height: 0;

@@ -392,6 +392,71 @@ namespace Server { namespace Web
 			}
 			appendLocoJson(mu, true, firstLoco);
 		}
+
+		// Weichen, Signale, Zubehoer & Fahrstrassen fuer das Schaltpult
+		json << "],\"switches\":[";
+		bool firstSwitch = true;
+		for (const auto& entry : manager.SwitchList())
+		{
+			const DataModel::Switch* sw = entry.second;
+			if (!sw) continue;
+			if (!firstSwitch) json << ",";
+			firstSwitch = false;
+			json << "{\"id\":" << static_cast<unsigned int>(sw->GetID())
+				<< ",\"name\":\"" << EscapeJsonString(sw->GetName()) << "\""
+				<< ",\"address\":" << static_cast<unsigned int>(sw->GetAddress())
+				<< ",\"protocolName\":\"" << EscapeJsonString(Utils::Utils::ProtocolToString(sw->GetProtocol())) << "\""
+				<< ",\"type\":" << static_cast<unsigned int>(sw->GetAccessoryType())
+				<< ",\"state\":" << static_cast<unsigned int>(sw->GetAccessoryState())
+				<< "}";
+		}
+
+		json << "],\"signals\":[";
+		bool firstSignal = true;
+		for (const auto& entry : manager.SignalList())
+		{
+			const DataModel::Signal* sig = entry.second;
+			if (!sig) continue;
+			if (!firstSignal) json << ",";
+			firstSignal = false;
+			json << "{\"id\":" << static_cast<unsigned int>(sig->GetID())
+				<< ",\"name\":\"" << EscapeJsonString(sig->GetName()) << "\""
+				<< ",\"address\":" << static_cast<unsigned int>(sig->GetAddress())
+				<< ",\"protocolName\":\"" << EscapeJsonString(Utils::Utils::ProtocolToString(sig->GetProtocol())) << "\""
+				<< ",\"type\":" << static_cast<unsigned int>(sig->GetAccessoryType())
+				<< ",\"state\":" << static_cast<unsigned int>(sig->GetAccessoryState())
+				<< "}";
+		}
+
+		json << "],\"accessories\":[";
+		bool firstAcc = true;
+		for (const auto& entry : manager.AccessoryList())
+		{
+			const DataModel::Accessory* acc = entry.second;
+			if (!acc) continue;
+			if (!firstAcc) json << ",";
+			firstAcc = false;
+			json << "{\"id\":" << static_cast<unsigned int>(acc->GetID())
+				<< ",\"name\":\"" << EscapeJsonString(acc->GetName()) << "\""
+				<< ",\"address\":" << static_cast<unsigned int>(acc->GetAddress())
+				<< ",\"protocolName\":\"" << EscapeJsonString(Utils::Utils::ProtocolToString(acc->GetProtocol())) << "\""
+				<< ",\"type\":" << static_cast<unsigned int>(acc->GetAccessoryType())
+				<< ",\"state\":" << static_cast<unsigned int>(acc->GetAccessoryState())
+				<< "}";
+		}
+
+		json << "],\"routes\":[";
+		bool firstRoute = true;
+		for (const auto& entry : manager.RouteList())
+		{
+			const DataModel::Route* rt = entry.second;
+			if (!rt) continue;
+			if (!firstRoute) json << ",";
+			firstRoute = false;
+			json << "{\"id\":" << static_cast<unsigned int>(rt->GetID())
+				<< ",\"name\":\"" << EscapeJsonString(rt->GetName()) << "\""
+				<< "}";
+		}
 		json << "]}";
 		client.ReplyHtmlWithHeader(HtmlTag().AddContent(json.str()));
 	}

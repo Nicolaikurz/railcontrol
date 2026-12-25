@@ -14,6 +14,7 @@
 	const STORAGE_SLOTS = 'rc_loco_slots';
 	const STORAGE_PARTNERS = 'rc_coupling_partners';
 	const STORAGE_LINKS = 'rc_coupling_links';
+	const STORAGE_SB_GROUPS = 'rc_switchboard_groups';
 
 	const I18N = {
 		de: {
@@ -23,6 +24,7 @@
 			noControl: 'Keine Zentrale aktiv',
 			paneLeft: 'Lok Links',
 			paneCenter: 'Gleisplan',
+			paneSwitchboard: 'Schaltpult',
 			paneRight: 'Lok Rechts',
 			paneMore: 'Mehr / CV',
 			tabControl: 'STEUERUNG',
@@ -168,7 +170,28 @@
 			coupleSingleHint: 'Einzeln:',
 			coupleDirFlip: 'Richtung',
 			coupleInvShort: 'Inv',
-			coupleSyncF1Short: '+F1'
+			coupleSyncF1Short: '+F1',
+			sbAll: 'Alle',
+			sbSwitches: 'Weichen',
+			sbSignals: 'Signale',
+			sbAccessories: 'Zubehör',
+			sbRoutes: 'Straßen',
+			sbLinkBtn: 'Verknüpfen',
+			sbEmpty: 'Noch keine Schaltelemente vorhanden. Lege oben neue Weichen, Signale oder Straßen an.',
+			sbTurnout: 'Abzweig',
+			sbStraight: 'Gerade',
+			sbLeft: 'Links',
+			sbRight: 'Rechts',
+			sbStop: 'Halt',
+			sbClear: 'Fahrt',
+			sbOn: 'Ein',
+			sbOff: 'Aus',
+			sbRunRoute: 'Stellen',
+			sbLinkTitle: 'Weichen & Signale verknüpfen (Schalt-Straße)',
+			sbLinkNamePh: 'Name (z. B. Gleis 1 Einfahrt)',
+			sbLinkSave: 'Straße speichern',
+			sbTypeThreeWay: 'Dreiweg',
+			sbTypeDkw: 'DKW'
 		},
 		en: {
 			modernView: 'Modern View',
@@ -177,6 +200,7 @@
 			noControl: 'No control station active',
 			paneLeft: 'Loco Left',
 			paneCenter: 'Layout',
+			paneSwitchboard: 'Switchboard',
 			paneRight: 'Loco Right',
 			paneMore: 'More / CV',
 			tabControl: 'CONTROL',
@@ -322,7 +346,28 @@
 			coupleSingleHint: 'Single:',
 			coupleDirFlip: 'Dir.',
 			coupleInvShort: 'Inv',
-			coupleSyncF1Short: '+F1'
+			coupleSyncF1Short: '+F1',
+			sbAll: 'All',
+			sbSwitches: 'Switches',
+			sbSignals: 'Signals',
+			sbAccessories: 'Accessories',
+			sbRoutes: 'Routes',
+			sbLinkBtn: 'Link',
+			sbEmpty: 'No switching elements yet. Add switches, signals, or routes above.',
+			sbTurnout: 'Turnout',
+			sbStraight: 'Straight',
+			sbLeft: 'Left',
+			sbRight: 'Right',
+			sbStop: 'Stop',
+			sbClear: 'Clear',
+			sbOn: 'On',
+			sbOff: 'Off',
+			sbRunRoute: 'Execute',
+			sbLinkTitle: 'Link Switches & Signals (Macro Route)',
+			sbLinkNamePh: 'Name (e.g. Track 1 Entry)',
+			sbLinkSave: 'Save Route',
+			sbTypeThreeWay: '3-Way',
+			sbTypeDkw: 'Double Slip'
 		},
 		es: {
 			modernView: 'Vista moderna',
@@ -331,6 +376,7 @@
 			noControl: 'Sin central activa',
 			paneLeft: 'Loco Izq.',
 			paneCenter: 'Plano',
+			paneSwitchboard: 'Panel',
 			paneRight: 'Loco Der.',
 			paneMore: 'Más / CV',
 			tabControl: 'CONTROL',
@@ -476,7 +522,28 @@
 			coupleSingleHint: 'Indiv.:',
 			coupleDirFlip: 'Dir.',
 			coupleInvShort: 'Inv',
-			coupleSyncF1Short: '+F1'
+			coupleSyncF1Short: '+F1',
+			sbAll: 'Todos',
+			sbSwitches: 'Desvíos',
+			sbSignals: 'Señales',
+			sbAccessories: 'Accesorios',
+			sbRoutes: 'Rutas',
+			sbLinkBtn: 'Vincular',
+			sbEmpty: 'Sin elementos todavía. Añade desvíos, señales o rutas arriba.',
+			sbTurnout: 'Desviado',
+			sbStraight: 'Recto',
+			sbLeft: 'Izq.',
+			sbRight: 'Der.',
+			sbStop: 'Alto',
+			sbClear: 'Vía libre',
+			sbOn: 'On',
+			sbOff: 'Off',
+			sbRunRoute: 'Activar',
+			sbLinkTitle: 'Vincular desvíos y señales (Ruta)',
+			sbLinkNamePh: 'Nombre (p. ej. Entrada vía 1)',
+			sbLinkSave: 'Guardar ruta',
+			sbTypeThreeWay: 'Triple',
+			sbTypeDkw: 'Travesía'
 		}
 	};
 
@@ -645,6 +712,21 @@
 		} catch (e) { /* ignore */ }
 	}
 
+	function loadSbGroups() {
+		try {
+			const arr = JSON.parse(localStorage.getItem(STORAGE_SB_GROUPS) || '[]');
+			return Array.isArray(arr) ? arr : [];
+		} catch (e) {
+			return [];
+		}
+	}
+
+	function saveSbGroups() {
+		try {
+			localStorage.setItem(STORAGE_SB_GROUPS, JSON.stringify(state.sbGroups));
+		} catch (e) { /* ignore */ }
+	}
+
 	function getLinkedEntries(masterId) {
 		const key = String(masterId);
 		const arr = state.links[key];
@@ -738,6 +820,13 @@
 		activeTab: localStorage.getItem(STORAGE_TAB) || 'control',
 		cockpit: loadCockpitPanels(),
 		cockpitMoreOpen: false,
+		centerView: localStorage.getItem('rc_center_view') || 'layout',
+		sbFilter: 'all',
+		sbGroups: loadSbGroups(),
+		switches: [],
+		signals: [],
+		accessories: [],
+		routes: [],
 		booster: false,
 		mfxMasterEnabled: true,
 		trackProtocols: 7,
@@ -809,7 +898,7 @@
 		const legacyBtn = document.getElementById('rc-legacy-switch-btn');
 		if (legacyBtn) legacyBtn.textContent = t('modernView');
 
-		const pillMap = { center: 'paneCenter', more: 'paneMore' };
+		const pillMap = { center: 'paneCenter', switchboard: 'paneSwitchboard', more: 'paneMore' };
 		document.querySelectorAll('.rc-cockpit-pill').forEach(function (b) {
 			const k = b.getAttribute('data-pane');
 			if (pillMap[k]) b.textContent = t(pillMap[k]);
@@ -819,6 +908,12 @@
 		document.querySelectorAll('[data-sidemode]').forEach(function (b) {
 			const m = b.getAttribute('data-sidemode');
 			if (sideModeMap[m]) b.textContent = t(sideModeMap[m]);
+		});
+
+		const cviewMap = { layout: 'paneCenter', switchboard: 'paneSwitchboard' };
+		document.querySelectorAll('[data-cview]').forEach(function (b) {
+			const v = b.getAttribute('data-cview');
+			if (cviewMap[v]) b.textContent = t(cviewMap[v]);
 		});
 
 		const tabMap = { control: 'tabControl', address: 'tabAddress', layout: 'tabLayout', more: 'tabMore' };
@@ -870,6 +965,7 @@
 			'    </div>',
 			'    <div class="rc-cockpit-group rc-cockpit-center">',
 			'      <button type="button" class="rc-cockpit-pill" data-pane="center"></button>',
+			'      <button type="button" class="rc-cockpit-pill" data-pane="switchboard"></button>',
 			'      <button type="button" class="rc-cockpit-pill" data-pane="more"></button>',
 			'    </div>',
 			'    <div class="rc-brand">RailControl</div>',
@@ -902,12 +998,19 @@
 			'  <div id="rc-workspace" class="rc-workspace">',
 			'    <section id="rc-pane-left" class="rc-pane"></section>',
 			'    <section id="rc-pane-center" class="rc-pane rc-pane-layout">',
-			'      <div id="rc-layout-toolbar" class="rc-layout-toolbar">',
-			'        <div id="rc-layer-slot"></div>',
-			'        <div id="rc-layout-controls" class="rc-layout-controls"></div>',
+			'      <div id="rc-center-mobile-switch" class="rc-center-mobile-switch">',
+			'        <button type="button" class="rc-mode-pill" data-cview="layout"></button>',
+			'        <button type="button" class="rc-mode-pill" data-cview="switchboard"></button>',
 			'      </div>',
-			'      <div id="rc-build-bar" class="rc-build-bar"></div>',
-			'      <div id="rc-layout-host" class="rc-layout-host"></div>',
+			'      <div id="rc-layout-view" class="rc-layout-view">',
+			'        <div id="rc-layout-toolbar" class="rc-layout-toolbar">',
+			'          <div id="rc-layer-slot"></div>',
+			'          <div id="rc-layout-controls" class="rc-layout-controls"></div>',
+			'        </div>',
+			'        <div id="rc-build-bar" class="rc-build-bar"></div>',
+			'        <div id="rc-layout-host" class="rc-layout-host"></div>',
+			'      </div>',
+			'      <div id="rc-switchboard-view" class="rc-switchboard-view"></div>',
 			'    </section>',
 			'    <section id="rc-pane-right" class="rc-pane"></section>',
 			'    <section id="rc-pane-more" class="rc-pane"></section>',
@@ -953,6 +1056,14 @@
 			});
 		});
 
+		app.querySelectorAll('[data-cview]').forEach(function (btn) {
+			btn.addEventListener('click', function () {
+				state.centerView = btn.getAttribute('data-cview') || 'layout';
+				try { localStorage.setItem('rc_center_view', state.centerView); } catch (e) { /* ignore */ }
+				applyLayout();
+			});
+		});
+
 		app.querySelectorAll('.rc-cockpit-pill').forEach(function (btn) {
 			btn.addEventListener('click', function () {
 				const pane = btn.getAttribute('data-pane');
@@ -962,20 +1073,30 @@
 					if (state.cockpitMoreOpen) renderMorePane();
 					return;
 				}
-				// Wenn wir aus "Mehr / CV" zurueckwechseln: nur die Ansicht wiederherstellen,
-				// ohne die aktiven Spalten (Lok Links / Gleisplan / Lok Rechts) zu veraendern!
-				if (state.cockpitMoreOpen) {
-					state.cockpitMoreOpen = false;
+				if (pane === 'center' || pane === 'switchboard') {
+					const targetView = (pane === 'switchboard') ? 'switchboard' : 'layout';
+					if (state.cockpitMoreOpen) {
+						state.cockpitMoreOpen = false;
+						state.centerView = targetView;
+						state.cockpit.center = true;
+						try { localStorage.setItem('rc_center_view', state.centerView); } catch (e) { /* ignore */ }
+						saveCockpitPanels();
+						applyLayout();
+						return;
+					}
+					state.cockpit.custom = true;
+					if (state.cockpit.center && state.centerView === targetView) {
+						if (state.cockpit.left || state.cockpit.right) {
+							state.cockpit.center = false;
+						}
+					} else {
+						state.cockpit.center = true;
+						state.centerView = targetView;
+						try { localStorage.setItem('rc_center_view', state.centerView); } catch (e) { /* ignore */ }
+					}
+					saveCockpitPanels();
 					applyLayout();
-					return;
 				}
-				state.cockpit.custom = true;
-				state.cockpit[pane] = !state.cockpit[pane];
-				if (!state.cockpit.left && !state.cockpit.center && !state.cockpit.right) {
-					state.cockpit[pane] = true;
-				}
-				saveCockpitPanels();
-				applyLayout();
 			});
 		});
 
@@ -1326,6 +1447,425 @@
 		state.layoutMountedInModern = false;
 	}
 
+	function getSwitchSvg(type, swState) {
+		const cAct = '#38bdf8';
+		const cInact = '#475569';
+		const cBase = '#cbd5e1';
+		const isTurn = (swState === 0);
+		const isStr = (swState === 1);
+		const isThird = (swState === 2);
+
+		if (type === 0) { // SwitchTypeLeft
+			return '<svg viewBox="0 0 36 36" class="rc-sb-svg">'
+				+ '<polygon points="15,30 21,36 15,36" fill="' + cBase + '"/>'
+				+ '<polygon points="0,15 15,30 15,36 0,21" fill="' + (isTurn ? cAct : cInact) + '"/>'
+				+ '<polygon points="15,0 21,0 21,36 15,30" fill="' + (isStr ? cAct : cInact) + '"/>'
+				+ '</svg>';
+		}
+		if (type === 1) { // SwitchTypeRight
+			return '<svg viewBox="0 0 36 36" class="rc-sb-svg">'
+				+ '<polygon points="21,30 21,36 15,36" fill="' + cBase + '"/>'
+				+ '<polygon points="21,30 36,15 36,21 21,36" fill="' + (isTurn ? cAct : cInact) + '"/>'
+				+ '<polygon points="15,0 21,0 21,30 15,36" fill="' + (isStr ? cAct : cInact) + '"/>'
+				+ '</svg>';
+		}
+		if (type === 2) { // SwitchTypeThreeWay (Dreiwegweiche)
+			return '<svg viewBox="0 0 36 36" class="rc-sb-svg">'
+				+ '<polygon points="18,33 21,36 15,36" fill="' + cBase + '"/>'
+				+ '<polygon points="0,15 15,30 15,36 0,21" fill="' + (isTurn ? cAct : cInact) + '"/>'
+				+ '<polygon points="15,36 15,30 18,33" fill="' + ((isTurn || isStr) ? cAct : cInact) + '"/>'
+				+ '<polygon points="15,0 21,0 21,30 18,33 15,30" fill="' + (isStr ? cAct : cInact) + '"/>'
+				+ '<polygon points="21,30 21,36 18,33" fill="' + ((isStr || isThird) ? cAct : cInact) + '"/>'
+				+ '<polygon points="21,30 36,15 36,21 21,36" fill="' + (isThird ? cAct : cInact) + '"/>'
+				+ '</svg>';
+		}
+		if (type === 3) { // SwitchTypeMaerklinLeft (DKW Links)
+			return '<svg viewBox="0 0 36 72" class="rc-sb-svg rc-sb-svg-dkw">'
+				+ '<polygon points="0,15 9,24 9,30 0,21" fill="' + cBase + '"/>'
+				+ '<polygon points="15,0 21,0 21,24 15,18" fill="' + cBase + '"/>'
+				+ '<polygon points="27,42 36,51 36,57 27,48" fill="' + cBase + '"/>'
+				+ '<polygon points="15,48 21,54 21,72 15,72" fill="' + cBase + '"/>'
+				+ '<polygon points="3,24 9,30 9,42 15,48 15,54 3,42" fill="' + (isTurn ? cAct : cInact) + '"/>'
+				+ '<polygon points="21,18 33,30 33,48 27,42 27,30 21,24" fill="' + (isTurn ? cAct : cInact) + '"/>'
+				+ '<polygon points="9,24 15,30 15,18 21,24 21,36 27,42 27,48 21,42 21,54 15,48 15,36 9,30" fill="' + (isStr ? cAct : cInact) + '"/>'
+				+ '</svg>';
+		}
+		if (type === 4) { // SwitchTypeMaerklinRight (DKW Rechts)
+			return '<svg viewBox="0 0 36 72" class="rc-sb-svg rc-sb-svg-dkw">'
+				+ '<polygon points="0,51 9,42 9,48 0,57" fill="' + cBase + '"/>'
+				+ '<polygon points="15,0 21,0 21,18 15,24" fill="' + cBase + '"/>'
+				+ '<polygon points="27,24 36,15 36,21 27,30" fill="' + cBase + '"/>'
+				+ '<polygon points="15,54 21,48 21,72 15,72" fill="' + cBase + '"/>'
+				+ '<polygon points="3,48 3,30 15,18 15,24 9,30 9,42" fill="' + (isTurn ? cAct : cInact) + '"/>'
+				+ '<polygon points="21,48 27,42 27,30 33,24 33,42 21,54" fill="' + (isTurn ? cAct : cInact) + '"/>'
+				+ '<polygon points="9,42 15,36 15,24 21,18 21,30 27,24 27,30 21,36 21,48 15,54 15,42 9,48" fill="' + (isStr ? cAct : cInact) + '"/>'
+				+ '</svg>';
+		}
+		return getSwitchSvg(0, swState);
+	}
+
+	function getSignalSvg(sigState) {
+		const isClear = (sigState !== 0);
+		return '<svg viewBox="0 0 36 36" class="rc-sb-svg">'
+			+ '<rect x="12" y="4" width="12" height="28" rx="4" fill="#1e293b" stroke="#64748b" stroke-width="1.5"/>'
+			+ '<circle cx="18" cy="12" r="4" fill="' + (isClear ? '#451a1a' : '#ef4444') + '"/>'
+			+ '<circle cx="18" cy="24" r="4" fill="' + (isClear ? '#22c55e' : '#14331f') + '"/>'
+			+ '</svg>';
+	}
+
+	function getAccessorySvg(accState) {
+		const isOn = (accState !== 0);
+		return '<svg viewBox="0 0 36 36" class="rc-sb-svg">'
+			+ '<rect x="6" y="10" width="24" height="16" rx="8" fill="' + (isOn ? 'rgba(34,197,94,0.28)' : '#1e293b') + '" stroke="' + (isOn ? '#22c55e' : '#64748b') + '" stroke-width="2"/>'
+			+ '<circle cx="' + (isOn ? '22' : '14') + '" cy="18" r="5" fill="' + (isOn ? '#22c55e' : '#94a3b8') + '"/>'
+			+ '</svg>';
+	}
+
+	function applyCenterSubView() {
+		const layoutView = document.getElementById('rc-layout-view');
+		const sbView = document.getElementById('rc-switchboard-view');
+		if (!layoutView || !sbView) return;
+		const isSb = (state.centerView === 'switchboard');
+		layoutView.style.display = isSb ? 'none' : 'flex';
+		sbView.style.display = isSb ? 'flex' : 'none';
+		document.querySelectorAll('[data-cview]').forEach(function (b) {
+			b.classList.toggle('active', b.getAttribute('data-cview') === state.centerView);
+		});
+		if (isSb) renderSwitchboard();
+	}
+
+	function executeSbGroup(group) {
+		if (!group || !Array.isArray(group.steps)) return;
+		group.steps.forEach(function (step, idx) {
+			setTimeout(function () {
+				if (step.kind === 'switch') {
+					const stateName = step.state === 0 ? 'turnout' : (step.state === 2 ? 'third' : 'straight');
+					sendCmd('/?cmd=switchstate&switch=' + step.id + '&state=' + stateName);
+					const sw = state.switches.find(function (s) { return s.id === step.id; });
+					if (sw) sw.state = step.state;
+				} else if (step.kind === 'signal') {
+					const sigName = step.state === 0 ? 'stop' : 'clear';
+					sendCmd('/?cmd=signalstate&signal=' + step.id + '&state=' + sigName);
+					const sig = state.signals.find(function (s) { return s.id === step.id; });
+					if (sig) sig.state = step.state;
+				} else if (step.kind === 'accessory') {
+					sendCmd('/?cmd=accessorystate&accessory=' + step.id + '&state=' + (step.state ? 'on' : 'off'));
+					const acc = state.accessories.find(function (a) { return a.id === step.id; });
+					if (acc) acc.state = step.state;
+				}
+				if (idx === group.steps.length - 1 && state.centerView === 'switchboard') {
+					renderSwitchboard();
+				}
+			}, idx * 120);
+		});
+	}
+
+	function openLinkRouteModal() {
+		const existing = document.getElementById('rc-sb-link-modal');
+		if (existing) existing.remove();
+
+		const items = [];
+		state.switches.forEach(function (sw) { items.push({ kind: 'switch', id: sw.id, name: sw.name, type: sw.type, addr: sw.address }); });
+		state.signals.forEach(function (sig) { items.push({ kind: 'signal', id: sig.id, name: sig.name, type: 0, addr: sig.address }); });
+		state.accessories.forEach(function (acc) { items.push({ kind: 'accessory', id: acc.id, name: acc.name, type: 0, addr: acc.address }); });
+
+		const rowsHtml = items.length === 0
+			? '<p style="color:var(--rc-text-muted);font-size:13px;margin:0 0 12px;">' + escapeHtml(t('sbEmpty')) + '</p>'
+			: '<div class="rc-sb-link-list">' + items.map(function (it, i) {
+				let stateOpts = '';
+				if (it.kind === 'switch') {
+					if (it.type === 2) {
+						stateOpts = '<option value="0">' + escapeHtml(t('sbLeft')) + '</option><option value="1" selected>' + escapeHtml(t('sbStraight')) + '</option><option value="2">' + escapeHtml(t('sbRight')) + '</option>';
+					} else {
+						stateOpts = '<option value="0">' + escapeHtml(t('sbTurnout')) + '</option><option value="1" selected>' + escapeHtml(t('sbStraight')) + '</option>';
+					}
+				} else if (it.kind === 'signal') {
+					stateOpts = '<option value="0">' + escapeHtml(t('sbStop')) + '</option><option value="1" selected>' + escapeHtml(t('sbClear')) + '</option>';
+				} else {
+					stateOpts = '<option value="0">' + escapeHtml(t('sbOff')) + '</option><option value="1" selected>' + escapeHtml(t('sbOn')) + '</option>';
+				}
+				return '<div class="rc-sb-link-row">'
+					+ '<label class="rc-sb-link-chk"><input type="checkbox" data-sbl-idx="' + i + '"><span>' + escapeHtml(it.name) + ' <small style="color:var(--rc-text-muted);">#' + it.addr + '</small></span></label>'
+					+ '<select class="rc-select rc-sb-link-sel" data-sbl-state="' + i + '">' + stateOpts + '</select>'
+					+ '</div>';
+			}).join('') + '</div>';
+
+		const modal = document.createElement('div');
+		modal.id = 'rc-sb-link-modal';
+		modal.className = 'rc-modal-backdrop';
+		modal.innerHTML = [
+			'<div class="rc-modal-box" style="width:min(480px,95vw);max-height:86dvh;display:flex;flex-direction:column;">',
+			'  <h3 class="rc-modal-title">&#128279; ' + escapeHtml(t('sbLinkTitle')) + '</h3>',
+			'  <input type="text" id="rc-sbl-name" class="rc-input" placeholder="' + escapeHtml(t('sbLinkNamePh')) + '" style="margin:8px 0 10px;">',
+			'  <div style="flex:1 1 auto;min-height:0;overflow-y:auto;margin-bottom:12px;">' + rowsHtml + '</div>',
+			'  <div class="rc-dir-grid" style="margin-bottom:0;">',
+			'    <button type="button" id="rc-sbl-cancel" class="rc-btn-secondary" style="text-align:center;">' + escapeHtml(t('cancelBtn')) + '</button>',
+			'    <button type="button" id="rc-sbl-save" class="rc-btn-primary">' + escapeHtml(t('sbLinkSave')) + '</button>',
+			'  </div>',
+			'</div>'
+		].join('\n');
+		document.body.appendChild(modal);
+
+		modal.addEventListener('keydown', function (ev) { ev.stopPropagation(); });
+		modal.addEventListener('click', function (ev) { if (ev.target === modal) modal.remove(); });
+		document.getElementById('rc-sbl-cancel').addEventListener('click', function () { modal.remove(); });
+		document.getElementById('rc-sbl-save').addEventListener('click', function () {
+			const steps = [];
+			modal.querySelectorAll('[data-sbl-idx]').forEach(function (chk) {
+				if (!chk.checked) return;
+				const idx = parseInt(chk.getAttribute('data-sbl-idx'), 10);
+				const sel = modal.querySelector('[data-sbl-state="' + idx + '"]');
+				const item = items[idx];
+				if (item) {
+					steps.push({ kind: item.kind, id: item.id, name: item.name, state: sel ? (parseInt(sel.value, 10) || 0) : 1 });
+				}
+			});
+			if (steps.length === 0) return;
+			const rawName = (document.getElementById('rc-sbl-name').value || '').trim();
+			const name = rawName || steps.map(function (s) { return s.name; }).slice(0, 2).join(' + ');
+			state.sbGroups.push({ id: 'g_' + Date.now(), name: name, steps: steps });
+			saveSbGroups();
+			modal.remove();
+			renderSwitchboard();
+		});
+		const nameEl = document.getElementById('rc-sbl-name');
+		if (nameEl) nameEl.focus();
+	}
+
+	function renderSwitchboard() {
+		const el = document.getElementById('rc-switchboard-view');
+		if (!el) return;
+
+		const f = state.sbFilter;
+		const showSw = (f === 'all' || f === 'switches');
+		const showSig = (f === 'all' || f === 'signals');
+		const showAcc = (f === 'all' || f === 'accessories');
+		const showRt = (f === 'all' || f === 'routes');
+
+		const toolbarHtml = [
+			'<div class="rc-sb-toolbar">',
+			'  <div class="rc-sb-filters">',
+			'    <button type="button" class="rc-tool-btn' + (f === 'all' ? ' active' : '') + '" data-sbf="all">' + escapeHtml(t('sbAll')) + '</button>',
+			'    <button type="button" class="rc-tool-btn' + (f === 'switches' ? ' active' : '') + '" data-sbf="switches">' + escapeHtml(t('sbSwitches')) + ' (' + state.switches.length + ')</button>',
+			'    <button type="button" class="rc-tool-btn' + (f === 'signals' ? ' active' : '') + '" data-sbf="signals">' + escapeHtml(t('sbSignals')) + ' (' + state.signals.length + ')</button>',
+			'    <button type="button" class="rc-tool-btn' + (f === 'accessories' ? ' active' : '') + '" data-sbf="accessories">' + escapeHtml(t('sbAccessories')) + ' (' + state.accessories.length + ')</button>',
+			'    <button type="button" class="rc-tool-btn' + (f === 'routes' ? ' active' : '') + '" data-sbf="routes">' + escapeHtml(t('sbRoutes')) + ' (' + (state.routes.length + state.sbGroups.length) + ')</button>',
+			'  </div>',
+			'  <div class="rc-sb-add-bar">',
+			'    <button type="button" class="rc-add-btn" data-sb-add="switchedit&amp;switch=0">' + escapeHtml(t('addSwitch')) + '</button>',
+			'    <button type="button" class="rc-add-btn" data-sb-add="signaledit&amp;signal=0">' + escapeHtml(t('addSignal')) + '</button>',
+			'    <button type="button" class="rc-add-btn" data-sb-add="accessoryedit&amp;accessory=0">' + escapeHtml(t('addAccessory')) + '</button>',
+			'    <button type="button" class="rc-add-btn" data-sb-add="routeedit&amp;route=0">' + escapeHtml(t('addRoute')) + '</button>',
+			'    <button type="button" class="rc-add-btn rc-sb-link-open" id="rc-sb-link-open">&#128279; ' + escapeHtml(t('sbLinkBtn')) + '</button>',
+			'  </div>',
+			'</div>'
+		].join('\n');
+
+		let tilesHtml = '';
+
+		// Eigene verknuepfte Schalt-Strassen & RailControl-Fahrstrassen
+		if (showRt) {
+			state.sbGroups.forEach(function (grp) {
+				tilesHtml += [
+					'<div class="rc-sb-tile rc-sb-route-tile">',
+					'  <div class="rc-sb-tile-top">',
+					'    <span class="rc-sb-badge">&#128279; ' + grp.steps.length + 'x</span>',
+					'    <button type="button" class="rc-sb-edit-mini" data-sbg-del="' + escapeHtml(grp.id) + '" title="Delete">&times;</button>',
+					'  </div>',
+					'  <button type="button" class="rc-sb-main-btn" data-sbg-run="' + escapeHtml(grp.id) + '">',
+					'    <div class="rc-sb-name">' + escapeHtml(grp.name) + '</div>',
+					'    <div class="rc-sb-state">' + escapeHtml(t('sbRunRoute')) + '</div>',
+					'  </button>',
+					'</div>'
+				].join('\n');
+			});
+			state.routes.forEach(function (rt) {
+				tilesHtml += [
+					'<div class="rc-sb-tile rc-sb-route-tile">',
+					'  <div class="rc-sb-tile-top">',
+					'    <span class="rc-sb-badge">&#128256;</span>',
+					'    <button type="button" class="rc-sb-edit-mini" data-sb-edit="routeedit&amp;route=' + rt.id + '">&#9881;</button>',
+					'  </div>',
+					'  <button type="button" class="rc-sb-main-btn" data-sb-route="' + rt.id + '">',
+					'    <div class="rc-sb-name">' + escapeHtml(rt.name) + '</div>',
+					'    <div class="rc-sb-state">' + escapeHtml(t('sbRunRoute')) + '</div>',
+					'  </button>',
+					'</div>'
+				].join('\n');
+			});
+		}
+
+		// Weichen (inkl. Dreiwegweiche & DKW mit Gleisplan-SVGs!)
+		if (showSw) {
+			state.switches.forEach(function (sw) {
+				const isThreeWay = (sw.type === 2);
+				const isDkw = (sw.type === 3 || sw.type === 4);
+				const badgeTxt = isThreeWay ? t('sbTypeThreeWay') : (isDkw ? t('sbTypeDkw') : ('#' + sw.address));
+				const stateTxt = isThreeWay
+					? (sw.state === 0 ? t('sbLeft') : (sw.state === 2 ? t('sbRight') : t('sbStraight')))
+					: (sw.state === 0 ? t('sbTurnout') : t('sbStraight'));
+
+				const threeWayBtns = isThreeWay
+					? '<div class="rc-sb-3way">'
+						+ '<button type="button" class="rc-mini-sync-btn' + (sw.state === 0 ? ' flag-active' : '') + '" data-sw-set="' + sw.id + '" data-sw-st="turnout">&swarr;</button>'
+						+ '<button type="button" class="rc-mini-sync-btn' + (sw.state === 1 ? ' flag-active' : '') + '" data-sw-set="' + sw.id + '" data-sw-st="straight">&uarr;</button>'
+						+ '<button type="button" class="rc-mini-sync-btn' + (sw.state === 2 ? ' flag-active' : '') + '" data-sw-set="' + sw.id + '" data-sw-st="third">&searr;</button>'
+						+ '</div>'
+					: '';
+
+				tilesHtml += [
+					'<div class="rc-sb-tile' + (sw.state === 0 ? ' active-turn' : '') + '">',
+					'  <div class="rc-sb-tile-top">',
+					'    <span class="rc-sb-badge">' + escapeHtml(badgeTxt) + '</span>',
+					'    <button type="button" class="rc-sb-edit-mini" data-sb-edit="switchedit&amp;switch=' + sw.id + '">&#9881;</button>',
+					'  </div>',
+					'  <button type="button" class="rc-sb-main-btn" data-sw-toggle="' + sw.id + '">',
+					'    ' + getSwitchSvg(sw.type, sw.state),
+					'    <div class="rc-sb-name">' + escapeHtml(sw.name) + '</div>',
+					'    <div class="rc-sb-state">' + escapeHtml(stateTxt) + '</div>',
+					'  </button>',
+					threeWayBtns,
+					'</div>'
+				].join('\n');
+			});
+		}
+
+		// Signale
+		if (showSig) {
+			state.signals.forEach(function (sig) {
+				const isClear = (sig.state !== 0);
+				tilesHtml += [
+					'<div class="rc-sb-tile' + (isClear ? ' active-green' : ' active-red') + '">',
+					'  <div class="rc-sb-tile-top">',
+					'    <span class="rc-sb-badge">#' + sig.address + '</span>',
+					'    <button type="button" class="rc-sb-edit-mini" data-sb-edit="signaledit&amp;signal=' + sig.id + '">&#9881;</button>',
+					'  </div>',
+					'  <button type="button" class="rc-sb-main-btn" data-sig-toggle="' + sig.id + '">',
+					'    ' + getSignalSvg(sig.state),
+					'    <div class="rc-sb-name">' + escapeHtml(sig.name) + '</div>',
+					'    <div class="rc-sb-state">' + escapeHtml(isClear ? t('sbClear') : t('sbStop')) + '</div>',
+					'  </button>',
+					'</div>'
+				].join('\n');
+			});
+		}
+
+		// Zubehoer
+		if (showAcc) {
+			state.accessories.forEach(function (acc) {
+				const isOn = (acc.state !== 0);
+				tilesHtml += [
+					'<div class="rc-sb-tile' + (isOn ? ' active-green' : '') + '">',
+					'  <div class="rc-sb-tile-top">',
+					'    <span class="rc-sb-badge">#' + acc.address + '</span>',
+					'    <button type="button" class="rc-sb-edit-mini" data-sb-edit="accessoryedit&amp;accessory=' + acc.id + '">&#9881;</button>',
+					'  </div>',
+					'  <button type="button" class="rc-sb-main-btn" data-acc-toggle="' + acc.id + '">',
+					'    ' + getAccessorySvg(acc.state),
+					'    <div class="rc-sb-name">' + escapeHtml(acc.name) + '</div>',
+					'    <div class="rc-sb-state">' + escapeHtml(isOn ? t('sbOn') : t('sbOff')) + '</div>',
+					'  </button>',
+					'</div>'
+				].join('\n');
+			});
+		}
+
+		el.innerHTML = toolbarHtml + '<div class="rc-sb-scroll">'
+			+ (tilesHtml ? ('<div class="rc-sb-grid">' + tilesHtml + '</div>') : ('<div class="rc-card" style="color:var(--rc-text-muted);font-size:13px;">' + escapeHtml(t('sbEmpty')) + '</div>'))
+			+ '</div>';
+
+		el.querySelectorAll('[data-sbf]').forEach(function (btn) {
+			btn.addEventListener('click', function () {
+				state.sbFilter = btn.getAttribute('data-sbf') || 'all';
+				renderSwitchboard();
+			});
+		});
+
+		el.querySelectorAll('[data-sb-add], [data-sb-edit]').forEach(function (btn) {
+			btn.addEventListener('click', function () {
+				const cmd = btn.getAttribute('data-sb-add') || btn.getAttribute('data-sb-edit');
+				if (typeof window.loadPopup === 'function') window.loadPopup('/?cmd=' + cmd);
+			});
+		});
+
+		const linkOpenBtn = document.getElementById('rc-sb-link-open');
+		if (linkOpenBtn) linkOpenBtn.addEventListener('click', openLinkRouteModal);
+
+		el.querySelectorAll('[data-sw-toggle]').forEach(function (btn) {
+			btn.addEventListener('click', function () {
+				const id = parseInt(btn.getAttribute('data-sw-toggle'), 10);
+				const sw = state.switches.find(function (s) { return s.id === id; });
+				if (!sw) return;
+				let next = (sw.state === 0) ? 1 : 0;
+				if (sw.type === 2) next = (sw.state + 1) % 3;
+				sw.state = next;
+				const stName = next === 0 ? 'turnout' : (next === 2 ? 'third' : 'straight');
+				sendCmd('/?cmd=switchstate&switch=' + id + '&state=' + stName);
+				renderSwitchboard();
+			});
+		});
+
+		el.querySelectorAll('[data-sw-set]').forEach(function (btn) {
+			btn.addEventListener('click', function () {
+				const id = parseInt(btn.getAttribute('data-sw-set'), 10);
+				const stName = btn.getAttribute('data-sw-st');
+				const sw = state.switches.find(function (s) { return s.id === id; });
+				if (!sw) return;
+				sw.state = (stName === 'turnout') ? 0 : (stName === 'third' ? 2 : 1);
+				sendCmd('/?cmd=switchstate&switch=' + id + '&state=' + stName);
+				renderSwitchboard();
+			});
+		});
+
+		el.querySelectorAll('[data-sig-toggle]').forEach(function (btn) {
+			btn.addEventListener('click', function () {
+				const id = parseInt(btn.getAttribute('data-sig-toggle'), 10);
+				const sig = state.signals.find(function (s) { return s.id === id; });
+				if (!sig) return;
+				const next = (sig.state === 0) ? 1 : 0;
+				sig.state = next;
+				sendCmd('/?cmd=signalstate&signal=' + id + '&state=' + (next ? 'clear' : 'stop'));
+				renderSwitchboard();
+			});
+		});
+
+		el.querySelectorAll('[data-acc-toggle]').forEach(function (btn) {
+			btn.addEventListener('click', function () {
+				const id = parseInt(btn.getAttribute('data-acc-toggle'), 10);
+				const acc = state.accessories.find(function (a) { return a.id === id; });
+				if (!acc) return;
+				const next = (acc.state === 0) ? 1 : 0;
+				acc.state = next;
+				sendCmd('/?cmd=accessorystate&accessory=' + id + '&state=' + (next ? 'on' : 'off'));
+				renderSwitchboard();
+			});
+		});
+
+		el.querySelectorAll('[data-sb-route]').forEach(function (btn) {
+			btn.addEventListener('click', function () {
+				const id = parseInt(btn.getAttribute('data-sb-route'), 10);
+				sendCmd('/?cmd=routeexecute&route=' + id);
+			});
+		});
+
+		el.querySelectorAll('[data-sbg-run]').forEach(function (btn) {
+			btn.addEventListener('click', function () {
+				const gid = btn.getAttribute('data-sbg-run');
+				const grp = state.sbGroups.find(function (g) { return g.id === gid; });
+				if (grp) executeSbGroup(grp);
+			});
+		});
+
+		el.querySelectorAll('[data-sbg-del]').forEach(function (btn) {
+			btn.addEventListener('click', function () {
+				const gid = btn.getAttribute('data-sbg-del');
+				state.sbGroups = state.sbGroups.filter(function (g) { return g.id !== gid; });
+				saveSbGroups();
+				renderSwitchboard();
+			});
+		});
+	}
+
 	function setActiveTab(tab) {
 		if (['control', 'address', 'layout', 'more'].indexOf(tab) === -1) tab = 'control';
 		state.activeTab = tab;
@@ -1357,7 +1897,8 @@
 			app.querySelectorAll('.rc-cockpit-pill').forEach(function (b) {
 				const k = b.getAttribute('data-pane');
 				if (k === 'more') b.classList.toggle('active', state.cockpitMoreOpen);
-				else b.classList.toggle('active', !state.cockpitMoreOpen && !!state.cockpit[k]);
+				else if (k === 'center') b.classList.toggle('active', !state.cockpitMoreOpen && !!state.cockpit.center && state.centerView === 'layout');
+				else if (k === 'switchboard') b.classList.toggle('active', !state.cockpitMoreOpen && !!state.cockpit.center && state.centerView === 'switchboard');
 			});
 
 			if (state.cockpitMoreOpen) {
@@ -1367,7 +1908,7 @@
 			} else {
 				const parts = [];
 				if (state.cockpit.left) { parts.push('L'); pLeft.classList.add('cockpit-visible'); renderLocoPane('left'); }
-				if (state.cockpit.center) { parts.push('C'); pCenter.classList.add('cockpit-visible'); }
+				if (state.cockpit.center) { parts.push('C'); pCenter.classList.add('cockpit-visible'); applyCenterSubView(); }
 				if (state.cockpit.right) { parts.push('R'); pRight.classList.add('cockpit-visible'); renderLocoPane('right'); }
 				ws.setAttribute('data-layout', parts.join('-') || 'L');
 			}
@@ -1383,6 +1924,7 @@
 				renderLocoPane('left');
 			} else if (state.activeTab === 'layout') {
 				pCenter.classList.add('mobile-active');
+				applyCenterSubView();
 			} else if (state.activeTab === 'more') {
 				pMore.classList.add('mobile-active');
 				renderMorePane();
@@ -2466,6 +3008,10 @@
 				}
 				state.controls = Array.isArray(data.controls) ? data.controls : [];
 				state.locos = Array.isArray(data.locos) ? data.locos : [];
+				state.switches = Array.isArray(data.switches) ? data.switches : [];
+				state.signals = Array.isArray(data.signals) ? data.signals : [];
+				state.accessories = Array.isArray(data.accessories) ? data.accessories : [];
+				state.routes = Array.isArray(data.routes) ? data.routes : [];
 				updateConnectionHeader();
 				updateBoosterButtons();
 				if (state.uiMode === 'modern') {
@@ -2582,9 +3128,43 @@
 					return;
 				}
 
-				// Automatisch neue/geaenderte Loks (inkl. neu erkannter mfx-Loks!) & Mehrfachtraktionen sofort laden
-				if (map.command === 'locosettings' || map.command === 'locodelete' || map.command === 'multipleunitsettings' || map.command === 'multipleunitdelete') {
+				// Automatisch neue/geaenderte Loks, Weichen, Signale, Zubehoer & Fahrstrassen sofort laden
+				if (map.command === 'locosettings' || map.command === 'locodelete'
+					|| map.command === 'multipleunitsettings' || map.command === 'multipleunitdelete'
+					|| map.command === 'switchsettings' || map.command === 'switchdelete'
+					|| map.command === 'signalsettings' || map.command === 'signaldelete'
+					|| map.command === 'accessorysettings' || map.command === 'accessorydelete'
+					|| map.command === 'routesettings' || map.command === 'routedelete') {
 					refreshUiStatus();
+					return;
+				}
+
+				// Live-Sync fuer Schaltpult (Weichen, Signale, Zubehoer)
+				if (map.command === 'switchstate' && map.switch !== undefined) {
+					const swId = parseInt(map.switch, 10);
+					const sw = state.switches.find(function (s) { return s.id === swId; });
+					if (sw) {
+						sw.state = (map.state === 'turnout' || map.state === '0') ? 0 : ((map.state === 'third' || map.state === '2') ? 2 : 1);
+						if (state.uiMode === 'modern' && state.centerView === 'switchboard') renderSwitchboard();
+					}
+					return;
+				}
+				if (map.command === 'signalstate' && map.signal !== undefined) {
+					const sigId = parseInt(map.signal, 10);
+					const sig = state.signals.find(function (s) { return s.id === sigId; });
+					if (sig) {
+						sig.state = (map.state === 'stop' || map.state === '0') ? 0 : 1;
+						if (state.uiMode === 'modern' && state.centerView === 'switchboard') renderSwitchboard();
+					}
+					return;
+				}
+				if (map.command === 'accessorystate' && map.accessory !== undefined) {
+					const accId = parseInt(map.accessory, 10);
+					const acc = state.accessories.find(function (a) { return a.id === accId; });
+					if (acc) {
+						acc.state = (map.state === 'off' || map.state === '0') ? 0 : 1;
+						if (state.uiMode === 'modern' && state.centerView === 'switchboard') renderSwitchboard();
+					}
 					return;
 				}
 
