@@ -6,8 +6,9 @@ Dieser Ordner enthält alle Skripte und Vorlagen für **Phase 4** (AppImage, `Ap
 
 | Datei | Zweck |
 |---|---|
-| `build-appimage.sh` | Kompiliert RailControl und erstellt ein portables AppImage (`x86_64` oder `aarch64`) unter `dist/`. |
-| `build-appimage-aarch64-docker.sh` | Baut das `aarch64`-AppImage für Raspberry Pi OS Lite (64-Bit) auf einem `x86_64`-PC per Docker/Podman. |
+| `build-appimage.sh` | Kompiliert RailControl und erstellt ein portables AppImage (`x86_64`, `aarch64` oder `armhf`) unter `dist/` (inkl. `-static-libstdc++` und `GLIBC`-Check). |
+| `build-appimage-portable.sh` | Baut hoch-kompatible AppImages im **Debian-11-Container (`glibc 2.31`)** für ältere & aktuelle Distros sowie **Raspberry Pi 3 (32-Bit `armhf` & 64-Bit `aarch64`)** und `x86_64`. |
+| `build-appimage-aarch64-docker.sh` | Kurz-Wrapper für `./scripts/build-appimage-portable.sh aarch64`. |
 | `appimage/AppRun` | Intelligentes Startskript im AppImage: nutzt `~/.config/railcontrol/`, erkennt GUI (`zenity`) vs. Headless (`--headless`), prüft `dialout`-Rechte. |
 | `appimage/railcontrol.desktop` | Desktop-Eintrag für das AppImage. |
 | `appimage/railcontrol.svg` | Vektor-Icon für das AppImage. |
@@ -43,12 +44,25 @@ Ergebnis: `dist/RailControl-<version>-<arch>.AppImage`
 
 ---
 
-## 2. `aarch64`-AppImage für Raspberry Pi auf einem x86_64-PC bauen
+## 2. Kompatible AppImages für ältere Distros & Raspberry Pi 3 (32-Bit & 64-Bit) bauen
 
-Benötigt Docker oder Podman mit `linux/arm64`-Unterstützung (`qemu-user-static` / `binfmt`):
+> **Wichtig für Portabilität:** Ein direkt auf Arch Linux (oder sehr neuen Distros mit `glibc 2.42`) gebautes AppImage startet nicht auf älteren Systemen wie Ubuntu 22.04/24.04 oder Debian 11/12.  
+> Mit `build-appimage-portable.sh` wird in **Debian 11 Bullseye (`glibc 2.31`)** inkl. `-static-libstdc++` gebaut – das Ergebnis läuft ab **Ubuntu 20.04 LTS**, **Debian 11/12/13**, **Linux Mint 20+**, **Arch**, **Fedora** sowie **Raspberry Pi OS Bullseye/Bookworm (32-Bit & 64-Bit)**!
+
+Benötigt Docker oder Podman (für `aarch64` / `armhf` auf x86_64 zusätzlich `qemu-user-static` / `binfmt`):
 
 ```bash
-./scripts/build-appimage-aarch64-docker.sh
+# Linux PC / Laptop (x86_64, ab glibc 2.31)
+./scripts/build-appimage-portable.sh x86_64
+
+# Raspberry Pi 3 / 4 / 5 (64-Bit Raspberry Pi OS Lite)
+./scripts/build-appimage-portable.sh aarch64
+
+# Raspberry Pi 3 / 2 / 4 (32-Bit Raspberry Pi OS Lite)
+./scripts/build-appimage-portable.sh armhf
+
+# Alle 3 Architekturen auf einmal bauen
+./scripts/build-appimage-portable.sh all
 ```
 
 ---

@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Baut RailControl und verpackt es als portables AppImage (x86_64 oder aarch64).
+# Baut RailControl und verpackt es als portables AppImage (x86_64, aarch64 oder armhf).
 # Verwendung:
 #   ./scripts/build-appimage.sh [--skip-build] [--no-bundle-libs] [--output-dir=dist]
 #
 # Umgebungsvariablen:
-#   ARCH               Zielarchitektur (Standard: uname -m, z. B. x86_64 oder aarch64)
+#   ARCH               Zielarchitektur (Standard: uname -m; x86_64, aarch64 oder armhf fuer Pi 3 32-Bit)
 #   APPIMAGETOOL       Pfad zu appimagetool (wird sonst automatisch nach build/tools/ geladen)
 #   JOBS               Anzahl paralleler Build-Jobs (Standard: nproc)
 
@@ -17,8 +17,9 @@ ARCH="${ARCH:-$(uname -m)}"
 case "${ARCH}" in
 	x86_64|amd64) ARCH="x86_64" ;;
 	aarch64|arm64) ARCH="aarch64" ;;
+	armhf|armv7l|armv7|arm) ARCH="armhf" ;;
 	*)
-		echo "Fehler: Nicht unterstuetzte Architektur '${ARCH}' (erwartet: x86_64 oder aarch64)." >&2
+		echo "Fehler: Nicht unterstuetzte Architektur '${ARCH}' (erwartet: x86_64, aarch64 oder armhf)." >&2
 		exit 1
 		;;
 esac
@@ -74,12 +75,14 @@ mkdir -p "${BUILD_DIR}" "${OUTPUT_DIR}" "${TOOLS_DIR}"
 
 echo "==> RailControl AppImage Build (${VERSION} / ${ARCH})"
 
-# 1. RailControl kompilieren (INSTALL_IN_PLACE=ON fuer ./html, -DNOUPDATECHECK fuer Offline-WLAN, -Os -flto fuer schlankes Binary)
+# 1. RailControl kompilieren (INSTALL_IN_PLACE=ON fuer ./html, -DNOUPDATECHECK fuer Offline-WLAN,
+#    -Os -flto fuer schlankes Binary, -static-libstdc++/-static-libgcc fuer Distro-Portabilitaet)
 if [ "${SKIP_BUILD}" -eq 0 ]; then
 	echo "==> Kompiliere RailControl (CMake Release -Os -flto -DNOUPDATECHECK, ${JOBS} Jobs)..."
 	cmake -S "${ROOT_DIR}" -B "${BUILD_DIR}/cmake" \
 		-DCMAKE_BUILD_TYPE=Release \
 		-DCMAKE_CXX_FLAGS_RELEASE="-Os -DNDEBUG -DNOUPDATECHECK -flto" \
+		-DCMAKE_EXE_LINKER_FLAGS="-static-libstdc++ -static-libgcc" \
 		-DINSTALL_IN_PLACE=ON
 	cmake --build "${BUILD_DIR}/cmake" --target railcontrol -j "${JOBS}"
 fi
@@ -176,6 +179,19 @@ echo "==> Erzeuge AppImage: ${OUT_FILE}"
 # APPIMAGE_EXTRACT_AND_RUN=1 erlaubt den Bau auch in Containern ohne FUSE
 ARCH="${ARCH}" APPIMAGE_EXTRACT_AND_RUN=1 "${APPIMAGETOOL}" "${APPDIR}" "${OUT_FILE}"
 chmod +x "${OUT_FILE}"
+
+# 6. Kompatibilitaets-Check: maximale GLIBC-Anforderung anzeigen
+if command -v readelf >/dev/null 2>&1; then
+	MAX_GLIBC="$(readelf -V "${APPDIR}/usr/bin/railcontrol" 2>/dev/null | grep -oE 'GLIBC_[0-9.]+' | sort -Vu | tail -n 1 || true)"
+	if [ -n "${MAX_GLIBC}" ]; then
+		echo "==> Benoetigte GLIBC-Version: ${MAX_GLIBC}"
+		if [ "$(printf '%s\nGLIBC_2.35\n' "${MAX_GLIBC}" | sort -V | tail -n 1)" != "GLIBC_2.35" ]; then
+			echo "    WARNUNG: ${MAX_GLIBC} ist neuer als Ubuntu 22.04 / Debian 12!"
+			echo "    Fuer maximale Kompatibilitaet auf aelteren Distros bitte bauen mit:"
+			echo "      ./scripts/build-appimage-portable.sh ${ARCH}"
+		fi
+	fi
+fi
 
 echo ""
 echo "==> Fertig! AppImage erstellt unter:"
