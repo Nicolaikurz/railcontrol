@@ -74,11 +74,12 @@ mkdir -p "${BUILD_DIR}" "${OUTPUT_DIR}" "${TOOLS_DIR}"
 
 echo "==> RailControl AppImage Build (${VERSION} / ${ARCH})"
 
-# 1. RailControl kompilieren (mit INSTALL_IN_PLACE=ON fuer HTML_DATA_PATH="./html")
+# 1. RailControl kompilieren (INSTALL_IN_PLACE=ON fuer ./html, -DNOUPDATECHECK fuer Offline-WLAN, -Os -flto fuer schlankes Binary)
 if [ "${SKIP_BUILD}" -eq 0 ]; then
-	echo "==> Kompiliere RailControl (CMake Release, ${JOBS} Jobs)..."
+	echo "==> Kompiliere RailControl (CMake Release -Os -flto -DNOUPDATECHECK, ${JOBS} Jobs)..."
 	cmake -S "${ROOT_DIR}" -B "${BUILD_DIR}/cmake" \
 		-DCMAKE_BUILD_TYPE=Release \
+		-DCMAKE_CXX_FLAGS_RELEASE="-Os -DNDEBUG -DNOUPDATECHECK -flto" \
 		-DINSTALL_IN_PLACE=ON
 	cmake --build "${BUILD_DIR}/cmake" --target railcontrol -j "${JOBS}"
 fi

@@ -1914,13 +1914,27 @@
 					if (idx > 0) map[pair.slice(0, idx)] = pair.slice(idx + 1);
 				});
 
+				// Live-Telemetrie per SSE (ersetzt 3s HTTP-Polling!)
+				if (map.command === 'telemetry') {
+					state.telemetry = {
+						hasVoltage: map.v !== undefined,
+						voltage: map.v !== undefined ? parseFloat(map.v) : 0,
+						hasCurrent: map.c !== undefined,
+						current: map.c !== undefined ? parseFloat(map.c) : 0,
+						hasTemp: map.t !== undefined,
+						temp: map.t !== undefined ? parseFloat(map.t) : 0
+					};
+					updateTelemetryHeader();
+					return;
+				}
+
 				// Automatisch neue/geaenderte Loks (inkl. neu erkannter mfx-Loks!) sofort laden
 				if (map.command === 'locosettings' || map.command === 'locodelete') {
 					refreshUiStatus();
 					return;
 				}
 
-				// Live-Sync fuer Geschwindigkeit, Richtung & Funktionen (z. B. von MS2)
+				// Live-Sync fuer Geschwindigkeit, Richtung & Funktionen mit gezielten DOM-Updates (ohne komplettes Re-Render)
 				if (map.command === 'locospeed' || map.command === 'locoorientation' || map.command === 'locofunction') {
 					const locoId = parseInt(map.loco, 10);
 					const loco = state.locos.find(function (l) { return l.id === locoId; });
@@ -1936,8 +1950,34 @@
 							if (fnObj) fnObj.state = fnOn;
 						}
 						if (state.uiMode === 'modern') {
-							if (state.slots.left.mode === 'loco' && state.slots.left.locoId === locoId) renderLocoPane('left');
-							if (state.slots.right.mode === 'loco' && state.slots.right.locoId === locoId) renderLocoPane('right');
+							['left', 'right'].forEach(function (slotName) {
+								if (state.slots[slotName].mode !== 'loco' || state.slots[slotName].locoId !== locoId) return;
+								const prefix = 'rc-' + slotName + '-';
+								const pane = document.getElementById('rc-pane-' + slotName);
+								if (!pane) return;
+								if (map.command === 'locospeed') {
+									const maxS = loco.maxSpeed || 1000;
+									const pct = Math.round((loco.speed / maxS) * 100);
+									const sl = document.getElementById(prefix + 'slider');
+									if (sl) { sl.value = String(loco.speed); sl.style.setProperty('--rc-pct', pct + '%'); }
+									const pEl = document.getElementById(prefix + 'pct');
+									if (pEl) pEl.textContent = pct + '%';
+									const rEl = document.getElementById(prefix + 'raw');
+									if (rEl) rEl.textContent = String(loco.speed);
+									pane.querySelectorAll('.rc-step-btn').forEach(function (b) {
+										const sv = parseInt(b.getAttribute('data-speed'), 10);
+										b.classList.toggle('active', (sv === 0 && loco.speed === 0) || (sv > 0 && Math.abs(loco.speed - sv) <= 15));
+									});
+								} else if (map.command === 'locoorientation') {
+									const rev = document.getElementById(prefix + 'rev');
+									const fwd = document.getElementById(prefix + 'fwd');
+									if (rev) rev.classList.toggle('active', loco.orientation === 0);
+									if (fwd) fwd.classList.toggle('active', loco.orientation === 1);
+								} else if (map.command === 'locofunction' && map.function !== undefined) {
+									const fnBtn = pane.querySelector('.rc-func-btn[data-fn="' + parseInt(map.function, 10) + '"]');
+									if (fnBtn) fnBtn.classList.toggle('active', map.on === 'true' || map.on === '1');
+								}
+							});
 						}
 					}
 					return;
@@ -1967,24 +2007,6 @@
 		buildShell();
 		observeNativeUpdates();
 		setUiMode(state.uiMode);
-
-		// Telemetrie (Spannung/Strom/Temp) auf Desktop/Tablet alle 3s leichtgewichtig aktualisieren
-		setInterval(function () {
-			if (state.uiMode !== 'modern' || !isDesktopOrTablet()) return;
-			fetch('/?cmd=uistatus', { cache: 'no-store' })
-				.then(function (r) { return r.text(); })
-				.then(function (text) {
-					const start = text.indexOf('{');
-					const end = text.lastIndexOf('}');
-					if (start === -1 || end === -1 || end < start) return;
-					const data = JSON.parse(text.slice(start, end + 1));
-					if (data.telemetry) {
-						state.telemetry = data.telemetry;
-						updateTelemetryHeader();
-					}
-				})
-				.catch(function () {});
-		}, 3000);
 	}
 
 	if (document.readyState === 'loading') {

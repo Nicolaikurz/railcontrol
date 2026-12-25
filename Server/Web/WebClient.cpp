@@ -20,11 +20,14 @@ along with RailControl; see the file LICENCE. If not see
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>		//memset
 #include <ctime>
 #include <fstream>
+#include <iomanip>
+#include <locale>
 #include <netinet/in.h>
 #include <signal.h>
 #include <sstream>
@@ -744,10 +747,14 @@ namespace Server { namespace Web
 			sendUpdateError = server.UpdateAvailable();
 		}
 		const std::chrono::steady_clock::time_point updateErrorTime = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+		std::chrono::steady_clock::time_point nextTelemetryTime = std::chrono::steady_clock::now();
+		Manager::TelemetryData lastTelemetry;
+		bool telemetrySentOnce = false;
 
 		while(run)
 		{
-			if ((sendUpdateError) && (std::chrono::steady_clock::now() >= updateErrorTime))
+			const std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now();
+			if ((sendUpdateError) && (now >= updateErrorTime))
 			{
 				sendUpdateError = false;
 				const string error = string("data: command=error;status=") + Languages::GetText(Languages::TextRailControlUpdateAvailable) + "\r\n\r\n";
@@ -758,12 +765,44 @@ namespace Server { namespace Web
 				}
 			}
 
+			// Gleisbox-Telemetrie (Spannung/Strom/Temp) alle 2s nur bei Aenderung per SSE pushen
+			if (now >= nextTelemetryTime)
+			{
+				nextTelemetryTime = now + std::chrono::seconds(2);
+				const Manager::TelemetryData cur = manager.GetTelemetry();
+				if (cur.hasVoltage || cur.hasCurrent || cur.hasTemp)
+				{
+					const bool changed = !telemetrySentOnce
+						|| (cur.hasVoltage != lastTelemetry.hasVoltage)
+						|| (cur.hasCurrent != lastTelemetry.hasCurrent)
+						|| (cur.hasTemp != lastTelemetry.hasTemp)
+						|| (std::fabs(cur.voltageV - lastTelemetry.voltageV) >= 0.05)
+						|| (std::fabs(cur.currentA - lastTelemetry.currentA) >= 0.01)
+						|| (std::fabs(cur.tempC - lastTelemetry.tempC) >= 1.0);
+					if (changed)
+					{
+						telemetrySentOnce = true;
+						lastTelemetry = cur;
+						std::ostringstream oss;
+						oss.imbue(std::locale::classic());
+						oss << "data: command=telemetry";
+						if (cur.hasVoltage) oss << ";v=" << std::fixed << std::setprecision(1) << cur.voltageV;
+						if (cur.hasCurrent) oss << ";c=" << std::fixed << std::setprecision(2) << cur.currentA;
+						if (cur.hasTemp) oss << ";t=" << std::fixed << std::setprecision(0) << cur.tempC;
+						oss << "\r\n\r\n";
+						ret = connection->Send(oss.str());
+						if (ret < 0)
+						{
+							return;
+						}
+					}
+				}
+			}
+
 			string s;
-			bool ok = server.NextUpdate(updateID, s);
+			bool ok = server.WaitForNextUpdate(updateID, s, run);
 			if (!ok)
 			{
-				// FIXME: use signaling instead of sleep
-				Utils::Utils::SleepForMilliseconds(20);
 				continue;
 			}
 
