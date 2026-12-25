@@ -104,7 +104,18 @@ namespace Hardware { namespace Protocols
 				if (!verifySent && manager->Booster() == BoosterStateGo)
 				{
 					Wait(1);
-					VerifyAllMfxLocos();
+					if (manager->LocoMfxUidsSids(controlID).empty())
+					{
+						// Frische DB ohne gespeicherte mfx-Loks: neuen mfx-Neuanmeldezaehler an die Gleisbox senden,
+						// damit sich bereits frueher gebundene mfx-Loks sofort neu melden.
+						mfxCounter = static_cast<MfxCounter>((time(nullptr) & 0x7FFF) + 1);
+						IncrementMfxCounter();
+						Utils::Utils::SleepForMilliseconds(200);
+					}
+					else
+					{
+						VerifyAllMfxLocos();
+					}
 					SendMfxDiscovery();
 					verifySent = true;
 				}
