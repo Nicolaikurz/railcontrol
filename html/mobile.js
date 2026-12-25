@@ -554,7 +554,13 @@
 					if (state.cockpitMoreOpen) renderMorePane();
 					return;
 				}
-				state.cockpitMoreOpen = false;
+				// Wenn wir aus "Mehr / CV" zurueckwechseln: nur die Ansicht wiederherstellen,
+				// ohne die aktiven Spalten (Lok Links / Gleisplan / Lok Rechts) zu veraendern!
+				if (state.cockpitMoreOpen) {
+					state.cockpitMoreOpen = false;
+					applyLayout();
+					return;
+				}
 				state.cockpit.custom = true;
 				state.cockpit[pane] = !state.cockpit[pane];
 				if (!state.cockpit.left && !state.cockpit.center && !state.cockpit.right) {
