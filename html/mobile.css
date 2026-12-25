@@ -2388,6 +2388,87 @@ body.rc-modern-ui .rc-workspace {
 	margin-bottom: 8px;
 }
 
+/* Kompakte Aktionen unter Direkt-Adresse + Speichern-Modal */
+.rc-direct-actions {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	padding-top: 10px;
+	border-top: 1px solid var(--rc-border);
+}
+
+.rc-modal-backdrop {
+	position: fixed;
+	inset: 0;
+	z-index: 1500;
+	background: rgba(3, 7, 18, 0.72);
+	backdrop-filter: blur(4px);
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	padding: 16px;
+}
+
+.rc-modal-box {
+	width: min(380px, 94vw);
+	background: var(--rc-card);
+	border: 1px solid var(--rc-border-strong);
+	border-radius: var(--rc-radius);
+	padding: 18px;
+	box-shadow: 0 24px 60px rgba(0, 0, 0, 0.75);
+}
+
+.rc-modal-title {
+	margin: 0 0 4px 0;
+	font-size: 17px;
+	font-weight: 700;
+	color: #ffffff;
+}
+
+.rc-modal-sub {
+	font-size: 13px;
+	color: var(--rc-text-muted);
+	margin-bottom: 12px;
+}
+
+.rc-modal-box .rc-input {
+	background-color: var(--rc-bg-elevated);
+	color: var(--rc-text);
+	border: 1px solid var(--rc-border);
+	border-radius: var(--rc-radius-sm);
+	padding: 10px 12px;
+	font-size: 15px;
+	width: 100%;
+	box-sizing: border-box;
+	outline: none;
+}
+
+.rc-modal-box .rc-input:focus {
+	border-color: var(--rc-accent);
+}
+
+.rc-modal-box .rc-btn-primary,
+.rc-modal-box .rc-btn-secondary {
+	width: 100%;
+	border-radius: var(--rc-radius-sm);
+	padding: 11px 14px;
+	font-size: 14px;
+	font-weight: 700;
+	cursor: pointer;
+}
+
+.rc-modal-box .rc-btn-primary {
+	background: linear-gradient(135deg, var(--rc-accent), var(--rc-accent-2));
+	border: none;
+	color: #ffffff;
+}
+
+.rc-modal-box .rc-btn-secondary {
+	background: var(--rc-card-inner);
+	border: 1px solid var(--rc-border);
+	color: var(--rc-text);
+}
+
 .rc-func-scroll {
 	flex: 1 1 0;
 	min-height: 0;

@@ -141,7 +141,11 @@
 			discoverWarn: 'Hinweis: Für DCC & MM darf sich nur eine einzelne Lok auf dem Gleis befinden (alle anderen Loks vorher herunternehmen)! Bei mfx werden mehrere Loks automatisch nacheinander erkannt.',
 			discoverDcc: 'DCC erkennen',
 			discoverMm: 'MM erkennen',
+			discoverAll: 'Lok erkennen',
 			discoverMfx: 'mfx suchen',
+			discoverNotFound: 'Keine DCC/MM-Lok gefunden (steht genau 1 Lok auf dem Gleis?).',
+			discoverSingleTip: 'Hinweis: Bei „Lok erkennen“ (DCC/MM) darf nur 1 Lok auf dem Gleis stehen. „mfx suchen“ erkennt mehrere Loks gleichzeitig.',
+			cancelBtn: 'Abbrechen',
 			discoverSearching: 'Suche läuft – bitte kurz warten...',
 			discoverFound: 'Lok erkannt',
 			multiUnitBadge: 'Traktion',
@@ -290,7 +294,11 @@
 			discoverWarn: 'Note: For DCC & MM, only ONE single locomotive may be on the track (remove all other locos first)! For mfx, multiple locos are detected automatically one after another.',
 			discoverDcc: 'Detect DCC',
 			discoverMm: 'Detect MM',
+			discoverAll: 'Detect Loco',
 			discoverMfx: 'Scan mfx',
+			discoverNotFound: 'No DCC/MM loco detected (is only 1 loco on the track?).',
+			discoverSingleTip: 'Note: For "Detect Loco" (DCC/MM), only 1 loco may be on the track. "Scan mfx" detects multiple locos automatically.',
+			cancelBtn: 'Cancel',
 			discoverSearching: 'Searching – please wait...',
 			discoverFound: 'Loco detected',
 			multiUnitBadge: 'Consist',
@@ -439,7 +447,11 @@
 			discoverWarn: 'Nota: Para DCC y MM solo puede haber UNA locomotora en la vía (retira las demás antes). Con mfx se detectan varias automáticamente.',
 			discoverDcc: 'Detectar DCC',
 			discoverMm: 'Detectar MM',
+			discoverAll: 'Detectar loco',
 			discoverMfx: 'Buscar mfx',
+			discoverNotFound: 'No se encontró ninguna loco DCC/MM (¿hay solo 1 loco en la vía?).',
+			discoverSingleTip: 'Nota: Para "Detectar loco" (DCC/MM) solo puede haber 1 loco en la vía. "Buscar mfx" detecta varias automáticamente.',
+			cancelBtn: 'Cancelar',
 			discoverSearching: 'Buscando – espera un momento...',
 			discoverFound: 'Locomotora detectada',
 			multiUnitBadge: 'Tracción',
@@ -1889,31 +1901,15 @@
 			'    <button type="button" id="' + prefix + 'drev" class="rc-dir-btn' + (slot.orientation === 0 ? ' active' : '') + '">&lsaquo; ' + escapeHtml(t('reverse')) + '</button>',
 			'    <button type="button" id="' + prefix + 'dfwd" class="rc-dir-btn' + (slot.orientation === 1 ? ' active' : '') + '">' + escapeHtml(t('forward')) + ' &rsaquo;</button>',
 			'  </div>',
-			'  <div class="rc-func-grid">' + funcsHtml + '</div>',
-			'</div>',
-			'<div class="rc-card" style="padding:10px 12px;">',
-			'  <details class="rc-log-details">',
-			'    <summary><span>&#128269; ' + escapeHtml(t('discoverTitle')) + '</span><span style="color:var(--rc-text-muted);">&#9662;</span></summary>',
-			'    <div style="margin-top:10px;">',
-			'      <div class="rc-discover-warn">&#9888; ' + escapeHtml(t('discoverWarn')) + '</div>',
-			'      <div class="rc-proto-grid" style="margin-bottom:4px;">',
-			'        <button type="button" class="rc-proto-btn" data-discover="DCC">' + escapeHtml(t('discoverDcc')) + '</button>',
-			'        <button type="button" class="rc-proto-btn" data-discover="MM">' + escapeHtml(t('discoverMm')) + '</button>',
-			'        <button type="button" class="rc-proto-btn" data-discover="mfx">' + escapeHtml(t('discoverMfx')) + '</button>',
-			'      </div>',
-			'      <div id="' + prefix + 'discover-fb" class="rc-feedback-msg">' + escapeHtml(state.discoverStatus) + '</div>',
+			'  <div class="rc-func-grid" style="margin-bottom:12px;">' + funcsHtml + '</div>',
+			'  <div class="rc-direct-actions">',
+			'    <button type="button" id="' + prefix + 'open-save-modal" class="rc-btn-primary">&#128190; ' + escapeHtml(t('saveLocoBtn')) + '</button>',
+			'    <div class="rc-dir-grid" style="margin-bottom:0;">',
+			'      <button type="button" id="' + prefix + 'discover-auto" class="rc-btn-secondary" style="text-align:center;" title="' + escapeHtml(t('discoverSingleTip')) + '">&#128269; ' + escapeHtml(t('discoverAll')) + '</button>',
+			'      <button type="button" id="' + prefix + 'discover-mfx" class="rc-btn-secondary" style="text-align:center;">&#9889; ' + escapeHtml(t('discoverMfx')) + '</button>',
 			'    </div>',
-			'  </details>',
-			'</div>',
-			'<div class="rc-card" style="padding:10px 12px;">',
-			'  <details class="rc-log-details">',
-			'    <summary><span>&#128190; ' + escapeHtml(t('saveLocoTitle')) + '</span><span style="color:var(--rc-text-muted);">&#9662;</span></summary>',
-			'    <div style="margin-top:10px;">',
-			'      <input type="text" id="' + prefix + 'save-name" class="rc-input" placeholder="' + escapeHtml(t('saveLocoPlaceholder')) + '" style="margin-bottom:8px;">',
-			'      <button type="button" id="' + prefix + 'save-btn" class="rc-btn-primary">' + escapeHtml(t('saveLocoBtn')) + '</button>',
-			'      <div id="' + prefix + 'save-fb" class="rc-feedback-msg"></div>',
-			'    </div>',
-			'  </details>',
+			'    <div id="' + prefix + 'discover-fb" class="rc-feedback-msg"' + (state.discoverStatus ? '' : ' style="display:none;"') + '>' + escapeHtml(state.discoverStatus) + '</div>',
+			'  </div>',
 			'</div>'
 		].join('\n');
 
@@ -2000,28 +1996,46 @@
 			});
 		});
 
-		container.querySelectorAll('[data-discover]').forEach(function (btn) {
-			btn.addEventListener('click', function () {
-				const proto = btn.getAttribute('data-discover');
-				const controlId = getDefaultControlId(slot);
-				const fb = document.getElementById(prefix + 'discover-fb');
-				if (!controlId) {
-					state.discoverStatus = t('needControl');
-					if (fb) fb.textContent = state.discoverStatus;
+		function setDirectFb(msg) {
+			state.discoverStatus = msg;
+			const fb = document.getElementById(prefix + 'discover-fb');
+			if (fb) {
+				fb.textContent = msg;
+				fb.style.display = msg ? '' : 'none';
+			}
+		}
+
+		function getControlSingleProtocols(controlId) {
+			const ctrl = state.controls.find(function (c) { return c.id === controlId; });
+			const supported = [];
+			if (ctrl && Array.isArray(ctrl.protocols) && ctrl.protocols.length > 0) {
+				const names = ctrl.protocols.map(function (p) { return String(p.name || '').toUpperCase(); });
+				if (names.some(function (n) { return n.indexOf('DCC') !== -1; })) supported.push('DCC');
+				if (names.some(function (n) { return n.indexOf('MM') !== -1; })) supported.push('MM');
+			}
+			return supported.length > 0 ? supported : ['DCC', 'MM'];
+		}
+
+		document.getElementById(prefix + 'discover-auto').addEventListener('click', function () {
+			const controlId = getDefaultControlId(slot);
+			if (!controlId) {
+				setDirectFb(t('needControl'));
+				return;
+			}
+			const protos = getControlSingleProtocols(controlId);
+			let protoIdx = 0;
+
+			function runNextProto() {
+				if (protoIdx >= protos.length) {
+					setDirectFb(t('discoverNotFound'));
 					return;
 				}
-				state.discoverSlot = slotName;
-				state.discoverStatus = t('discoverSearching') + ' (' + proto + ')';
-				if (fb) fb.textContent = state.discoverStatus;
+				const proto = protos[protoIdx++];
+				setDirectFb(t('discoverSearching') + ' (' + proto + ')');
 				sendCmd('/?cmd=locodiscover&control=' + controlId + '&protocol=' + encodeURIComponent(proto));
-				// Kurzfristig alle 1s pollen bis Ergebnis kommt (max 10s)
 				let polls = 0;
 				const pollTimer = setInterval(function () {
 					polls += 1;
-					if (polls > 10) {
-						clearInterval(pollTimer);
-						return;
-					}
 					fetch('/?cmd=uistatus', { cache: 'no-store' })
 						.then(function (r) { return r.text(); })
 						.then(function (text) {
@@ -2032,51 +2046,107 @@
 							if (data.discovered && data.discovered.seq > state.lastDiscoverSeq && data.discovered.address > 0) {
 								clearInterval(pollTimer);
 								state.lastDiscoverSeq = data.discovered.seq;
-								slot.protocol = data.discovered.protocol || proto;
+								slot.protocol = (data.discovered.protocol === 'MM') ? 'MM' : 'DCC';
 								slot.address = data.discovered.address;
 								saveSlots();
 								state.discoverStatus = t('discoverFound') + ': ' + slot.protocol + ' #' + slot.address;
 								renderLocoPane(slotName);
+								return;
+							}
+							if (polls >= 5) {
+								clearInterval(pollTimer);
+								runNextProto();
 							}
 						})
-						.catch(function () {});
+						.catch(function () {
+							if (polls >= 5) {
+								clearInterval(pollTimer);
+								runNextProto();
+							}
+						});
 				}, 1000);
-			});
+			}
+			runNextProto();
 		});
 
-		document.getElementById(prefix + 'save-btn').addEventListener('click', function () {
+		document.getElementById(prefix + 'discover-mfx').addEventListener('click', function () {
 			const controlId = getDefaultControlId(slot);
-			const fb = document.getElementById(prefix + 'save-fb');
 			if (!controlId) {
-				fb.textContent = t('needControl');
+				setDirectFb(t('needControl'));
 				return;
 			}
-			const rawName = (document.getElementById(prefix + 'save-name').value || '').trim();
-			const name = rawName || ('Loco ' + slot.address + ' (' + slot.protocol + ')');
-			const protoId = protocolNameToId(slot.protocol);
-			const url = '/?cmd=locosave&loco=0'
-				+ '&name=' + encodeURIComponent(name)
-				+ '&control=' + controlId
-				+ '&protocol=' + protoId
-				+ '&address=' + slot.address
-				+ '&f0_type=1&f0_icon=32&f1_type=1&f1_icon=1&f2_type=1&f2_icon=1&f3_type=1&f3_icon=1&f4_type=1&f4_icon=1&f5_type=1&f5_icon=1&f6_type=1&f6_icon=1&f7_type=1&f7_icon=1';
-			fb.textContent = t('saving');
-			fetch(url, { cache: 'no-store' })
-				.then(function () {
-					fb.textContent = t('saved') + ': ' + name;
-					refreshUiStatus(function () {
-						const created = state.locos.find(function (l) {
-							return l.address === slot.address && l.controlId === controlId;
+			setDirectFb(t('discoverSearching') + ' (mfx)');
+			sendCmd('/?cmd=locodiscover&control=' + controlId + '&protocol=mfx');
+		});
+
+		document.getElementById(prefix + 'open-save-modal').addEventListener('click', function () {
+			const controlId = getDefaultControlId(slot);
+			if (!controlId) {
+				setDirectFb(t('needControl'));
+				return;
+			}
+			const existing = document.getElementById('rc-save-modal');
+			if (existing) existing.remove();
+
+			const modal = document.createElement('div');
+			modal.id = 'rc-save-modal';
+			modal.className = 'rc-modal-backdrop';
+			modal.innerHTML = [
+				'<div class="rc-modal-box">',
+				'  <h3 class="rc-modal-title">&#128190; ' + escapeHtml(t('saveLocoTitle')) + '</h3>',
+				'  <div class="rc-modal-sub">' + escapeHtml(slot.protocol) + ' #' + slot.address + '</div>',
+				'  <input type="text" id="rc-modal-loco-name" class="rc-input" placeholder="' + escapeHtml(t('saveLocoPlaceholder')) + '" style="margin-bottom:12px;">',
+				'  <div class="rc-dir-grid" style="margin-bottom:0;">',
+				'    <button type="button" id="rc-modal-cancel" class="rc-btn-secondary" style="text-align:center;">' + escapeHtml(t('cancelBtn')) + '</button>',
+				'    <button type="button" id="rc-modal-confirm" class="rc-btn-primary">' + escapeHtml(t('saveLocoBtn')) + '</button>',
+				'  </div>',
+				'</div>'
+			].join('\n');
+			document.body.appendChild(modal);
+
+			const nameInput = document.getElementById('rc-modal-loco-name');
+			if (nameInput) nameInput.focus();
+
+			function closeModal() { modal.remove(); }
+			function doSave() {
+				const rawName = (nameInput ? nameInput.value : '').trim();
+				const name = rawName || ('Loco ' + slot.address + ' (' + slot.protocol + ')');
+				const protoId = protocolNameToId(slot.protocol);
+				const url = '/?cmd=locosave&loco=0'
+					+ '&name=' + encodeURIComponent(name)
+					+ '&control=' + controlId
+					+ '&protocol=' + protoId
+					+ '&address=' + slot.address
+					+ '&f0_type=1&f0_icon=32&f1_type=1&f1_icon=1&f2_type=1&f2_icon=1&f3_type=1&f3_icon=1&f4_type=1&f4_icon=1&f5_type=1&f5_icon=1&f6_type=1&f6_icon=1&f7_type=1&f7_icon=1';
+				closeModal();
+				setDirectFb(t('saving'));
+				fetch(url, { cache: 'no-store' })
+					.then(function () {
+						setDirectFb(t('saved') + ': ' + name);
+						refreshUiStatus(function () {
+							const created = state.locos.find(function (l) {
+								return l.address === slot.address && l.controlId === controlId;
+							});
+							if (created) {
+								slot.locoId = created.id;
+								saveSlots();
+							}
 						});
-						if (created) {
-							slot.locoId = created.id;
-							saveSlots();
-						}
+					})
+					.catch(function () {
+						setDirectFb(t('saveError'));
 					});
-				})
-				.catch(function () {
-					fb.textContent = t('saveError');
+			}
+
+			modal.addEventListener('click', function (ev) { if (ev.target === modal) closeModal(); });
+			document.getElementById('rc-modal-cancel').addEventListener('click', closeModal);
+			document.getElementById('rc-modal-confirm').addEventListener('click', doSave);
+			if (nameInput) {
+				nameInput.addEventListener('keydown', function (ev) {
+					if (ev.key === 'Enter') doSave();
+					else if (ev.key === 'Escape') closeModal();
 				});
+			}
 		});
 
 		const gotoCvBtn = document.getElementById(prefix + 'goto-cv');
