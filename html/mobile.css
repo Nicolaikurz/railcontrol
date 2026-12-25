@@ -823,3 +823,90 @@ body.rc-modern-ui #infobox {
 .rc-go-btn:active {
 	transform: scale(0.97);
 }
+
+/* Phase 3: CV-Programmierung */
+.rc-cv-row {
+	display: grid;
+	grid-template-columns: 1fr 74px auto auto;
+	gap: 6px;
+	align-items: center;
+	padding: 8px 0;
+	border-bottom: 1px solid var(--rc-border);
+}
+
+.rc-cv-row:last-child {
+	border-bottom: none;
+}
+
+.rc-cv-info {
+	min-width: 0;
+}
+
+.rc-cv-num {
+	font-size: 14px;
+	font-weight: 700;
+	color: #38bdf8;
+}
+
+.rc-cv-desc {
+	font-size: 11px;
+	color: var(--rc-text-muted);
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.rc-cv-input {
+	background: var(--rc-bg-elevated);
+	color: var(--rc-text);
+	border: 1px solid var(--rc-border);
+	border-radius: 8px;
+	padding: 8px 6px;
+	font-size: 14px;
+	font-weight: 600;
+	text-align: center;
+	width: 100%;
+	box-sizing: border-box;
+}
+
+.rc-cv-btn {
+	appearance: none;
+	border: 1px solid var(--rc-border);
+	background: var(--rc-card-inner);
+	color: var(--rc-text);
+	border-radius: 8px;
+	padding: 8px 10px;
+	font-size: 12px;
+	font-weight: 700;
+	cursor: pointer;
+	white-space: nowrap;
+}
+
+.rc-cv-btn.write {
+	background: rgba(6, 182, 212, 0.2);
+	border-color: var(--rc-accent);
+	color: #e0f2fe;
+}
+
+.rc-cv-btn:disabled {
+	opacity: 0.4;
+	cursor: not-allowed;
+}
+
+.rc-cv-manual-grid {
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	gap: 8px;
+	margin-bottom: 10px;
+}
+
+.rc-cv-status {
+	margin-top: 10px;
+	padding: 9px 12px;
+	border-radius: 8px;
+	background: #0b1220;
+	border: 1px solid var(--rc-border);
+	font-size: 13px;
+	color: #38bdf8;
+	min-height: 18px;
+}

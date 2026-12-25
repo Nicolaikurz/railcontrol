@@ -20,6 +20,15 @@
 		'Funktion F5'
 	];
 
+	const STANDARD_CVS = [
+		{ cv: 1, name: 'Kurze Lokadresse', min: 1, max: 127 },
+		{ cv: 2, name: 'Anfahrspannung', min: 0, max: 255 },
+		{ cv: 3, name: 'Anfahrverzoegerung', min: 0, max: 255 },
+		{ cv: 4, name: 'Bremsverzoegerung', min: 0, max: 255 },
+		{ cv: 5, name: 'Hoechstgeschwindigkeit', min: 0, max: 255 },
+		{ cv: 29, name: 'Konfiguration', min: 0, max: 255 }
+	];
+
 	const state = {
 		uiMode: localStorage.getItem(STORAGE_UI_MODE) || 'modern',
 		activeTab: localStorage.getItem(STORAGE_TAB) || 'control',
@@ -29,6 +38,14 @@
 		locos: [],
 		selectedLocoId: parseInt(localStorage.getItem(STORAGE_LOCO) || '0', 10) || 0,
 		direct: loadDirectState(),
+		cv: {
+			mode: 1,         // 1 = DCC Programmiergleis, 2 = PoM Lok, 4 = MM Programmiergleis
+			address: 3,
+			manualCv: 1,
+			manualVal: 0,
+			values: {},
+			status: 'Bereit (Programmiergleis: Lesen & Schreiben, PoM: Schreiben auf Hauptgleis).'
+		},
 		speedTimer: null,
 		directSpeedTimer: null,
 		layoutMountedInModern: false
@@ -541,7 +558,11 @@
 			'  <input type="text" id="rc-save-name" class="rc-input" placeholder="Name (z. B. BR 41)" style="margin-bottom:10px;">',
 			'  <button type="button" id="rc-save-loco-btn" class="rc-btn-primary">Lok speichern</button>',
 			'  <div id="rc-save-feedback" class="rc-feedback-msg"></div>',
-			'</div>'
+			'</div>',
+			'<button type="button" id="rc-goto-cv-from-addr" class="rc-shortcut-banner">',
+			'  <span>CV-Programmierung (Programmiergleis / PoM) &ouml;ffnen</span>',
+			'  <span style="font-size:18px;color:var(--rc-text-muted);">&rsaquo;</span>',
+			'</button>'
 		].join('\n');
 
 		const ctrlSel = document.getElementById('rc-direct-control');
@@ -666,6 +687,54 @@
 					fb.textContent = 'Fehler beim Speichern.';
 				});
 		});
+
+		const cvJumpBtn = document.getElementById('rc-goto-cv-from-addr');
+		if (cvJumpBtn) {
+			cvJumpBtn.addEventListener('click', function () {
+				state.cv.address = d.address;
+				setActiveTab('more');
+				const cvDetails = document.getElementById('rc-cv-details');
+				if (cvDetails) {
+					cvDetails.open = true;
+					cvDetails.scrollIntoView({ behavior: 'smooth', block: 'start' });
+				}
+			});
+		}
+	}
+
+	function setCvStatus(msg) {
+		state.cv.status = msg;
+		const el = document.getElementById('rc-cv-status');
+		if (el) {
+			el.textContent = msg;
+		}
+	}
+
+	function sendCvRead(cvNum) {
+		const cid = getDirectControlId();
+		if (!cid) {
+			setCvStatus('Fehler: Keine Zentrale konfiguriert.');
+			return;
+		}
+		if (state.cv.mode !== 1) {
+			setCvStatus('Hinweis: Lesen wird im Modus Programmiergleis (DCC) unterstuetzt.');
+			return;
+		}
+		setCvStatus('Lese CV ' + cvNum + ' (Programmiergleis)...');
+		sendCmd('/?cmd=programread&control=' + cid + '&mode=' + state.cv.mode + '&address=' + state.cv.address + '&cv=' + cvNum);
+	}
+
+	function sendCvWrite(cvNum, cvVal) {
+		const cid = getDirectControlId();
+		if (!cid) {
+			setCvStatus('Fehler: Keine Zentrale konfiguriert.');
+			return;
+		}
+		const val = Math.max(0, Math.min(255, parseInt(cvVal, 10) || 0));
+		state.cv.values[cvNum] = val;
+		const modeLabel = state.cv.mode === 2 ? ('PoM Adresse ' + state.cv.address) : (state.cv.mode === 4 ? 'MM Programmiergleis' : 'DCC Programmiergleis');
+		setCvStatus('Schreibe CV ' + cvNum + ' = ' + val + ' (0x' + val.toString(16).toUpperCase().padStart(2, '0') + ') [' + modeLabel + ']...');
+		sendCmd('/?cmd=programwrite&control=' + cid + '&mode=' + state.cv.mode + '&address=' + state.cv.address + '&cv=' + cvNum + '&value=' + val);
 	}
 
 	function renderMoreTab() {
@@ -713,6 +782,43 @@
 			'  </div>',
 			'</div>',
 			'<div class="rc-card">',
+			'  <details class="rc-log-details" id="rc-cv-details">',
+			'    <summary><span>&#128295; CV-Programmierung (Basis)</span><span style="color:var(--rc-text-muted);">&#9662;</span></summary>',
+			'    <div style="margin-top:12px;">',
+			'      <div class="rc-section-label">Programmier-Modus</div>',
+			'      <div class="rc-proto-grid">',
+			'        <button type="button" class="rc-proto-btn' + (state.cv.mode === 1 ? ' active' : '') + '" data-cvmode="1">Prog-Gleis (DCC)</button>',
+			'        <button type="button" class="rc-proto-btn' + (state.cv.mode === 2 ? ' active' : '') + '" data-cvmode="2">PoM (Hauptgleis)</button>',
+			'        <button type="button" class="rc-proto-btn' + (state.cv.mode === 4 ? ' active' : '') + '" data-cvmode="4">Prog-Gleis (MM)</button>',
+			'      </div>',
+			(state.cv.mode === 2
+				? '      <div style="margin-bottom:12px;"><div class="rc-section-label">PoM Lok-Adresse</div><input type="number" id="rc-cv-pom-addr" class="rc-input" inputmode="numeric" min="1" max="10239" value="' + state.cv.address + '"></div>'
+				: ''),
+			'      <div class="rc-section-label">Standard-CVs (Schnellzugriff)</div>',
+			'      <div id="rc-cv-quick-list">' + STANDARD_CVS.map(function (item) {
+				const v = (state.cv.values[item.cv] !== undefined) ? state.cv.values[item.cv] : '';
+				const canRead = state.cv.mode === 1;
+				return '<div class="rc-cv-row">'
+					+ '<div class="rc-cv-info"><div class="rc-cv-num">CV ' + item.cv + '</div><div class="rc-cv-desc">' + escapeHtml(item.name) + '</div></div>'
+					+ '<input type="number" class="rc-cv-input" id="rc-cv-val-' + item.cv + '" inputmode="numeric" min="' + item.min + '" max="' + item.max + '" placeholder="—" value="' + v + '">'
+					+ '<button type="button" class="rc-cv-btn" data-cv-read="' + item.cv + '"' + (canRead ? '' : ' disabled') + '>Lesen</button>'
+					+ '<button type="button" class="rc-cv-btn write" data-cv-write="' + item.cv + '">Schreiben</button>'
+					+ '</div>';
+			}).join('') + '</div>',
+			'      <div class="rc-section-label" style="margin-top:14px;">Manuelle CV-Eingabe</div>',
+			'      <div class="rc-cv-manual-grid">',
+			'        <div><div class="rc-cv-desc" style="margin-bottom:4px;">CV-Nummer (1–1024)</div><input type="number" id="rc-cv-manual-num" class="rc-input" inputmode="numeric" min="1" max="1024" value="' + state.cv.manualCv + '"></div>',
+			'        <div><div class="rc-cv-desc" style="margin-bottom:4px;">Wert (0–255)</div><input type="number" id="rc-cv-manual-val" class="rc-input" inputmode="numeric" min="0" max="255" value="' + state.cv.manualVal + '"></div>',
+			'      </div>',
+			'      <div class="rc-dir-grid" style="margin-bottom:4px;">',
+			'        <button type="button" id="rc-cv-manual-read" class="rc-btn-secondary" style="text-align:center;"' + (state.cv.mode === 1 ? '' : ' disabled') + '>CV Lesen</button>',
+			'        <button type="button" id="rc-cv-manual-write" class="rc-btn-primary">CV Schreiben</button>',
+			'      </div>',
+			'      <div id="rc-cv-status" class="rc-cv-status">' + escapeHtml(state.cv.status) + '</div>',
+			'    </div>',
+			'  </details>',
+			'</div>',
+			'<div class="rc-card">',
 			'  <details class="rc-log-details" id="rc-log-details">',
 			'    <summary><span>System-Log anzeigen / ausblenden</span><span style="color:var(--rc-text-muted);">&#9662;</span></summary>',
 			'    <div id="rc-log-box" class="rc-log-box">' + escapeHtml(logText || 'Noch keine Log-Eintraege.') + '</div>',
@@ -740,6 +846,74 @@
 				}
 			});
 		});
+
+		// Phase 3: CV-Programmierung Event-Handler
+		panel.querySelectorAll('[data-cvmode]').forEach(function (btn) {
+			btn.addEventListener('click', function () {
+				state.cv.mode = parseInt(btn.getAttribute('data-cvmode'), 10) || 1;
+				const wasOpen = document.getElementById('rc-cv-details') && document.getElementById('rc-cv-details').open;
+				renderMoreTab();
+				if (wasOpen && document.getElementById('rc-cv-details')) {
+					document.getElementById('rc-cv-details').open = true;
+				}
+			});
+		});
+
+		const pomAddrInput = document.getElementById('rc-cv-pom-addr');
+		if (pomAddrInput) {
+			pomAddrInput.addEventListener('change', function () {
+				state.cv.address = Math.max(1, Math.min(10239, parseInt(pomAddrInput.value, 10) || 1));
+				pomAddrInput.value = String(state.cv.address);
+			});
+		}
+
+		panel.querySelectorAll('[data-cv-read]').forEach(function (btn) {
+			btn.addEventListener('click', function () {
+				sendCvRead(parseInt(btn.getAttribute('data-cv-read'), 10));
+			});
+		});
+
+		panel.querySelectorAll('[data-cv-write]').forEach(function (btn) {
+			btn.addEventListener('click', function () {
+				const cvNum = parseInt(btn.getAttribute('data-cv-write'), 10);
+				const input = document.getElementById('rc-cv-val-' + cvNum);
+				if (!input || input.value === '') {
+					setCvStatus('Bitte zuerst einen Wert (0–255) fuer CV ' + cvNum + ' eingeben.');
+					return;
+				}
+				sendCvWrite(cvNum, input.value);
+			});
+		});
+
+		const mNum = document.getElementById('rc-cv-manual-num');
+		const mVal = document.getElementById('rc-cv-manual-val');
+		if (mNum) {
+			mNum.addEventListener('change', function () {
+				state.cv.manualCv = Math.max(1, Math.min(1024, parseInt(mNum.value, 10) || 1));
+				mNum.value = String(state.cv.manualCv);
+			});
+		}
+		if (mVal) {
+			mVal.addEventListener('change', function () {
+				state.cv.manualVal = Math.max(0, Math.min(255, parseInt(mVal.value, 10) || 0));
+				mVal.value = String(state.cv.manualVal);
+			});
+		}
+		const mRead = document.getElementById('rc-cv-manual-read');
+		if (mRead) {
+			mRead.addEventListener('click', function () {
+				state.cv.manualCv = Math.max(1, Math.min(1024, parseInt(mNum.value, 10) || 1));
+				sendCvRead(state.cv.manualCv);
+			});
+		}
+		const mWrite = document.getElementById('rc-cv-manual-write');
+		if (mWrite) {
+			mWrite.addEventListener('click', function () {
+				state.cv.manualCv = Math.max(1, Math.min(1024, parseInt(mNum.value, 10) || 1));
+				state.cv.manualVal = Math.max(0, Math.min(255, parseInt(mVal.value, 10) || 0));
+				sendCvWrite(state.cv.manualCv, state.cv.manualVal);
+			});
+		}
 	}
 
 	function refreshUiStatus(callback) {
@@ -800,6 +974,38 @@
 					refreshUiStatus();
 				}
 			}).observe(popupEl, { attributes: true, attributeFilter: ['style', 'class'] });
+		}
+
+		// SSE-Antworten fuer CV-Lesen (command=program;cv=...;value=...) live uebernehmen
+		if (window.updater && typeof window.updater.addEventListener === 'function') {
+			window.updater.addEventListener('message', function (event) {
+				if (!event || !event.data || event.data.indexOf('command=program') === -1) {
+					return;
+				}
+				const map = {};
+				event.data.split(';').forEach(function (pair) {
+					const idx = pair.indexOf('=');
+					if (idx > 0) {
+						map[pair.slice(0, idx)] = pair.slice(idx + 1);
+					}
+				});
+				if (map.command === 'program' && map.cv !== undefined && map.value !== undefined) {
+					const cvNum = parseInt(map.cv, 10);
+					const cvVal = parseInt(map.value, 10);
+					if (!isNaN(cvNum) && !isNaN(cvVal)) {
+						state.cv.values[cvNum] = cvVal;
+						state.cv.manualCv = cvNum;
+						state.cv.manualVal = cvVal;
+						const qInput = document.getElementById('rc-cv-val-' + cvNum);
+						if (qInput) qInput.value = String(cvVal);
+						const mNumEl = document.getElementById('rc-cv-manual-num');
+						const mValEl = document.getElementById('rc-cv-manual-val');
+						if (mNumEl) mNumEl.value = String(cvNum);
+						if (mValEl) mValEl.value = String(cvVal);
+						setCvStatus('CV ' + cvNum + ' gelesen: ' + cvVal + ' (0x' + cvVal.toString(16).toUpperCase().padStart(2, '0') + ')');
+					}
+				}
+			});
 		}
 	}
 
