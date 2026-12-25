@@ -131,10 +131,12 @@ if [ "${SETUP_AVAHI}" -eq 1 ]; then
 fi
 
 if [ "${SETUP_CADDY}" -eq 1 ]; then
-	echo "==> 5. Installiere und konfiguriere Caddy Reverse Proxy (Port 80 -> 127.0.0.1:8082)..."
+	echo "==> 5. Richte Reverse Proxy auf Port 80 ein (Port 80 -> 127.0.0.1:8082)..."
 	apt-get update -qq
-	apt-get install -y -qq caddy
-	cat > /etc/caddy/Caddyfile <<'EOF'
+	if apt-cache show caddy >/dev/null 2>&1; then
+		echo "    Installiere Caddy..."
+		apt-get install -y -qq caddy
+		cat > /etc/caddy/Caddyfile <<'EOF'
 :80 {
 	reverse_proxy 127.0.0.1:8082 {
 		# Server-Sent Events (SSE) fuer RailControl ohne Pufferung durchleiten
@@ -142,8 +144,36 @@ if [ "${SETUP_CADDY}" -eq 1 ]; then
 	}
 }
 EOF
-	systemctl enable --now caddy
-	systemctl reload caddy || systemctl restart caddy
+		systemctl enable --now caddy
+		systemctl reload caddy || systemctl restart caddy
+	else
+		echo "    Paket 'caddy' in dieser Distro nicht verfuegbar – verwende Nginx..."
+		apt-get install -y -qq nginx
+		cat > /etc/nginx/sites-available/railcontrol <<'EOF'
+server {
+	listen 80 default_server;
+	listen [::]:80 default_server;
+	server_name _;
+
+	location / {
+		proxy_pass http://127.0.0.1:8082;
+		proxy_http_version 1.1;
+		proxy_set_header Host $host;
+		proxy_set_header Connection "";
+		# Server-Sent Events (SSE) ohne Pufferung durchleiten
+		proxy_buffering off;
+		proxy_cache off;
+		proxy_read_timeout 3600s;
+		chunked_transfer_encoding off;
+	}
+}
+EOF
+		rm -f /etc/nginx/sites-enabled/default
+		ln -sf /etc/nginx/sites-available/railcontrol /etc/nginx/sites-enabled/railcontrol
+		nginx -t
+		systemctl enable --now nginx
+		systemctl reload nginx || systemctl restart nginx
+	fi
 fi
 
 if [ "${SETUP_WIFI_FALLBACK}" -eq 1 ]; then
