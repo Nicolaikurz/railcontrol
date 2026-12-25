@@ -91,13 +91,22 @@ body.rc-modern-ui #rc-legacy-switch-btn {
 }
 
 /* Legacy-Elemente im Modern-Modus ausblenden (bleiben fuer SSE/JS im DOM) */
+html:has(body.rc-modern-ui) {
+	overflow-x: hidden;
+	max-width: 100%;
+	color-scheme: dark;
+}
+
 body.rc-modern-ui {
 	background-color: var(--rc-bg);
 	color: var(--rc-text);
 	font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
 	margin: 0;
 	padding: 0;
+	width: 100%;
+	max-width: 100%;
 	overflow-x: hidden;
+	color-scheme: dark;
 	-webkit-tap-highlight-color: transparent;
 }
 
@@ -452,11 +461,23 @@ body.rc-modern-ui #infobox {
 	font-size: 15px;
 	width: 100%;
 	outline: none;
+	color-scheme: dark;
+}
+
+#rc-modern-app select.rc-select {
+	-webkit-appearance: none !important;
+	-moz-appearance: none !important;
+	appearance: none !important;
+	background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='%2394a3b8' d='M2 4l4 4 4-4z'/%3E%3C/svg%3E") !important;
+	background-repeat: no-repeat !important;
+	background-position: right 12px center !important;
+	padding-right: 34px !important;
+	cursor: pointer;
 }
 
 #rc-modern-app .rc-select option {
-	background-color: var(--rc-card);
-	color: var(--rc-text);
+	background-color: #161e2e;
+	color: #f1f5f9;
 }
 
 #rc-modern-app .rc-select:focus,
