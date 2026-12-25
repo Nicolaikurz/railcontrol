@@ -671,6 +671,10 @@
 
 	function sendPartnerFunction(partner, fnNr, isOn, slot) {
 		const on = !!isOn;
+		if (!partner.funcStates || typeof partner.funcStates !== 'object') {
+			partner.funcStates = {};
+		}
+		partner.funcStates[fnNr] = on;
 		if (fnNr === 0) partner.f0 = on;
 		else if (fnNr === 1) partner.f1 = on;
 		if (partner.source === 'loco' && partner.locoId > 0) {
@@ -757,9 +761,10 @@
 		partners: loadPartners(),
 		links: loadLinks(),
 		coupleForm: {
-			left: { panelOpen: false, open: false, kind: 'cabcar', source: 'direct', protocol: 'DCC', address: 50, locoId: 0, invertDir: false, name: '' },
-			right: { panelOpen: false, open: false, kind: 'cabcar', source: 'direct', protocol: 'DCC', address: 50, locoId: 0, invertDir: false, name: '' }
+			left: { panelOpen: false, open: false, kind: 'cabcar', source: 'direct', protocol: 'DCC', address: 50, locoId: 0, funcCount: 6, invertDir: false, name: '' },
+			right: { panelOpen: false, open: false, kind: 'cabcar', source: 'direct', protocol: 'DCC', address: 50, locoId: 0, funcCount: 6, invertDir: false, name: '' }
 		},
+		activeFuncTarget: { left: 'master', right: 'master' },
 		timers: { left: null, right: null },
 		cv: {
 			mode: 1,
@@ -1499,21 +1504,85 @@
 				+ '</button>';
 		});
 
-		const funcs = (loco.functions && loco.functions.length > 0)
-			? loco.functions
-			: [0, 1, 2, 3, 4, 5].map(function (nr) { return { nr: nr, type: 1, state: false }; });
+		// Aktiver Funktions-Tab: Hauptlok ('master') oder gekoppelter Partner (partner.id)
+		let activeTargetId = state.activeFuncTarget[slotName] || 'master';
+		let activePartner = null;
+		if (activeTargetId !== 'master') {
+			activePartner = linkedPartners.find(function (p) { return p.id === activeTargetId; }) || null;
+			if (!activePartner) {
+				activeTargetId = 'master';
+				state.activeFuncTarget[slotName] = 'master';
+			}
+		}
 
+		let funcTabsHtml = '';
+		if (linkedPartners.length > 0) {
+			funcTabsHtml = '<div class="rc-func-tabs">'
+				+ '<button type="button" class="rc-func-tab' + (activeTargetId === 'master' ? ' active' : '') + '" data-ftarget="master">&#128642; ' + escapeHtml(loco.name) + '</button>'
+				+ linkedPartners.map(function (p) {
+					return '<button type="button" class="rc-func-tab' + (activeTargetId === p.id ? ' active' : '') + '" data-ftarget="' + escapeHtml(p.id) + '">&#128279; ' + escapeHtml(p.name) + '</button>';
+				}).join('')
+				+ '</div>';
+		}
+
+		let activePartnerBarHtml = '';
 		let funcsHtml = '';
-		funcs.forEach(function (fn) {
-			const lbl = getFuncLabel(fn);
-			const iconHtml = (fn.svg && fn.svg.indexOf('<svg') === 0)
-				? '<span class="rc-func-icon">' + fn.svg + '</span>'
-				: '';
-			funcsHtml += '<button type="button" class="rc-func-btn' + (fn.state ? ' active' : '') + '" data-fn="' + fn.nr + '" data-type="' + (fn.type || 1) + '">'
-				+ '<span class="rc-func-head">' + iconHtml + '<span>F' + fn.nr + '</span></span>'
-				+ '<span class="rc-func-sub">' + escapeHtml(lbl) + '</span>'
-				+ '</button>';
-		});
+		if (!activePartner) {
+			const funcs = (loco.functions && loco.functions.length > 0)
+				? loco.functions
+				: [0, 1, 2, 3, 4, 5].map(function (nr) { return { nr: nr, type: 1, state: false }; });
+
+			funcs.forEach(function (fn) {
+				const lbl = getFuncLabel(fn);
+				const iconHtml = (fn.svg && fn.svg.indexOf('<svg') === 0)
+					? '<span class="rc-func-icon">' + fn.svg + '</span>'
+					: '';
+				funcsHtml += '<button type="button" class="rc-func-btn' + (fn.state ? ' active' : '') + '" data-fn="' + fn.nr + '" data-type="' + (fn.type || 1) + '">'
+					+ '<span class="rc-func-head">' + iconHtml + '<span>F' + fn.nr + '</span></span>'
+					+ '<span class="rc-func-sub">' + escapeHtml(lbl) + '</span>'
+					+ '</button>';
+			});
+		} else {
+			let pDir = activePartner.orientation !== undefined ? activePartner.orientation : 1;
+			let pFuncs = [];
+			if (activePartner.source === 'loco') {
+				const foundL = state.locos.find(function (l) { return l.id === activePartner.locoId; });
+				if (foundL) {
+					pDir = foundL.orientation;
+					pFuncs = (foundL.functions && foundL.functions.length > 0)
+						? foundL.functions
+						: [0, 1, 2, 3, 4, 5].map(function (nr) { return { nr: nr, type: 1, state: false }; });
+				}
+			}
+			if (pFuncs.length === 0) {
+				const fCount = Math.max(1, Math.min(32, activePartner.funcCount || 6));
+				const fStates = activePartner.funcStates || {};
+				for (let nr = 0; nr < fCount; nr++) {
+					const st = (fStates[nr] !== undefined) ? !!fStates[nr] : (nr === 0 ? !!activePartner.f0 : (nr === 1 ? !!activePartner.f1 : false));
+					pFuncs.push({ nr: nr, type: 1, state: st });
+				}
+			}
+
+			activePartnerBarHtml = '<div class="rc-partner-func-bar">'
+				+ '<button type="button" class="rc-mini-sync-btn" data-csingle-dir="' + escapeHtml(activePartner.id) + '">' + (pDir ? '&rsaquo;' : '&lsaquo;') + ' &#8644; ' + escapeHtml(t('coupleDirFlip')) + '</button>'
+				+ '<button type="button" class="rc-mini-sync-btn' + (activePartner.invertDir ? ' flag-active' : '') + '" data-cinv="' + escapeHtml(activePartner.id) + '">&#8644; ' + escapeHtml(t('coupleInvShort')) + '</button>'
+				+ (activePartner.source === 'direct'
+					? '<button type="button" class="rc-mini-sync-btn" data-pfunc-add="' + escapeHtml(activePartner.id) + '">+ F</button>'
+					  + ((activePartner.funcCount || 6) > 1 ? '<button type="button" class="rc-mini-sync-btn" data-pfunc-sub="' + escapeHtml(activePartner.id) + '">&minus; F</button>' : '')
+					: '')
+				+ '</div>';
+
+			pFuncs.forEach(function (fn) {
+				const lbl = getFuncLabel(fn);
+				const iconHtml = (fn.svg && fn.svg.indexOf('<svg') === 0)
+					? '<span class="rc-func-icon">' + fn.svg + '</span>'
+					: '';
+				funcsHtml += '<button type="button" class="rc-func-btn' + (fn.state ? ' active' : '') + '" data-pfn="' + fn.nr + '" data-ptype="' + (fn.type || 1) + '" data-ppid="' + escapeHtml(activePartner.id) + '">'
+					+ '<span class="rc-func-head">' + iconHtml + '<span>F' + fn.nr + '</span></span>'
+					+ '<span class="rc-func-sub">' + escapeHtml(lbl) + '</span>'
+					+ '</button>';
+			});
+		}
 
 		const cForm = state.coupleForm[slotName];
 		const availablePartners = state.partners.filter(function (p) {
@@ -1560,7 +1629,6 @@
 					'    <button type="button" class="rc-mini-sync-btn' + (f0State ? ' active' : '') + '" data-csingle-fn="0" data-cpid="' + escapeHtml(p.id) + '">&#128161; F0</button>',
 					'    <button type="button" class="rc-mini-sync-btn' + (f1State ? ' active' : '') + '" data-csingle-fn="1" data-cpid="' + escapeHtml(p.id) + '">F1</button>',
 					'    <button type="button" class="rc-mini-sync-btn' + (p.invertDir ? ' flag-active' : '') + '" data-cinv="' + escapeHtml(p.id) + '" title="' + escapeHtml(t('coupleInvertLabel')) + '">&#8644; ' + escapeHtml(t('coupleInvShort')) + '</button>',
-					'    <button type="button" class="rc-mini-sync-btn' + (p.syncF1 ? ' flag-active' : '') + '" data-csyncf1="' + escapeHtml(p.id) + '">' + escapeHtml(t('coupleSyncF1Short')) + '</button>',
 					'  </div>',
 					'</div>'
 				].join('\n');
@@ -1652,6 +1720,8 @@
 			'    <button type="button" id="' + prefix + 'rev" class="rc-dir-btn' + (loco.orientation === 0 ? ' active' : '') + '">&lsaquo; ' + escapeHtml(t('reverse')) + '</button>',
 			'    <button type="button" id="' + prefix + 'fwd" class="rc-dir-btn' + (loco.orientation === 1 ? ' active' : '') + '">' + escapeHtml(t('forward')) + ' &rsaquo;</button>',
 			'  </div>',
+			funcTabsHtml,
+			activePartnerBarHtml,
 			'  <div class="rc-func-scroll"><div class="rc-func-grid">' + funcsHtml + '</div></div>',
 			'</div>',
 			shortcutHtml
@@ -1731,19 +1801,17 @@
 			renderLocoPane(slotName);
 		});
 
-		container.querySelectorAll('.rc-func-btn').forEach(function (btn) {
+		container.querySelectorAll('.rc-func-btn[data-fn]').forEach(function (btn) {
 			const fnNr = parseInt(btn.getAttribute('data-fn'), 10);
 			const fnType = parseInt(btn.getAttribute('data-type'), 10);
 			if (fnType === 2) {
 				btn.addEventListener('pointerdown', function () {
 					btn.classList.add('active');
 					sendCmd('/?cmd=locofunction&loco=' + loco.id + '&function=' + fnNr + '&on=1');
-					syncCoupledPartnersFunction(loco, fnNr, true, slot);
 				});
 				btn.addEventListener('pointerup', function () {
 					btn.classList.remove('active');
 					sendCmd('/?cmd=locofunction&loco=' + loco.id + '&function=' + fnNr + '&on=0');
-					syncCoupledPartnersFunction(loco, fnNr, false, slot);
 				});
 			} else {
 				btn.addEventListener('click', function () {
@@ -1752,12 +1820,63 @@
 					const fnObj = (loco.functions || []).find(function (f) { return f.nr === fnNr; });
 					if (fnObj) fnObj.state = next;
 					sendCmd('/?cmd=locofunction&loco=' + loco.id + '&function=' + fnNr + '&on=' + (next ? '1' : '0'));
-					syncCoupledPartnersFunction(loco, fnNr, next, slot);
-					if (linkedPartners.length > 0 && (fnNr === 0 || fnNr === 1)) {
-						renderLocoPane(slotName);
-					}
 				});
 			}
+		});
+
+		// Separate Funktionen fuer gekoppelte Partner (Lok oder Direkt-Adresse)
+		container.querySelectorAll('.rc-func-btn[data-pfn]').forEach(function (btn) {
+			const fnNr = parseInt(btn.getAttribute('data-pfn'), 10);
+			const fnType = parseInt(btn.getAttribute('data-ptype'), 10);
+			const pid = btn.getAttribute('data-ppid');
+			const partner = state.partners.find(function (p) { return p.id === pid; });
+			if (!partner) return;
+			if (fnType === 2) {
+				btn.addEventListener('pointerdown', function () {
+					btn.classList.add('active');
+					sendPartnerFunction(partner, fnNr, true, slot);
+				});
+				btn.addEventListener('pointerup', function () {
+					btn.classList.remove('active');
+					sendPartnerFunction(partner, fnNr, false, slot);
+				});
+			} else {
+				btn.addEventListener('click', function () {
+					const next = !btn.classList.contains('active');
+					btn.classList.toggle('active', next);
+					sendPartnerFunction(partner, fnNr, next, slot);
+					savePartners();
+				});
+			}
+		});
+
+		container.querySelectorAll('[data-ftarget]').forEach(function (btn) {
+			btn.addEventListener('click', function () {
+				state.activeFuncTarget[slotName] = btn.getAttribute('data-ftarget') || 'master';
+				renderLocoPane(slotName);
+			});
+		});
+
+		container.querySelectorAll('[data-pfunc-add]').forEach(function (btn) {
+			btn.addEventListener('click', function () {
+				const pid = btn.getAttribute('data-pfunc-add');
+				const partner = state.partners.find(function (p) { return p.id === pid; });
+				if (!partner) return;
+				partner.funcCount = Math.min(32, (partner.funcCount || 6) + 2);
+				savePartners();
+				renderLocoPane(slotName);
+			});
+		});
+
+		container.querySelectorAll('[data-pfunc-sub]').forEach(function (btn) {
+			btn.addEventListener('click', function () {
+				const pid = btn.getAttribute('data-pfunc-sub');
+				const partner = state.partners.find(function (p) { return p.id === pid; });
+				if (!partner) return;
+				partner.funcCount = Math.max(1, (partner.funcCount || 6) - 2);
+				savePartners();
+				renderLocoPane(slotName);
+			});
 		});
 
 		// Event-Handler für Koppeln / Steuerwagen & Einzel-Licht-Sync
@@ -1910,7 +2029,8 @@
 					address: cForm.address || 50,
 					locoId: chosenLoco ? chosenLoco.id : 0,
 					invertDir: !!cForm.invertDir,
-					syncF1: false,
+					funcCount: cForm.funcCount || 6,
+					funcStates: {},
 					orientation: 1,
 					f0: false,
 					f1: false

@@ -2236,8 +2236,55 @@ body.rc-modern-ui .rc-workspace {
 .rc-loco-card > .rc-speed-header,
 .rc-loco-card > .rc-slider,
 .rc-loco-card > .rc-steps-grid,
-.rc-loco-card > .rc-dir-grid {
+.rc-loco-card > .rc-dir-grid,
+.rc-loco-card > .rc-func-tabs,
+.rc-loco-card > .rc-partner-func-bar {
 	flex-shrink: 0;
+}
+
+/* Fahrzeug-Tabs ueber dem Funktions-Grid (Hauptlok vs. gekoppelte Partner) */
+.rc-func-tabs {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	overflow-x: auto;
+	padding-bottom: 6px;
+	margin-bottom: 6px;
+	border-bottom: 1px solid var(--rc-border);
+	scrollbar-width: none;
+}
+
+.rc-func-tabs::-webkit-scrollbar {
+	display: none;
+}
+
+#rc-modern-app button.rc-func-tab {
+	padding: 6px 11px;
+	border-radius: 999px;
+	border: 1px solid var(--rc-border);
+	background: var(--rc-bg-elevated);
+	color: var(--rc-text-muted);
+	font-size: 12px;
+	font-weight: 700;
+	white-space: nowrap;
+	flex-shrink: 0;
+	cursor: pointer;
+	transition: all 0.14s ease;
+}
+
+#rc-modern-app button.rc-func-tab.active {
+	background: linear-gradient(135deg, var(--rc-accent), var(--rc-accent-2));
+	border-color: transparent;
+	color: #ffffff;
+	box-shadow: 0 2px 8px rgba(6, 182, 212, 0.35);
+}
+
+.rc-partner-func-bar {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px;
+	margin-bottom: 8px;
 }
 
 .rc-func-scroll {
