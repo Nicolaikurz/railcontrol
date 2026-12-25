@@ -1,0 +1,11 @@
+[Unit]
+Description=RailControl Auto-WiFi-Hotspot Fallback (Boot Check)
+After=NetworkManager.service NetworkManager-wait-online.service
+Wants=NetworkManager.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/railcontrol/wifi-fallback.sh auto --boot
+
+[Install]
+WantedBy=multi-user.target

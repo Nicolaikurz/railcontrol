@@ -1,0 +1,10 @@
+[Unit]
+Description=RailControl Auto-WiFi-Hotspot Periodic Monitor
+
+[Timer]
+OnBootSec=90s
+OnUnitActiveSec=60s
+Unit=railcontrol-wifi-fallback-check.service
+
+[Install]
+WantedBy=timers.target

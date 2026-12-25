@@ -1,0 +1,7 @@
+[Unit]
+Description=RailControl Auto-WiFi-Hotspot Fallback (Periodic Check)
+After=NetworkManager.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/railcontrol/wifi-fallback.sh auto

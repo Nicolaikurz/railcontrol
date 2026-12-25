@@ -8,6 +8,7 @@ set -euo pipefail
 #   3. systemd-Service fuer automatischen Headless-Start beim Booten
 #   4. mDNS / Avahi + Hostname 'railcontrol' -> http://railcontrol.local
 #   5. Port 80 ohne Root-Rechte via Caddy Reverse Proxy (80 -> localhost:8082)
+#   6. Auto-WLAN-Hotspot-Fallback (wenn kein LAN/WLAN verbunden ist -> eigenes WLAN 'RailControl')
 #
 # Verwendung (auf dem Raspberry Pi):
 #   sudo ./scripts/setup-rpi.sh --appimage=/pfad/zu/RailControl-*-aarch64.AppImage [Optionen]
@@ -16,6 +17,9 @@ set -euo pipefail
 #   --appimage=PFAD       Pfad zum aarch64-AppImage (Pflicht)
 #   --user=BENUTZER       Linux-Benutzer fuer den Dienst (Standard: SUDO_USER oder pi)
 #   --hostname=NAME       Hostname fuer mDNS (Standard: railcontrol -> railcontrol.local)
+#   --wifi-ssid=NAME      SSID fuer den Fallback-Hotspot (Standard: RailControl)
+#   --wifi-pass=PASSWORT  WPA2-Passwort (mind. 8 Zeichen, Standard: railcontrol1234)
+#   --skip-wifi-fallback  Auto-WLAN-Hotspot-Fallback nicht einrichten
 #   --skip-hostname       Hostname nicht aendern
 #   --skip-avahi          Avahi/mDNS nicht installieren/aktivieren
 #   --skip-caddy          Kein Caddy Reverse Proxy auf Port 80 einrichten
@@ -30,6 +34,9 @@ fi
 APPIMAGE_SRC=""
 TARGET_USER="${SUDO_USER:-pi}"
 TARGET_HOSTNAME="railcontrol"
+WIFI_SSID="RailControl"
+WIFI_PASS="railcontrol1234"
+SETUP_WIFI_FALLBACK=1
 SET_HOSTNAME=1
 SETUP_AVAHI=1
 SETUP_CADDY=1
@@ -44,6 +51,15 @@ for arg in "$@"; do
 			;;
 		--hostname=*)
 			TARGET_HOSTNAME="${arg#--hostname=}"
+			;;
+		--wifi-ssid=*)
+			WIFI_SSID="${arg#--wifi-ssid=}"
+			;;
+		--wifi-pass=*)
+			WIFI_PASS="${arg#--wifi-pass=}"
+			;;
+		--skip-wifi-fallback)
+			SETUP_WIFI_FALLBACK=0
 			;;
 		--skip-hostname)
 			SET_HOSTNAME=0
@@ -130,6 +146,34 @@ EOF
 	systemctl reload caddy || systemctl restart caddy
 fi
 
+if [ "${SETUP_WIFI_FALLBACK}" -eq 1 ]; then
+	if [ "${#WIFI_PASS}" -lt 8 ]; then
+		echo "Fehler: --wifi-pass muss fuer WPA2 mindestens 8 Zeichen lang sein." >&2
+		exit 1
+	fi
+	echo "==> 6. Richte Auto-WLAN-Hotspot-Fallback ein (SSID: ${WIFI_SSID})..."
+	cp "${SCRIPT_DIR}/wifi-fallback.sh" "${INSTALL_DIR}/wifi-fallback.sh"
+	chmod 755 "${INSTALL_DIR}/wifi-fallback.sh"
+	cat > /etc/default/railcontrol-wifi <<EOF
+WIFI_SSID="${WIFI_SSID}"
+WIFI_PASS="${WIFI_PASS}"
+WIFI_WAIT_SECONDS=25
+WIFI_AP_PROFILE="RailControl-AP"
+WIFI_AP_IP="10.42.0.1/24"
+EOF
+	chmod 600 /etc/default/railcontrol-wifi
+	cp "${SCRIPT_DIR}/systemd/railcontrol-wifi-fallback.service" /etc/systemd/system/
+	cp "${SCRIPT_DIR}/systemd/railcontrol-wifi-fallback-check.service" /etc/systemd/system/
+	cp "${SCRIPT_DIR}/systemd/railcontrol-wifi-fallback.timer" /etc/systemd/system/
+	systemctl daemon-reload
+	if command -v nmcli >/dev/null 2>&1; then
+		systemctl enable railcontrol-wifi-fallback.service
+		systemctl enable --now railcontrol-wifi-fallback.timer
+	else
+		echo "    Hinweis: NetworkManager (nmcli) nicht gefunden – Units installiert, aber nicht aktiviert."
+	fi
+fi
+
 echo ""
 echo "=========================================================="
 echo " RailControl Raspberry-Pi-Setup abgeschlossen!"
@@ -139,6 +183,10 @@ if [ "${SETUP_CADDY}" -eq 1 ]; then
 	echo " URL im WLAN:   http://${TARGET_HOSTNAME}.local"
 else
 	echo " URL im WLAN:   http://${TARGET_HOSTNAME}.local:8082"
+fi
+if [ "${SETUP_WIFI_FALLBACK}" -eq 1 ]; then
+	echo " Fallback-WLAN: SSID '${WIFI_SSID}' / Passwort '${WIFI_PASS}' (IP 10.42.0.1)"
+	echo " Hotspot-Check: /opt/railcontrol/wifi-fallback.sh status"
 fi
 echo " Daten liegen unter: /home/${TARGET_USER}/.config/railcontrol/"
 echo "=========================================================="
