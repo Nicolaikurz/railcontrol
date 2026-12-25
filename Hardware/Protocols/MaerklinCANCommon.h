@@ -155,7 +155,8 @@ namespace Hardware { namespace Protocols
 			{
 				CanSubCommandStop       = 0x00,
 				CanSubCommandGo         = 0x01,
-				CanSubCommandMfxCounter = 0x09
+				CanSubCommandMfxCounter = 0x09,
+				CanSubCommandOverload   = 0x0A
 			};
 
 			enum CanResponse : unsigned char

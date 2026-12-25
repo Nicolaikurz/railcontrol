@@ -578,6 +578,10 @@ namespace Hardware { namespace Protocols
 					ParseResponseDiscovery(buffer);
 					return;
 
+				case CanCommandSystem:
+					ParseCommandSystem(buffer);
+					return;
+
 				case CanCommandMfxBind:
 					ParseResponseMfxBind(buffer);
 					return;
@@ -927,7 +931,7 @@ namespace Hardware { namespace Protocols
 
 	void MaerklinCANCommon::ParseCommandSystem(const unsigned char* const buffer)
 	{
-		if (ParseLength(buffer) != 5)
+		if (ParseLength(buffer) < 5)
 		{
 			return;
 		}
@@ -942,6 +946,12 @@ namespace Hardware { namespace Protocols
 			case CanSubCommandGo:
 				// system go
 				manager->Booster(ControlTypeHardware, BoosterStateGo);
+				return;
+
+			case CanSubCommandOverload:
+				// short circuit / overload reported by Gleisbox/Booster
+				logger->Warning(Languages::TextShortCircuit);
+				manager->Booster(ControlTypeHardware, BoosterStateStop);
 				return;
 
 			case CanSubCommandMfxCounter:
