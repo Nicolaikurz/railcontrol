@@ -198,6 +198,7 @@ namespace Hardware { namespace Protocols
 					{
 						statusConfigRequested = false;
 						verifySent = false;
+						lastSentTrackProtocols = 0;
 					}
 					SendBootloaderCan();
 					Utils::Utils::SleepForMilliseconds(80);
@@ -205,6 +206,13 @@ namespace Hardware { namespace Protocols
 				}
 				else if (gbUid != 0)
 				{
+					const uint8_t desiredProtocols = manager->GetTrackProtocols();
+					if (desiredProtocols != lastSentTrackProtocols)
+					{
+						SendTrackProtocols(desiredProtocols);
+						lastSentTrackProtocols = desiredProtocols;
+						Utils::Utils::SleepForMilliseconds(60);
+					}
 					if (!statusConfigRequested)
 					{
 						statusConfigRequested = true;
@@ -393,6 +401,25 @@ namespace Hardware { namespace Protocols
 		Utils::Integer::IntToDataBigEndian(gbUid, buffer + 5);
 		buffer[9] = channel;
 		SendInternal(buffer);
+	}
+
+	void MaerklinCANCommon::SendTrackProtocols(const uint8_t mask)
+	{
+		const uint8_t cleanMask = static_cast<uint8_t>(mask & 0x07);
+		if (cleanMask == 0)
+		{
+			return;
+		}
+		unsigned char buffer[CANCommandBufferLength];
+		CreateCommandHeader(buffer, CanCommandSystem, CanResponseCommand, 6);
+		Utils::Integer::IntToDataBigEndian(gleisboxUid.load(), buffer + 5);
+		buffer[9] = CanSubCommandTrackProtocol;
+		buffer[10] = cleanMask;
+		SendInternal(buffer);
+		logger->Info("Gleisprotokolle an Gleisbox gesendet: MM2={0}, mfx={1}, DCC={2}",
+			(cleanMask & 0x01) ? "EIN" : "AUS",
+			(cleanMask & 0x02) ? "EIN" : "AUS",
+			(cleanMask & 0x04) ? "EIN" : "AUS");
 	}
 
 	void MaerklinCANCommon::CreateCommandHeader(unsigned char* const buffer,
@@ -1356,6 +1383,10 @@ namespace Hardware { namespace Protocols
 						manager->UpdateTelemetryTemp(value);
 					}
 				}
+				return;
+
+			case CanSubCommandTrackProtocol:
+				// track protocol mask confirmation
 				return;
 
 			case CanSubCommandMfxCounter:

@@ -73,6 +73,8 @@
 			legacyDesc: 'Wird pro Gerät im Browser gespeichert',
 			mfxTitle: 'mfx-Master aktivieren (Stand-alone)',
 			mfxDesc: 'Automatisch passiv sobald eine MS2/CS2 am CAN-Bus erkannt wird',
+			trackProtoTitle: 'Gleisprotokolle (Gleisbox)',
+			trackProtoDesc: 'Aktive Digitalprotokolle am Gleis (z. B. nur mfx + DCC ohne MM2)',
 			manageTitle: 'Einstellungen & Verwaltung',
 			btnSettings: 'Einstellungen',
 			btnControls: 'Zentralen',
@@ -217,6 +219,8 @@
 			legacyDesc: 'Stored per device in this browser',
 			mfxTitle: 'Enable mfx Master (Stand-alone)',
 			mfxDesc: 'Automatically passive whenever an MS2/CS2 is detected on the CAN bus',
+			trackProtoTitle: 'Track Protocols (Gleisbox)',
+			trackProtoDesc: 'Active digital protocols on the track (e.g. mfx + DCC only, without MM2)',
 			manageTitle: 'Settings & Management',
 			btnSettings: 'Settings',
 			btnControls: 'Controls',
@@ -361,6 +365,8 @@
 			legacyDesc: 'Se guarda por dispositivo en el navegador',
 			mfxTitle: 'Activar maestro mfx (Autónomo)',
 			mfxDesc: 'Automáticamente pasivo al detectar una MS2/CS2 en el bus CAN',
+			trackProtoTitle: 'Protocolos de vía (Gleisbox)',
+			trackProtoDesc: 'Protocolos digitales activos en la vía (p. ej. solo mfx + DCC sin MM2)',
 			manageTitle: 'Ajustes y administración',
 			btnSettings: 'Ajustes',
 			btnControls: 'Centrales',
@@ -734,6 +740,7 @@
 		cockpitMoreOpen: false,
 		booster: false,
 		mfxMasterEnabled: true,
+		trackProtocols: 7,
 		telemetry: null,
 		lastDiscoverSeq: 0,
 		discoverSlot: null,
@@ -2204,6 +2211,15 @@
 			'      <span class="rc-switch-slider"></span>',
 			'    </label>',
 			'  </div>',
+			'  <div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--rc-border);">',
+			'    <div style="font-weight:700;font-size:15px;margin-bottom:2px;">' + escapeHtml(t('trackProtoTitle')) + '</div>',
+			'    <div style="font-size:12px;color:var(--rc-text-muted);margin-bottom:8px;">' + escapeHtml(t('trackProtoDesc')) + '</div>',
+			'    <div class="rc-proto-grid" style="margin-bottom:0;">',
+			'      <button type="button" class="rc-proto-btn' + ((state.trackProtocols & 1) ? ' active' : '') + '" data-trackproto="1">MM2</button>',
+			'      <button type="button" class="rc-proto-btn' + ((state.trackProtocols & 2) ? ' active' : '') + '" data-trackproto="2">mfx</button>',
+			'      <button type="button" class="rc-proto-btn' + ((state.trackProtocols & 4) ? ' active' : '') + '" data-trackproto="4">DCC</button>',
+			'    </div>',
+			'  </div>',
 			'</div>',
 			'<div class="rc-card">',
 			'  <h2 class="rc-card-title">' + escapeHtml(t('manageTitle')) + '</h2>',
@@ -2297,6 +2313,17 @@
 			});
 		}
 
+		panel.querySelectorAll('[data-trackproto]').forEach(function (btn) {
+			btn.addEventListener('click', function () {
+				const bit = parseInt(btn.getAttribute('data-trackproto'), 10) || 0;
+				const nextMask = state.trackProtocols ^ bit;
+				if (nextMask === 0) return; // mindestens 1 Protokoll aktiv lassen
+				state.trackProtocols = nextMask;
+				renderMorePane();
+				sendCmd('/?cmd=trackprotocols&mask=' + nextMask);
+			});
+		});
+
 		panel.querySelectorAll('[data-popup]').forEach(function (btn) {
 			btn.addEventListener('click', function () {
 				const cmd = btn.getAttribute('data-popup');
@@ -2385,6 +2412,9 @@
 				}
 				if (typeof data.mfxMasterEnabled === 'boolean') {
 					state.mfxMasterEnabled = data.mfxMasterEnabled;
+				}
+				if (typeof data.trackProtocols === 'number' && data.trackProtocols >= 1 && data.trackProtocols <= 7) {
+					state.trackProtocols = data.trackProtocols;
 				}
 				if (data.telemetry) {
 					state.telemetry = data.telemetry;

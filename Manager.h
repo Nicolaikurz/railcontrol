@@ -802,6 +802,13 @@ class Manager
 
 		void SetMfxMasterEnabled(const bool enabled);
 
+		inline uint8_t GetTrackProtocols() const
+		{
+			return trackProtocols;
+		}
+
+		void SetTrackProtocols(const uint8_t mask);
+
 		inline bool GetStopOnFeedbackInFreeTrack() const
 		{
 			return stopOnFeedbackInFreeTrack;
@@ -1331,6 +1338,7 @@ class Manager
 		bool executeAccessory;
 		bool autoAddFeedback;
 		bool mfxMasterEnabled;
+		uint8_t trackProtocols;
 		mutable std::mutex telemetryMutex;
 		TelemetryData telemetry;
 		DiscoveredLocoData discoveredLoco;

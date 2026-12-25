@@ -77,6 +77,7 @@ namespace Server { namespace Web
 		commands.Add("locodirectorientation", [this](const Arguments& arguments) { HandleLocoDirectOrientation(arguments); });
 		commands.Add("locodirectfunction", [this](const Arguments& arguments) { HandleLocoDirectFunction(arguments); });
 		commands.Add("mfxmaster", [this](const Arguments& arguments) { HandleMfxMaster(arguments); });
+		commands.Add("trackprotocols", [this](const Arguments& arguments) { HandleTrackProtocols(arguments); });
 		commands.Add("uilanguage", [this](const Arguments& arguments) { HandleUiLanguage(arguments); });
 		commands.Add("locodiscover", [this](const Arguments& arguments) { HandleLocoDiscover(arguments); });
 		commands.Add("uistatus", [this](const Arguments&) { HandleUiStatus(); });
@@ -208,6 +209,19 @@ namespace Server { namespace Web
 		client.ReplyHtmlWithHeaderAndParagraph(enabled ? "mfx-Master enabled" : "mfx-Master disabled");
 	}
 
+	void WebClientLoco::HandleTrackProtocols(const map<string, string>& arguments)
+	{
+		const int rawMask = Utils::Utils::GetIntegerMapEntry(arguments, "mask", 0x07);
+		const uint8_t mask = static_cast<uint8_t>(rawMask & 0x07);
+		if (mask == 0)
+		{
+			client.ReplyHtmlWithHeaderAndParagraph("At least one track protocol must stay enabled");
+			return;
+		}
+		manager.SetTrackProtocols(mask);
+		client.ReplyHtmlWithHeaderAndParagraph("Track protocols updated");
+	}
+
 	void WebClientLoco::HandleUiLanguage(const map<string, string>& arguments)
 	{
 		const string raw = Utils::Utils::StringToLower(Utils::Utils::GetStringMapEntry(arguments, "language", "en"));
@@ -262,6 +276,7 @@ namespace Server { namespace Web
 		json << "{\"booster\":" << (manager.Booster() == BoosterStateGo ? "true" : "false")
 			<< ",\"language\":\"" << langCode << "\""
 			<< ",\"mfxMasterEnabled\":" << (manager.GetMfxMasterEnabled() ? "true" : "false")
+			<< ",\"trackProtocols\":" << static_cast<unsigned int>(manager.GetTrackProtocols())
 			<< ",\"telemetry\":{"
 			<< "\"hasVoltage\":" << (telemetry.hasVoltage ? "true" : "false")
 			<< ",\"voltage\":" << telemetry.voltageV

@@ -68,6 +68,7 @@ Manager::Manager(Config& config)
 	executeAccessory(true),
 	autoAddFeedback(false),
 	mfxMasterEnabled(true),
+	trackProtocols(0x07),
 	stopOnFeedbackInFreeTrack(true),
 	selectRouteApproach(DataModel::SelectRouteRandom),
 	nrOfTracksToReserve(DataModel::Loco::ReserveOne),
@@ -111,6 +112,15 @@ Manager::Manager(Config& config)
 		if (!mfxMasterSetting.empty())
 		{
 			mfxMasterEnabled = Utils::Utils::StringToBool(mfxMasterSetting);
+		}
+		const std::string trackProtoSetting = storage->GetSetting("TrackProtocols");
+		if (!trackProtoSetting.empty())
+		{
+			const int parsed = Utils::Integer::StringToInteger(trackProtoSetting, 0x07);
+			if (parsed >= 1 && parsed <= 0x07)
+			{
+				trackProtocols = static_cast<uint8_t>(parsed);
+			}
 		}
 	}
 	stopOnFeedbackInFreeTrack = Utils::Utils::StringToBool(storage->GetSetting("StopOnFeedbackInFreeTrack"), true);
@@ -6008,6 +6018,22 @@ void Manager::SetMfxMasterEnabled(const bool enabled)
 	}
 	Storage::TransactionGuard guard(storage);
 	storage->SaveSetting("MfxMasterEnabled", std::to_string(mfxMasterEnabled));
+}
+
+void Manager::SetTrackProtocols(const uint8_t mask)
+{
+	const uint8_t cleanMask = static_cast<uint8_t>(mask & 0x07);
+	if (cleanMask == 0)
+	{
+		return;
+	}
+	trackProtocols = cleanMask;
+	if (!storage)
+	{
+		return;
+	}
+	Storage::TransactionGuard guard(storage);
+	storage->SaveSetting("TrackProtocols", std::to_string(static_cast<unsigned int>(trackProtocols)));
 }
 
 void Manager::DebounceWorker()

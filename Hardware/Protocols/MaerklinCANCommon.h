@@ -98,6 +98,7 @@ namespace Hardware { namespace Protocols
 				mfxCounter(0),
 				gleisboxUid(0),
 				lastCanRxEpochSec(0),
+				lastSentTrackProtocols(0),
 				statusConfigRequested(false),
 				hasCs2Main(false),
 				hasMs2(false),
@@ -164,11 +165,12 @@ namespace Hardware { namespace Protocols
 
 			enum CanSubCommand : unsigned char
 			{
-				CanSubCommandStop       = 0x00,
-				CanSubCommandGo         = 0x01,
-				CanSubCommandMfxCounter = 0x09,
-				CanSubCommandOverload   = 0x0A,
-				CanSubCommandStatus     = 0x0B
+				CanSubCommandStop          = 0x00,
+				CanSubCommandGo            = 0x01,
+				CanSubCommandTrackProtocol = 0x08,
+				CanSubCommandMfxCounter    = 0x09,
+				CanSubCommandOverload      = 0x0A,
+				CanSubCommandStatus        = 0x0B
 			};
 
 			enum CanResponse : unsigned char
@@ -468,6 +470,7 @@ namespace Hardware { namespace Protocols
 			void SendProtocolDiscovery(const uint8_t protocolCode);
 			void SendStatusDataRequest(const uint8_t channel);
 			void SendStatusDataConfigRequest(const uint8_t channel);
+			void SendTrackProtocols(const uint8_t mask);
 			void VerifyAllMfxLocos();
 			void UpdateCanParticipants();
 			bool IsMfxMasterActive() const;
@@ -511,6 +514,7 @@ namespace Hardware { namespace Protocols
 			MfxCounter mfxCounter;
 			std::atomic<CanUid> gleisboxUid;
 			std::atomic<uint32_t> lastCanRxEpochSec;
+			uint8_t lastSentTrackProtocols;
 			bool statusConfigRequested;
 			std::atomic_bool hasCs2Main; // true if a CS2 main station is detected on the CAN bus
 			std::atomic_bool hasMs2; // true if an MS2 is detected on the CAN bus

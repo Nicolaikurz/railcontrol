@@ -138,25 +138,25 @@ body.rc-modern-ui #popup {
 	left: 50% !important;
 	transform: translate(-50%, -50%);
 	z-index: 1200;
-	width: min(680px, 94vw) !important;
-	max-width: 94vw;
+	width: min(880px, 96vw) !important;
+	max-width: 96vw;
 	height: auto !important;
-	max-height: 86dvh;
+	max-height: 92dvh;
 	overflow: hidden;
 	background-color: var(--rc-card) !important;
 	color: var(--rc-text) !important;
 	border: 1px solid var(--rc-border-strong) !important;
 	border-radius: var(--rc-radius) !important;
-	padding: 16px 18px !important;
+	padding: 20px 22px !important;
 	box-sizing: border-box;
 	box-shadow: 0 0 0 100vmax rgba(3, 7, 18, 0.72), 0 24px 60px rgba(0, 0, 0, 0.8) !important;
 	color-scheme: dark;
 }
 
 body.rc-modern-ui #popup h1 {
-	margin: 0 0 12px 0;
+	margin: 0 0 14px 0;
 	padding-bottom: 10px;
-	font-size: 19px;
+	font-size: 21px;
 	font-weight: 700;
 	color: #ffffff;
 	border-bottom: 1px solid var(--rc-border);
@@ -165,19 +165,19 @@ body.rc-modern-ui #popup h1 {
 body.rc-modern-ui #popup .popup_content {
 	width: 100% !important;
 	height: auto !important;
-	max-height: calc(86dvh - 155px);
-	overflow-x: hidden;
+	max-height: calc(92dvh - 150px);
+	overflow-x: auto;
 	overflow-y: auto;
-	padding: 6px 2px 10px;
+	padding: 8px 4px 12px;
 	box-sizing: border-box;
 }
 
 body.rc-modern-ui #popup label {
 	color: var(--rc-text-muted);
-	font-size: 13px;
+	font-size: 14px;
 	font-weight: 600;
-	flex: 0 0 190px;
-	width: 190px;
+	flex: 0 0 210px;
+	width: 210px;
 	max-width: 45%;
 	height: auto;
 	line-height: 1.4;
@@ -311,14 +311,14 @@ body.rc-modern-ui #popup button {
 	color: var(--rc-text) !important;
 	border: 1px solid var(--rc-border) !important;
 	border-radius: 8px !important;
-	padding: 7px 14px !important;
+	padding: 9px 16px !important;
 	height: auto !important;
-	min-height: 36px;
+	min-height: 40px;
 	width: auto !important;
-	min-width: 78px;
-	font-size: 13px !important;
+	min-width: 88px;
+	font-size: 14px !important;
 	font-weight: 700;
-	margin: 4px 6px 4px 0 !important;
+	margin: 5px 6px 5px 0 !important;
 	cursor: pointer;
 }
 
@@ -349,7 +349,8 @@ body.rc-modern-ui #popup tr {
 
 body.rc-modern-ui #popup td,
 body.rc-modern-ui #popup th {
-	padding: 6px 6px;
+	padding: 9px 8px;
+	font-size: 14px;
 	color: var(--rc-text);
 }
 
@@ -669,7 +670,7 @@ body.rc-modern-ui #infobox .infoboxerror {
 		grid-template-columns: repeat(auto-fill, minmax(126px, 1fr));
 	}
 	.rc-workspace[data-layout="MORE"] {
-		grid-template-columns: minmax(340px, 720px);
+		grid-template-columns: minmax(360px, 860px);
 		justify-content: center;
 	}
 
@@ -1156,8 +1157,8 @@ body.rc-modern-ui #infobox .infoboxerror {
 	background: var(--rc-card-inner);
 	color: var(--rc-text);
 	border-radius: var(--rc-radius-sm);
-	padding: 11px 12px;
-	font-size: 14px;
+	padding: 13px 14px;
+	font-size: 15px;
 	font-weight: 600;
 	cursor: pointer;
 	text-align: left;
