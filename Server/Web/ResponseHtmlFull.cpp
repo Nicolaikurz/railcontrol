@@ -46,9 +46,13 @@ namespace Server { namespace Web
 		HtmlTag head("head");
 		head.AddChildTag(HtmlTag("title").AddId("title").AddContent(response.title));
 		head.AddChildTag(HtmlTag("link").AddAttribute("rel", "stylesheet").AddAttribute("type", "text/css").AddAttribute("href", "/style.css"));
+		head.AddChildTag(HtmlTag("link").AddAttribute("rel", "stylesheet").AddAttribute("type", "text/css").AddAttribute("href", "/mobile.css"));
 		head.AddChildTag(HtmlTag("script").AddAttribute("type", "application/javascript").AddAttribute("src", "/nosleep.js"));
 		head.AddChildTag(HtmlTag("script").AddAttribute("type", "application/javascript").AddAttribute("src", "/javascript.js"));
-		head.AddChildTag(HtmlTag("meta").AddAttribute("name", "viewport").AddAttribute("content", "width=device-width, initial-scale=1.0, minimum-scale=1.0, maximum-scale=1.0"));
+		head.AddChildTag(HtmlTag("script").AddAttribute("type", "application/javascript").AddAttribute("src", "/mobile.js"));
+		head.AddChildTag(HtmlTag("meta").AddAttribute("name", "viewport").AddAttribute("content", "width=device-width, initial-scale=1.0, viewport-fit=cover"));
+		head.AddChildTag(HtmlTag("meta").AddAttribute("name", "theme-color").AddAttribute("content", "#0d1117"));
+		head.AddChildTag(HtmlTag("meta").AddAttribute("name", "apple-mobile-web-app-capable").AddAttribute("content", "yes"));
 		head.AddChildTag(HtmlTag("meta").AddAttribute("name", "robots").AddAttribute("content", "noindex,nofollow"));
 
 		body << HtmlTag("html").AddChildTag(head).AddChildTag(response.content);

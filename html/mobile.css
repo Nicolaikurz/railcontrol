@@ -1,0 +1,825 @@
+/* RailControl Modern Responsive Mobile & Tablet UI (Phase 1)
+ * Aktiviert ueber body.rc-modern-ui; im Legacy-Modus komplett inaktiv.
+ */
+
+:root {
+	--rc-bg: #0b0f17;
+	--rc-bg-elevated: #121826;
+	--rc-card: #161e2e;
+	--rc-card-inner: #1d273b;
+	--rc-border: rgba(148, 163, 184, 0.18);
+	--rc-border-strong: rgba(56, 189, 248, 0.55);
+	--rc-text: #f1f5f9;
+	--rc-text-muted: #94a3b8;
+	--rc-accent: #06b6d4;
+	--rc-accent-2: #0ea5e9;
+	--rc-danger: #dc2626;
+	--rc-danger-hover: #ef4444;
+	--rc-success: #16a34a;
+	--rc-success-hover: #22c55e;
+	--rc-warning: #f59e0b;
+	--rc-radius: 14px;
+	--rc-radius-sm: 10px;
+	--rc-bottom-bar-h: 82px;
+}
+
+/* Standardmaessig (Legacy UI): Modern-Shell ausblenden */
+#rc-modern-app {
+	display: none;
+}
+
+/* Floating Rueckschalter in der Legacy-Ansicht */
+#rc-legacy-switch-btn {
+	position: fixed;
+	right: 12px;
+	bottom: 12px;
+	z-index: 900;
+	background: linear-gradient(135deg, #06b6d4, #0284c7);
+	color: #ffffff;
+	border: none;
+	border-radius: 999px;
+	padding: 8px 14px;
+	font-size: 13px;
+	font-weight: 600;
+	cursor: pointer;
+	box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45);
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+}
+
+#rc-legacy-switch-btn:hover {
+	filter: brightness(1.1);
+}
+
+body.rc-modern-ui #rc-legacy-switch-btn {
+	display: none !important;
+}
+
+/* Legacy-Elemente im Modern-Modus ausblenden (bleiben aber fuer SSE/JS im DOM!) */
+body.rc-modern-ui {
+	background-color: var(--rc-bg);
+	color: var(--rc-text);
+	font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+	margin: 0;
+	padding: 0;
+	overflow-x: hidden;
+	-webkit-tap-highlight-color: transparent;
+}
+
+body.rc-modern-ui > .menu,
+body.rc-modern-ui > .loco_container,
+body.rc-modern-ui > .reduce_locos,
+body.rc-modern-ui > .extend_locos,
+body.rc-modern-ui > .clock,
+body.rc-modern-ui > .status,
+body.rc-modern-ui > .layer_selector,
+body.rc-modern-ui > .layout {
+	display: none !important;
+}
+
+body.rc-modern-ui #rc-modern-app {
+	display: flex;
+	flex-direction: column;
+	min-height: 100dvh;
+	padding-bottom: calc(var(--rc-bottom-bar-h) + env(safe-area-inset-bottom, 0px));
+	box-sizing: border-box;
+}
+
+/* Native RailControl Popups im Modern-Modus responsiv darstellen */
+body.rc-modern-ui #popup {
+	z-index: 1200;
+	max-width: 94vw;
+	max-height: 84dvh;
+	overflow: auto;
+	border-radius: var(--rc-radius);
+	box-shadow: 0 18px 48px rgba(0, 0, 0, 0.7);
+}
+
+body.rc-modern-ui #infobox {
+	z-index: 1300;
+}
+
+/* Header */
+.rc-header {
+	position: sticky;
+	top: 0;
+	z-index: 200;
+	background: rgba(11, 15, 23, 0.94);
+	backdrop-filter: blur(10px);
+	border-bottom: 1px solid var(--rc-border);
+	padding: 10px 14px 8px;
+}
+
+.rc-header-inner {
+	max-width: 720px;
+	margin: 0 auto;
+}
+
+.rc-topbar {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 10px;
+	margin-bottom: 10px;
+}
+
+.rc-conn-status {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+	font-size: 13px;
+	color: var(--rc-text-muted);
+	min-width: 0;
+}
+
+.rc-conn-dot {
+	width: 10px;
+	height: 10px;
+	border-radius: 50%;
+	background: #22c55e;
+	box-shadow: 0 0 8px rgba(34, 197, 94, 0.7);
+	flex-shrink: 0;
+}
+
+.rc-conn-dot.offline {
+	background: #ef4444;
+	box-shadow: 0 0 8px rgba(239, 68, 68, 0.7);
+}
+
+.rc-conn-text {
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.rc-brand {
+	font-size: 18px;
+	font-weight: 700;
+	letter-spacing: 0.2px;
+	color: #ffffff;
+}
+
+/* Tab Navigation */
+.rc-tabs {
+	display: grid;
+	grid-template-columns: repeat(4, 1fr);
+	gap: 6px;
+	background: var(--rc-bg-elevated);
+	border: 1px solid var(--rc-border);
+	border-radius: 12px;
+	padding: 4px;
+}
+
+.rc-tab-btn {
+	appearance: none;
+	border: none;
+	background: transparent;
+	color: var(--rc-text-muted);
+	border-radius: 9px;
+	padding: 8px 4px;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: 4px;
+	font-size: 11px;
+	font-weight: 700;
+	letter-spacing: 0.4px;
+	cursor: pointer;
+	transition: background 0.15s ease, color 0.15s ease;
+}
+
+.rc-tab-btn svg {
+	width: 20px;
+	height: 20px;
+	stroke: currentColor;
+	fill: none;
+	stroke-width: 2;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+}
+
+.rc-tab-btn.active {
+	background: linear-gradient(135deg, var(--rc-accent), var(--rc-accent-2));
+	color: #ffffff;
+	box-shadow: 0 2px 10px rgba(6, 182, 212, 0.35);
+}
+
+/* Main Content */
+.rc-main {
+	flex: 1;
+	width: 100%;
+	box-sizing: border-box;
+	padding: 12px 14px 18px;
+}
+
+.rc-tab-panel {
+	display: none;
+	max-width: 720px;
+	margin: 0 auto;
+}
+
+.rc-tab-panel.active {
+	display: block;
+}
+
+/* Gleisplan-Tab nutzt volle Breite/Hoehe */
+.rc-tab-panel.rc-panel-layout.active {
+	max-width: 100%;
+	display: flex;
+	flex-direction: column;
+	height: calc(100dvh - 140px - var(--rc-bottom-bar-h));
+	min-height: 360px;
+}
+
+/* Cards */
+.rc-card {
+	background: var(--rc-card);
+	border: 1px solid var(--rc-border);
+	border-radius: var(--rc-radius);
+	padding: 14px;
+	margin-bottom: 12px;
+	box-sizing: border-box;
+}
+
+.rc-card-title {
+	font-size: 14px;
+	font-weight: 700;
+	color: var(--rc-text);
+	margin: 0 0 10px 0;
+}
+
+/* Loco Selector Bar */
+.rc-loco-bar {
+	display: flex;
+	gap: 8px;
+	align-items: center;
+	margin-bottom: 12px;
+}
+
+.rc-select,
+.rc-input {
+	background: var(--rc-bg-elevated);
+	color: var(--rc-text);
+	border: 1px solid var(--rc-border);
+	border-radius: var(--rc-radius-sm);
+	padding: 10px 12px;
+	font-size: 15px;
+	width: 100%;
+	box-sizing: border-box;
+	outline: none;
+}
+
+.rc-select:focus,
+.rc-input:focus {
+	border-color: var(--rc-accent);
+}
+
+.rc-icon-btn {
+	flex-shrink: 0;
+	width: 42px;
+	height: 42px;
+	border-radius: var(--rc-radius-sm);
+	border: 1px solid var(--rc-border);
+	background: var(--rc-bg-elevated);
+	color: var(--rc-text);
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	cursor: pointer;
+}
+
+.rc-icon-btn:active {
+	transform: scale(0.96);
+}
+
+/* Loco Hero Header */
+.rc-loco-hero {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	padding-bottom: 12px;
+	border-bottom: 1px solid var(--rc-border);
+	margin-bottom: 14px;
+}
+
+.rc-loco-name {
+	font-size: 22px;
+	font-weight: 700;
+	color: #ffffff;
+	margin: 0 0 4px 0;
+}
+
+.rc-loco-meta {
+	font-size: 13px;
+	color: var(--rc-text-muted);
+}
+
+.rc-loco-thumb {
+	width: 112px;
+	height: 52px;
+	border-radius: 8px;
+	background: #0f172a;
+	border: 1px solid var(--rc-border);
+	object-fit: contain;
+	flex-shrink: 0;
+	padding: 2px;
+}
+
+/* Speed Section */
+.rc-speed-header {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	margin-bottom: 2px;
+}
+
+.rc-speed-pct {
+	font-size: 20px;
+	font-weight: 700;
+	color: #ffffff;
+}
+
+.rc-speed-raw {
+	font-size: 13px;
+	color: var(--rc-text-muted);
+	margin-bottom: 10px;
+}
+
+.rc-slider {
+	-webkit-appearance: none;
+	appearance: none;
+	width: 100%;
+	height: 12px;
+	border-radius: 999px;
+	background: linear-gradient(90deg, var(--rc-accent) 0%, var(--rc-accent-2) var(--rc-pct, 0%), #243044 var(--rc-pct, 0%), #243044 100%);
+	outline: none;
+	margin: 8px 0;
+	touch-action: none;
+}
+
+.rc-slider::-webkit-slider-thumb {
+	-webkit-appearance: none;
+	appearance: none;
+	width: 32px;
+	height: 32px;
+	border-radius: 50%;
+	background: #0b0f17;
+	border: 3px solid #ffffff;
+	box-shadow: 0 0 0 2px var(--rc-accent), 0 2px 10px rgba(0, 0, 0, 0.5);
+	cursor: pointer;
+}
+
+.rc-slider::-moz-range-thumb {
+	width: 30px;
+	height: 30px;
+	border-radius: 50%;
+	background: #0b0f17;
+	border: 3px solid #ffffff;
+	box-shadow: 0 0 0 2px var(--rc-accent), 0 2px 10px rgba(0, 0, 0, 0.5);
+	cursor: pointer;
+}
+
+.rc-slider-scale {
+	display: flex;
+	justify-content: space-between;
+	font-size: 12px;
+	color: var(--rc-text-muted);
+	margin-bottom: 14px;
+}
+
+/* Fahrstufen 0 - IV */
+.rc-section-label {
+	font-size: 13px;
+	font-weight: 600;
+	color: var(--rc-text-muted);
+	margin: 0 0 8px 0;
+}
+
+.rc-steps-grid {
+	display: grid;
+	grid-template-columns: repeat(5, 1fr);
+	gap: 6px;
+	margin-bottom: 14px;
+}
+
+.rc-step-btn {
+	appearance: none;
+	border: 1px solid var(--rc-border);
+	background: var(--rc-card-inner);
+	color: var(--rc-text);
+	border-radius: var(--rc-radius-sm);
+	padding: 10px 4px;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 3px;
+	cursor: pointer;
+	transition: all 0.12s ease;
+}
+
+.rc-step-btn .rc-step-num {
+	font-size: 17px;
+	font-weight: 700;
+	color: #38bdf8;
+}
+
+.rc-step-btn[data-step="0"] .rc-step-num {
+	color: #f8fafc;
+}
+
+.rc-step-btn .rc-step-lbl {
+	font-size: 10px;
+	color: var(--rc-text-muted);
+	white-space: nowrap;
+}
+
+.rc-step-btn.active {
+	border-color: var(--rc-accent);
+	background: rgba(6, 182, 212, 0.18);
+	box-shadow: inset 0 0 0 1px rgba(6, 182, 212, 0.4);
+}
+
+.rc-step-btn:active {
+	transform: scale(0.96);
+}
+
+/* Direction Buttons */
+.rc-dir-grid {
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	gap: 10px;
+	margin-bottom: 16px;
+}
+
+.rc-dir-btn {
+	appearance: none;
+	border: 1px solid var(--rc-border);
+	background: var(--rc-card-inner);
+	color: var(--rc-text);
+	border-radius: var(--rc-radius-sm);
+	padding: 13px 10px;
+	font-size: 14px;
+	font-weight: 700;
+	letter-spacing: 0.4px;
+	cursor: pointer;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 8px;
+}
+
+.rc-dir-btn.active {
+	background: linear-gradient(135deg, var(--rc-accent), var(--rc-accent-2));
+	border-color: transparent;
+	color: #ffffff;
+	box-shadow: 0 3px 12px rgba(6, 182, 212, 0.35);
+}
+
+/* Functions Grid */
+.rc-func-grid {
+	display: grid;
+	grid-template-columns: repeat(3, 1fr);
+	gap: 8px;
+}
+
+@media (min-width: 560px) {
+	.rc-func-grid {
+		grid-template-columns: repeat(4, 1fr);
+	}
+}
+
+.rc-func-btn {
+	appearance: none;
+	border: 1px solid var(--rc-border);
+	background: var(--rc-card-inner);
+	color: var(--rc-text);
+	border-radius: var(--rc-radius-sm);
+	padding: 10px 8px;
+	text-align: left;
+	cursor: pointer;
+	display: flex;
+	flex-direction: column;
+	gap: 3px;
+	transition: all 0.12s ease;
+}
+
+.rc-func-btn .rc-func-head {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	font-size: 14px;
+	font-weight: 700;
+}
+
+.rc-func-btn .rc-func-sub {
+	font-size: 11px;
+	color: var(--rc-text-muted);
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.rc-func-btn.active {
+	border-color: var(--rc-warning);
+	background: rgba(245, 158, 11, 0.16);
+	color: #fef3c7;
+}
+
+.rc-func-btn.active .rc-func-sub {
+	color: #fde68a;
+}
+
+/* Shortcut Banner */
+.rc-shortcut-banner {
+	width: 100%;
+	appearance: none;
+	border: 1px solid var(--rc-border);
+	background: var(--rc-card);
+	color: var(--rc-text);
+	border-radius: var(--rc-radius);
+	padding: 13px 14px;
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 10px;
+	font-size: 14px;
+	cursor: pointer;
+	text-align: left;
+}
+
+.rc-shortcut-banner:hover {
+	border-color: var(--rc-accent);
+}
+
+/* Protocol Segmented Control (Tab ADRESSE) */
+.rc-proto-grid {
+	display: grid;
+	grid-template-columns: repeat(3, 1fr);
+	gap: 8px;
+	margin-bottom: 12px;
+}
+
+.rc-proto-btn {
+	appearance: none;
+	border: 1px solid var(--rc-border);
+	background: var(--rc-card-inner);
+	color: var(--rc-text-muted);
+	border-radius: var(--rc-radius-sm);
+	padding: 11px 8px;
+	font-size: 15px;
+	font-weight: 700;
+	cursor: pointer;
+}
+
+.rc-proto-btn.active {
+	background: linear-gradient(135deg, var(--rc-accent), var(--rc-accent-2));
+	border-color: transparent;
+	color: #ffffff;
+}
+
+.rc-addr-row {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	margin-bottom: 14px;
+}
+
+.rc-addr-row .rc-input {
+	text-align: center;
+	font-size: 22px;
+	font-weight: 700;
+	padding: 10px;
+}
+
+.rc-btn-primary {
+	appearance: none;
+	border: none;
+	background: linear-gradient(135deg, var(--rc-accent), var(--rc-accent-2));
+	color: #ffffff;
+	border-radius: var(--rc-radius-sm);
+	padding: 12px 16px;
+	font-size: 15px;
+	font-weight: 700;
+	cursor: pointer;
+	width: 100%;
+}
+
+.rc-btn-secondary {
+	appearance: none;
+	border: 1px solid var(--rc-border);
+	background: var(--rc-card-inner);
+	color: var(--rc-text);
+	border-radius: var(--rc-radius-sm);
+	padding: 11px 12px;
+	font-size: 14px;
+	font-weight: 600;
+	cursor: pointer;
+	text-align: left;
+}
+
+.rc-btn-secondary:hover {
+	border-color: var(--rc-accent);
+}
+
+.rc-feedback-msg {
+	margin-top: 8px;
+	font-size: 13px;
+	color: #38bdf8;
+	min-height: 18px;
+}
+
+/* Gleisplan Container */
+.rc-layout-toolbar {
+	margin-bottom: 8px;
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+
+.rc-layout-host {
+	flex: 1;
+	position: relative;
+	background: #0a0e14;
+	border: 1px solid var(--rc-border);
+	border-radius: var(--rc-radius);
+	overflow: auto;
+	-webkit-overflow-scrolling: touch;
+	padding: 8px;
+}
+
+.rc-layout-toolbar .layer_selector {
+	display: block !important;
+	position: static !important;
+	width: auto !important;
+	height: auto !important;
+}
+
+.rc-layout-host .layout {
+	display: block !important;
+	position: relative !important;
+	top: auto !important;
+	left: auto !important;
+	right: auto !important;
+	bottom: auto !important;
+	border: none !important;
+	overflow: visible !important;
+	min-width: 100%;
+	min-height: 100%;
+}
+
+/* MEHR Tab */
+.rc-toggle-row {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+}
+
+.rc-switch {
+	position: relative;
+	display: inline-block;
+	width: 52px;
+	height: 30px;
+	flex-shrink: 0;
+}
+
+.rc-switch input {
+	opacity: 0;
+	width: 0;
+	height: 0;
+}
+
+.rc-switch-slider {
+	position: absolute;
+	inset: 0;
+	background: #334155;
+	border-radius: 999px;
+	cursor: pointer;
+	transition: background 0.2s ease;
+}
+
+.rc-switch-slider::before {
+	content: "";
+	position: absolute;
+	width: 24px;
+	height: 24px;
+	left: 3px;
+	top: 3px;
+	background: #ffffff;
+	border-radius: 50%;
+	transition: transform 0.2s ease;
+}
+
+.rc-switch input:checked + .rc-switch-slider {
+	background: var(--rc-accent);
+}
+
+.rc-switch input:checked + .rc-switch-slider::before {
+	transform: translateX(22px);
+}
+
+.rc-actions-grid {
+	display: grid;
+	grid-template-columns: repeat(2, 1fr);
+	gap: 8px;
+}
+
+.rc-log-details summary {
+	cursor: pointer;
+	font-weight: 700;
+	font-size: 14px;
+	list-style: none;
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+}
+
+.rc-log-box {
+	margin-top: 10px;
+	background: #070a0f;
+	border: 1px solid var(--rc-border);
+	border-radius: 8px;
+	padding: 10px;
+	font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+	font-size: 12px;
+	line-height: 1.45;
+	color: #cbd5e1;
+	max-height: 240px;
+	overflow-y: auto;
+	white-space: pre-wrap;
+	word-break: break-word;
+}
+
+/* Feste untere Not-Aus-Leiste */
+.rc-bottom-bar {
+	position: fixed;
+	left: 0;
+	right: 0;
+	bottom: 0;
+	z-index: 300;
+	background: rgba(11, 15, 23, 0.96);
+	backdrop-filter: blur(12px);
+	border-top: 1px solid var(--rc-border);
+	padding: 10px 14px calc(10px + env(safe-area-inset-bottom, 0px));
+}
+
+.rc-bottom-inner {
+	max-width: 720px;
+	margin: 0 auto;
+	display: grid;
+	grid-template-columns: 1fr 96px;
+	gap: 10px;
+}
+
+.rc-stop-btn {
+	appearance: none;
+	border: none;
+	border-radius: 14px;
+	background: linear-gradient(180deg, #ef4444, #b91c1c);
+	color: #ffffff;
+	font-size: 18px;
+	font-weight: 800;
+	letter-spacing: 0.5px;
+	padding: 16px 14px;
+	cursor: pointer;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 10px;
+	box-shadow: 0 4px 18px rgba(220, 38, 38, 0.45);
+}
+
+.rc-stop-btn:active {
+	transform: scale(0.98);
+}
+
+.rc-go-btn {
+	appearance: none;
+	border: none;
+	border-radius: 14px;
+	background: linear-gradient(180deg, #22c55e, #15803d);
+	color: #ffffff;
+	font-size: 14px;
+	font-weight: 800;
+	padding: 10px 8px;
+	cursor: pointer;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: 3px;
+	box-shadow: 0 4px 16px rgba(22, 163, 74, 0.4);
+	opacity: 0.78;
+}
+
+.rc-go-btn.active {
+	opacity: 1;
+	box-shadow: 0 0 0 2px #86efac, 0 4px 18px rgba(34, 197, 94, 0.55);
+}
+
+.rc-go-btn:active {
+	transform: scale(0.97);
+}

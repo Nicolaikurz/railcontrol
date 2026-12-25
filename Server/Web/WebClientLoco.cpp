@@ -47,6 +47,7 @@ along with RailControl; see the file LICENCE. If not see
 #include "Server/Web/HtmlTagInputTextWithLabel.h"
 #include "Server/Web/WebClientLoco.h"
 #include "Server/Web/WebClientStatic.h"
+#include "Utils/Integer.h"
 #include "Utils/Utils.h"
 
 using namespace DataModel;
@@ -71,6 +72,212 @@ namespace Server { namespace Web
 		commands.Add("locorelease", [this](const Arguments& arguments) { HandleLocoRelease(arguments); });
 		commands.Add("locoaddtimetable", [this](const Arguments& arguments) { HandleLocoAddTimeTable(arguments); });
 		commands.Add("locoselector", [this](const Arguments& arguments) { HandleLocoSelector(arguments); });
+		commands.Add("locodirectspeed", [this](const Arguments& arguments) { HandleLocoDirectSpeed(arguments); });
+		commands.Add("locodirectorientation", [this](const Arguments& arguments) { HandleLocoDirectOrientation(arguments); });
+		commands.Add("locodirectfunction", [this](const Arguments& arguments) { HandleLocoDirectFunction(arguments); });
+		commands.Add("uistatus", [this](const Arguments&) { HandleUiStatus(); });
+	}
+
+	Protocol WebClientLoco::ParseProtocolArgument(const string& raw)
+	{
+		const string lower = Utils::Utils::StringToLower(raw);
+		if (lower == "mm")
+		{
+			return ProtocolMM;
+		}
+		if (lower == "mm1")
+		{
+			return ProtocolMM1;
+		}
+		if (lower == "mm2")
+		{
+			return ProtocolMM2;
+		}
+		if (lower == "dcc")
+		{
+			return ProtocolDCC;
+		}
+		if (lower == "mfx")
+		{
+			return ProtocolMFX;
+		}
+		const int numeric = Utils::Integer::StringToInteger(raw, ProtocolNone);
+		if (numeric > ProtocolNone && numeric <= ProtocolEnd)
+		{
+			return static_cast<Protocol>(numeric);
+		}
+		return ProtocolNone;
+	}
+
+	string WebClientLoco::EscapeJsonString(const string& input)
+	{
+		string out;
+		out.reserve(input.size() + 8);
+		for (const char c : input)
+		{
+			switch (c)
+			{
+				case '"': out += "\\\""; break;
+				case '\\': out += "\\\\"; break;
+				case '\b': out += "\\b"; break;
+				case '\f': out += "\\f"; break;
+				case '\n': out += "\\n"; break;
+				case '\r': out += "\\r"; break;
+				case '\t': out += "\\t"; break;
+				default:
+					if (static_cast<unsigned char>(c) < 0x20)
+					{
+						out += ' ';
+					}
+					else
+					{
+						out += c;
+					}
+					break;
+			}
+		}
+		return out;
+	}
+
+	void WebClientLoco::HandleLocoDirectSpeed(const map<string, string>& arguments)
+	{
+		ControlID controlID = Utils::Utils::GetIntegerMapEntry(arguments, "control", ControlIdNone);
+		if (controlID == ControlIdNone)
+		{
+			controlID = manager.GetPossibleControlForLoco();
+		}
+		const Protocol protocol = ParseProtocolArgument(Utils::Utils::GetStringMapEntry(arguments, "protocol"));
+		const Address address = Utils::Utils::GetIntegerMapEntry(arguments, "address", AddressNone);
+		const Speed speed = Utils::Utils::GetIntegerMapEntry(arguments, "speed", MinSpeed);
+		if (controlID == ControlIdNone || protocol == ProtocolNone || address == AddressNone)
+		{
+			client.ReplyHtmlWithHeaderAndParagraph("Invalid direct loco parameters");
+			return;
+		}
+		const bool ok = manager.LocoDirectSpeed(controlID, protocol, address, speed);
+		client.ReplyHtmlWithHeaderAndParagraph(ok ? "Direct speed set" : "Direct speed failed");
+	}
+
+	void WebClientLoco::HandleLocoDirectOrientation(const map<string, string>& arguments)
+	{
+		ControlID controlID = Utils::Utils::GetIntegerMapEntry(arguments, "control", ControlIdNone);
+		if (controlID == ControlIdNone)
+		{
+			controlID = manager.GetPossibleControlForLoco();
+		}
+		const Protocol protocol = ParseProtocolArgument(Utils::Utils::GetStringMapEntry(arguments, "protocol"));
+		const Address address = Utils::Utils::GetIntegerMapEntry(arguments, "address", AddressNone);
+		const Orientation orientation = (Utils::Utils::GetBoolMapEntry(arguments, "on") ? OrientationRight : OrientationLeft);
+		if (controlID == ControlIdNone || protocol == ProtocolNone || address == AddressNone)
+		{
+			client.ReplyHtmlWithHeaderAndParagraph("Invalid direct loco parameters");
+			return;
+		}
+		const bool ok = manager.LocoDirectOrientation(controlID, protocol, address, orientation);
+		client.ReplyHtmlWithHeaderAndParagraph(ok ? "Direct orientation set" : "Direct orientation failed");
+	}
+
+	void WebClientLoco::HandleLocoDirectFunction(const map<string, string>& arguments)
+	{
+		ControlID controlID = Utils::Utils::GetIntegerMapEntry(arguments, "control", ControlIdNone);
+		if (controlID == ControlIdNone)
+		{
+			controlID = manager.GetPossibleControlForLoco();
+		}
+		const Protocol protocol = ParseProtocolArgument(Utils::Utils::GetStringMapEntry(arguments, "protocol"));
+		const Address address = Utils::Utils::GetIntegerMapEntry(arguments, "address", AddressNone);
+		const DataModel::LocoFunctionNr function = static_cast<DataModel::LocoFunctionNr>(Utils::Utils::GetIntegerMapEntry(arguments, "function", 0));
+		const DataModel::LocoFunctionState state = static_cast<DataModel::LocoFunctionState>(Utils::Utils::GetBoolMapEntry(arguments, "on"));
+		if (controlID == ControlIdNone || protocol == ProtocolNone || address == AddressNone)
+		{
+			client.ReplyHtmlWithHeaderAndParagraph("Invalid direct loco parameters");
+			return;
+		}
+		const bool ok = manager.LocoDirectFunctionState(controlID, protocol, address, function, state);
+		client.ReplyHtmlWithHeaderAndParagraph(ok ? "Direct function set" : "Direct function failed");
+	}
+
+	void WebClientLoco::HandleUiStatus()
+	{
+		std::ostringstream json;
+		json << "{\"booster\":" << (manager.Booster() == BoosterStateGo ? "true" : "false") << ",\"controls\":[";
+
+		const map<ControlID,string> controlNames = manager.ControlListNames(Hardware::CapabilityLoco);
+		bool firstControl = true;
+		for (const auto& entry : controlNames)
+		{
+			if (!firstControl)
+			{
+				json << ",";
+			}
+			firstControl = false;
+			json << "{\"id\":" << entry.first
+				<< ",\"name\":\"" << EscapeJsonString(entry.second) << "\",\"protocols\":[";
+			const map<string,Protocol> protocols = manager.LocoProtocolsOfControl(entry.first);
+			bool firstProtocol = true;
+			for (const auto& proto : protocols)
+			{
+				if (!firstProtocol)
+				{
+					json << ",";
+				}
+				firstProtocol = false;
+				json << "{\"id\":" << static_cast<unsigned int>(proto.second)
+					<< ",\"name\":\"" << EscapeJsonString(proto.first) << "\"}";
+			}
+			json << "]}";
+		}
+
+		json << "],\"locos\":[";
+		const map<string,LocoID> locoIds = manager.LocoIdsByName();
+		bool firstLoco = true;
+		for (const auto& entry : locoIds)
+		{
+			const LocoConfig loco = manager.GetLoco(entry.second);
+			if (loco.GetLocoID() != entry.second)
+			{
+				continue;
+			}
+			if (!firstLoco)
+			{
+				json << ",";
+			}
+			firstLoco = false;
+			const Protocol proto = loco.GetProtocol();
+			const string protoName = Utils::Utils::ProtocolToString(proto);
+			json << "{\"id\":" << loco.GetLocoID()
+				<< ",\"name\":\"" << EscapeJsonString(loco.GetName()) << "\""
+				<< ",\"controlId\":" << loco.GetControlID()
+				<< ",\"address\":" << loco.GetAddress()
+				<< ",\"protocol\":" << static_cast<unsigned int>(proto)
+				<< ",\"protocolName\":\"" << EscapeJsonString(protoName) << "\""
+				<< ",\"speed\":" << loco.GetSpeed()
+				<< ",\"maxSpeed\":" << loco.GetMaxSpeed()
+				<< ",\"travelSpeed\":" << loco.GetTravelSpeed()
+				<< ",\"reducedSpeed\":" << loco.GetReducedSpeed()
+				<< ",\"creepingSpeed\":" << loco.GetCreepingSpeed()
+				<< ",\"orientation\":" << (loco.GetOrientation() == OrientationRight ? 1 : 0)
+				<< ",\"hasImage\":" << (!loco.GetImage().empty() ? "true" : "false")
+				<< ",\"functions\":[";
+			const vector<DataModel::LocoFunctionEntry> funcs = loco.GetFunctionStates();
+			bool firstFunc = true;
+			for (const auto& fn : funcs)
+			{
+				if (!firstFunc)
+				{
+					json << ",";
+				}
+				firstFunc = false;
+				json << "{\"nr\":" << static_cast<unsigned int>(fn.nr)
+					<< ",\"icon\":" << static_cast<unsigned int>(fn.icon)
+					<< ",\"type\":" << static_cast<unsigned int>(fn.type)
+					<< ",\"state\":" << (fn.state == DataModel::LocoFunctionStateOn ? "true" : "false")
+					<< "}";
+			}
+			json << "]}";
+		}
+		json << "]}";
+		client.ReplyHtmlWithHeader(HtmlTag().AddContent(json.str()));
 	}
 
 	void WebClientLoco::HandleLocoBaseSpeed(const map<string, string>& arguments)

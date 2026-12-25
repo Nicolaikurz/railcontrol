@@ -1205,6 +1205,79 @@ Speed Manager::LocoSpeed(const LocoID locoID) const
 	return loco->GetSpeed();
 }
 
+bool Manager::LocoDirectSpeed(const ControlID controlID,
+	const Protocol protocol,
+	const Address address,
+	const Speed speed)
+{
+	bool exists = false;
+	{
+		std::lock_guard<std::mutex> guard(locoMutex);
+		exists = (GetLocoInternal(controlID, protocol, address) != nullptr);
+	}
+	if (exists)
+	{
+		LocoSpeed(ControlTypeWebServer, controlID, protocol, address, speed);
+		return true;
+	}
+	std::lock_guard<std::mutex> guard(controlMutex);
+	if (controls.count(controlID) != 1)
+	{
+		return false;
+	}
+	controls.at(controlID)->LocoBaseSpeed(ControlTypeWebServer, controlID, LocoNone, LocoTypeLoco, protocol, address, AddressNone, "", speed);
+	return true;
+}
+
+bool Manager::LocoDirectOrientation(const ControlID controlID,
+	const Protocol protocol,
+	const Address address,
+	const Orientation orientation)
+{
+	bool exists = false;
+	{
+		std::lock_guard<std::mutex> guard(locoMutex);
+		exists = (GetLocoInternal(controlID, protocol, address) != nullptr);
+	}
+	if (exists)
+	{
+		LocoOrientation(ControlTypeWebServer, controlID, protocol, address, orientation);
+		return true;
+	}
+	std::lock_guard<std::mutex> guard(controlMutex);
+	if (controls.count(controlID) != 1)
+	{
+		return false;
+	}
+	controls.at(controlID)->LocoBaseOrientation(ControlTypeWebServer, controlID, LocoNone, LocoTypeLoco, protocol, address, AddressNone, "", orientation);
+	return true;
+}
+
+bool Manager::LocoDirectFunctionState(const ControlID controlID,
+	const Protocol protocol,
+	const Address address,
+	const DataModel::LocoFunctionNr function,
+	const DataModel::LocoFunctionState state)
+{
+	bool exists = false;
+	{
+		std::lock_guard<std::mutex> guard(locoMutex);
+		exists = (GetLocoInternal(controlID, protocol, address) != nullptr);
+	}
+	if (exists)
+	{
+		LocoFunctionState(ControlTypeWebServer, controlID, protocol, address, function, state);
+		return true;
+	}
+	std::lock_guard<std::mutex> guard(controlMutex);
+	if (controls.count(controlID) != 1)
+	{
+		return false;
+	}
+	controls.at(controlID)->LocoBaseFunctionState(ControlTypeWebServer, controlID, LocoNone, LocoTypeLoco, protocol, address, AddressNone, "", function, state);
+	return true;
+}
+
 void Manager::LocoOrientation(const ControlType controlType,
 	const ControlID controlID,
 	const Protocol protocol,

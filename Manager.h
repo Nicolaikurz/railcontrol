@@ -182,6 +182,22 @@ class Manager
 			const DataModel::LocoFunctionIcon icon,
 			const DataModel::LocoFunctionState state);
 
+		bool LocoDirectSpeed(const ControlID controlID,
+			const Protocol protocol,
+			const Address address,
+			const Speed speed);
+
+		bool LocoDirectOrientation(const ControlID controlID,
+			const Protocol protocol,
+			const Address address,
+			const Orientation orientation);
+
+		bool LocoDirectFunctionState(const ControlID controlID,
+			const Protocol protocol,
+			const Address address,
+			const DataModel::LocoFunctionNr function,
+			const DataModel::LocoFunctionState state);
+
 		// multiple unit
 		const DataModel::LocoConfig GetMultipleUnit(const MultipleUnitID multipleUnitId) const;
 
