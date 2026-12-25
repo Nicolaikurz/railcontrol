@@ -13,6 +13,9 @@ Dieser Ordner enthält alle Skripte und Vorlagen für **Phase 4** (AppImage, `Ap
 | `appimage/railcontrol.svg` | Vektor-Icon für das AppImage. |
 | `systemd/railcontrol.service` | `systemd`-Unit-Vorlage für automatischen Headless-Start auf dem Raspberry Pi. |
 | `setup-rpi.sh` | Richtet auf dem Raspberry Pi AppImage, `dialout`, `systemd`, Hostname/`avahi-daemon` (`railcontrol.local`) und Port 80 (Caddy) ein. |
+| `setup-serial-permissions.sh` | Richtet serielle USB-Rechte (`udev uaccess` + `uucp`/`dialout`) auf Linux ein. |
+| `build-windows-portable.sh` | Baut unter Cygwin ein portables Windows-ZIP (`dist/RailControl-*-windows-x64-portable.zip`) inkl. DLLs und Doppelklick-Launcher (`Start-RailControl.bat` + WinForms-Statusfenster). |
+| `build-macos-dmg.sh` | Baut auf macOS ein `RailControl.app`-Bundle inkl. Icon & nativem Dialog und verpackt es als Drag-and-Drop-DMG (`dist/RailControl-*-macos-<arch>.dmg`). |
 
 ---
 
@@ -66,3 +69,31 @@ Das Skript:
 5. konfiguriert **Caddy** als Reverse Proxy von Port `80` auf `127.0.0.1:8082` (mit `flush_interval -1` für RailControls Server-Sent Events).
 
 Danach ist RailControl im WLAN direkt unter **`http://railcontrol.local`** erreichbar.
+
+---
+
+## 4. Windows Portable (`.zip`) bauen
+
+Da RailControl POSIX-APIs nutzt, erfolgt der Windows-Build in **Cygwin (64-Bit)** mit den Paketen `gcc-g++`, `make`, `git`, `libsqlite3-devel`, `zlib-devel`, `zip`:
+
+```bash
+./scripts/build-windows-portable.sh
+```
+
+Ergebnis: `dist/RailControl-<version>-windows-x64-portable.zip`
+* Enthält alle benötigten Cygwin-DLLs – läuft auf jedem Windows-10/11-PC **ohne** Cygwin-Installation.
+* Einfach entpacken und **`Start-RailControl.bat`** doppelklicken: öffnet ein dunkles Windows-Statusfenster mit `localhost`- und LAN-URL, **„Im Browser öffnen“** und **„RailControl beenden“**. Alle Daten liegen portabel im Unterordner `data\`.
+
+---
+
+## 5. macOS `.dmg` bauen
+
+Voraussetzungen auf macOS (Apple Silicon `arm64` oder Intel `x86_64`): Xcode Command Line Tools + `cmake` (`brew install cmake`):
+
+```bash
+./scripts/build-macos-dmg.sh
+```
+
+Ergebnis: `dist/RailControl-<version>-macos-<arch>.dmg`
+* `RailControl.app` einfach in **Programme** ziehen und doppelklicken.
+* Öffnet automatisch den Browser, zeigt ein natives macOS-Statusfenster mit LAN-URL für Handy/Tablet und speichert alle Daten unter `~/Library/Application Support/RailControl/`.
