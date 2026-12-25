@@ -1624,7 +1624,6 @@
 			heroHtml,
 			'  <div class="rc-speed-header">',
 			'    <div class="rc-speed-pct">' + escapeHtml(t('speed')) + ': <span id="' + prefix + 'pct">' + pct + '%</span></div>',
-			'    <div class="rc-speed-raw"><span id="' + prefix + 'raw">' + speed + '</span> / ' + maxSpeed + '</div>',
 			'  </div>',
 			'  <input type="range" id="' + prefix + 'slider" class="rc-slider" min="0" max="' + maxSpeed + '" value="' + speed + '" style="--rc-pct:' + pct + '%;">',
 			'  <div class="rc-steps-grid">' + stepsHtml + '</div>',
@@ -1860,9 +1859,7 @@
 			'    <button type="button" id="' + prefix + 'addr-plus" class="rc-icon-btn">+</button>',
 			'  </div>',
 			'  <div class="rc-speed-header"><div class="rc-speed-pct">' + escapeHtml(t('speed')) + ': <span id="' + prefix + 'dpct">' + pct + '%</span></div></div>',
-			'  <div class="rc-speed-raw"><span id="' + prefix + 'draw">' + slot.speed + '</span> / 1000</div>',
 			'  <input type="range" id="' + prefix + 'dslider" class="rc-slider" min="0" max="1000" value="' + slot.speed + '" style="--rc-pct:' + pct + '%;">',
-			'  <div class="rc-slider-scale"><span>0</span><span>1000</span></div>',
 			'  <div class="rc-steps-grid">',
 			'    <button type="button" class="rc-step-btn" data-step="0" data-dspeed="0"><span class="rc-step-num">0</span><span class="rc-step-lbl">' + escapeHtml(t('step0')) + '</span></button>',
 			'    <button type="button" class="rc-step-btn" data-dspeed="150"><span class="rc-step-num">I</span><span class="rc-step-lbl">' + escapeHtml(t('step1')) + '</span></button>',
@@ -1931,8 +1928,8 @@
 			const p = Math.round((val / 1000) * 100);
 			dSlider.value = String(val);
 			dSlider.style.setProperty('--rc-pct', p + '%');
-			document.getElementById(prefix + 'dpct').textContent = p + '%';
-			document.getElementById(prefix + 'draw').textContent = String(val);
+			const dpctEl = document.getElementById(prefix + 'dpct');
+			if (dpctEl) dpctEl.textContent = p + '%';
 
 			const url = '/?cmd=locodirectspeed&control=' + getDefaultControlId(slot)
 				+ '&protocol=' + encodeURIComponent(slot.protocol)
@@ -2040,7 +2037,7 @@
 				+ '&control=' + controlId
 				+ '&protocol=' + protoId
 				+ '&address=' + slot.address
-				+ '&f0_type=1&f0_icon=1&f1_type=1&f1_icon=2&f2_type=1&f2_icon=3&f3_type=1&f3_icon=4&f4_type=1&f4_icon=5&f5_type=1&f5_icon=6';
+				+ '&f0_type=1&f0_icon=32&f1_type=1&f1_icon=1&f2_type=1&f2_icon=1&f3_type=1&f3_icon=1&f4_type=1&f4_icon=1&f5_type=1&f5_icon=1&f6_type=1&f6_icon=1&f7_type=1&f7_icon=1';
 			fb.textContent = t('saving');
 			fetch(url, { cache: 'no-store' })
 				.then(function () {
