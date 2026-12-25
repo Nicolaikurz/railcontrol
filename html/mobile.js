@@ -282,13 +282,19 @@
 			updateBoosterButtons();
 		});
 
+		let resizeTimer = null;
 		window.addEventListener('resize', function () {
-			if (!state.cockpit.custom) {
-				state.cockpit = getAutoCockpitPanels();
+			if (resizeTimer) {
+				clearTimeout(resizeTimer);
 			}
-			if (state.uiMode === 'modern') {
-				applyLayout();
-			}
+			resizeTimer = setTimeout(function () {
+				if (!state.cockpit.custom) {
+					state.cockpit = getAutoCockpitPanels();
+				}
+				if (state.uiMode === 'modern') {
+					applyLayout();
+				}
+			}, 100);
 		});
 	}
 
