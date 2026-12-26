@@ -2695,7 +2695,10 @@ body.rc-modern-ui .rc-workspace {
 	min-height: 0;
 	overflow-y: auto;
 	overscroll-behavior: contain;
-	padding-bottom: 16px;
+	background: #090a0d;
+	border: 1px solid var(--rc-border);
+	border-radius: var(--rc-radius);
+	padding: 10px;
 	scrollbar-width: thin;
 	scrollbar-color: rgba(148, 163, 184, 0.35) transparent;
 }

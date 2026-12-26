@@ -11,11 +11,14 @@ Dieser Fork erweitert RailControl gezielt für ein modernes, flexibles Setup mit
 ### PC- & Tablet-Cockpit (3-Spalten-Ansicht mit Gleisplan, Schaltpult & Direkt-Adresse)
 ![RailControl PC & Tablet Cockpit](Documentation/images/cockpit-desktop.png)
 
-### Smartphone-Oberfläche & AppImage-Desktop-Fenster
+### Integriertes Schaltpult (Switchboard) & Direkt-Adresse
+![RailControl Schaltpult](Documentation/images/cockpit-switchboard.png)
+
+### Smartphone-Oberfläche & AppImage-Desktop-Fenster (mit Handy-QR-Code & Neustart)
 <p align="center">
-  <img src="Documentation/images/mobile-ui.png" alt="RailControl Smartphone UI" width="320">
+  <img src="Documentation/images/mobile-ui.png" alt="RailControl Smartphone UI" width="300">
   &nbsp;&nbsp;&nbsp;
-  <img src="Documentation/images/appimage-window.png" alt="RailControl AppImage Statusfenster" width="380">
+  <img src="Documentation/images/appimage-window.png" alt="RailControl AppImage Statusfenster" width="420">
 </p>
 
 ---
