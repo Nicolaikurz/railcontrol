@@ -3238,11 +3238,28 @@ body.rc-modern-ui .rc-workspace {
 }
 
 .rc-lp-grid-inline {
+	display: grid;
 	grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-	gap: 8px;
+	gap: 8px !important;
 	flex: 1 1 0;
 	min-height: 0;
+	overflow-y: auto !important;
+	-webkit-overflow-scrolling: touch;
+	overscroll-behavior: contain;
 	align-content: start;
+	padding-right: 4px;
+	padding-bottom: 56px;
+	scrollbar-width: thin;
+	scrollbar-color: rgba(148, 163, 184, 0.45) transparent;
+}
+
+.rc-lp-grid-inline::-webkit-scrollbar {
+	width: 6px;
+}
+
+.rc-lp-grid-inline::-webkit-scrollbar-thumb {
+	background: rgba(148, 163, 184, 0.45);
+	border-radius: 999px;
 }
 
 #rc-modern-app button.rc-lp-card {

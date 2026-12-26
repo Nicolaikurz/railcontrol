@@ -3914,6 +3914,54 @@
 				});
 			}
 
+			function attachClientImageResizer() {
+				if (state.uiMode !== 'modern') return;
+				const fileInput = popupEl.querySelector('input[type="file"][name="image"]');
+				if (!fileInput || fileInput.getAttribute('data-rc-resizer') === '1') return;
+				fileInput.setAttribute('data-rc-resizer', '1');
+				fileInput.addEventListener('change', function () {
+					const file = fileInput.files && fileInput.files[0];
+					if (!file) return;
+					const reader = new FileReader();
+					reader.onload = function () {
+						const img = new Image();
+						img.onload = function () {
+							const targetW = 235;
+							const targetH = 100;
+							const canvas = document.createElement('canvas');
+							canvas.width = targetW;
+							canvas.height = targetH;
+							const ctx = canvas.getContext('2d');
+							if (!ctx) return;
+							const scale = Math.min(targetW / img.width, targetH / img.height);
+							const drawW = Math.round(img.width * scale);
+							const drawH = Math.round(img.height * scale);
+							const dx = Math.round((targetW - drawW) / 2);
+							const dy = Math.round((targetH - drawH) / 2);
+							ctx.clearRect(0, 0, targetW, targetH);
+							ctx.drawImage(img, dx, dy, drawW, drawH);
+							canvas.toBlob(function (blob) {
+								if (!blob || typeof DataTransfer === 'undefined') return;
+								const pngFile = new File([blob], 'loco.png', { type: 'image/png' });
+								const dt = new DataTransfer();
+								dt.items.add(pngFile);
+								fileInput.files = dt.files;
+								let prev = popupEl.querySelector('#rc-img-preview');
+								if (!prev) {
+									prev = document.createElement('img');
+									prev.id = 'rc-img-preview';
+									prev.style.cssText = 'display:block;margin-top:8px;max-width:235px;max-height:100px;border-radius:6px;border:1px solid var(--rc-border);background:#090a0d;';
+									fileInput.insertAdjacentElement('afterend', prev);
+								}
+								prev.src = canvas.toDataURL('image/png');
+							}, 'image/png');
+						};
+						img.src = reader.result;
+					};
+					reader.readAsDataURL(file);
+				});
+			}
+
 			new MutationObserver(function () {
 				if (state.uiMode === 'modern') {
 					if (popupEl.style.display === 'none') {
@@ -3921,6 +3969,7 @@
 					} else {
 						wrapPopupFooterButtons();
 						injectTrackProtocolsInControlPopup();
+						attachClientImageResizer();
 					}
 				}
 			}).observe(popupEl, { attributes: true, attributeFilter: ['style', 'class'], childList: true });
