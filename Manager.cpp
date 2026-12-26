@@ -3076,7 +3076,8 @@ bool Manager::SwitchSave(SwitchID switchID,
 	const DataModel::AccessoryType type,
 	const DataModel::AccessoryPulseDuration duration,
 	const bool inverted,
-	string& result)
+	string& result,
+	const bool swapAddresses)
 {
 	if (!CheckControlAccessoryProtocolAddress(controlID, protocol, address, result))
 	{
@@ -3117,6 +3118,7 @@ bool Manager::SwitchSave(SwitchID switchID,
 	mySwitch->SetAccessoryType(type);
 	mySwitch->SetAccessoryPulseDuration(duration);
 	mySwitch->SetInverted(inverted);
+	mySwitch->SetSwapAddresses(swapAddresses);
 
 	SwitchSaveAndPublishSettings(mySwitch);
 	return true;
