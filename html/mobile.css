@@ -1400,6 +1400,11 @@ body.rc-modern-ui #infobox .infoboxerror {
 	background: var(--rc-card-inner);
 }
 
+#rc-modern-app button.rc-zoom-btn.active {
+	background: rgba(14, 165, 233, 0.25);
+	color: #38bdf8;
+}
+
 #rc-modern-app button.rc-build-toggle {
 	padding: 7px 12px;
 	border-radius: 8px;
@@ -2562,18 +2567,75 @@ body.rc-modern-ui .rc-workspace {
 	flex-shrink: 0;
 }
 
-.rc-sb-filters,
+.rc-sb-topbar {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	min-width: 0;
+}
+
+.rc-sb-filters {
+	display: flex;
+	flex-wrap: nowrap;
+	align-items: center;
+	gap: 5px;
+	overflow-x: auto;
+	scrollbar-width: none;
+	min-width: 0;
+	flex: 1 1 auto;
+}
+
+.rc-sb-filters::-webkit-scrollbar {
+	display: none;
+}
+
+.rc-sb-filters button.rc-tool-btn {
+	flex-shrink: 0;
+	white-space: nowrap;
+}
+
+.rc-sb-actions {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	flex-shrink: 0;
+}
+
+#rc-modern-app button.rc-sb-act-btn {
+	width: 32px;
+	height: 32px;
+	border-radius: 8px;
+	border: 1px solid var(--rc-border);
+	background: var(--rc-bg-elevated);
+	color: var(--rc-text);
+	font-size: 15px;
+	font-weight: 700;
+	cursor: pointer;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+}
+
+#rc-modern-app button.rc-sb-act-btn:hover {
+	border-color: var(--rc-accent);
+}
+
+#rc-modern-app button.rc-sb-act-btn.active {
+	background: rgba(14, 165, 233, 0.24);
+	border-color: var(--rc-accent);
+	color: #38bdf8;
+}
+
 .rc-sb-add-bar {
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
 	gap: 5px;
-}
-
-#rc-modern-app button.rc-sb-link-open {
-	border-color: rgba(6, 182, 212, 0.6);
-	background: rgba(6, 182, 212, 0.16);
-	color: #67e8f9;
+	padding: 6px 8px;
+	border-radius: 9px;
+	background: var(--rc-bg-elevated);
+	border: 1px solid var(--rc-border);
 }
 
 .rc-sb-scroll {
@@ -2588,7 +2650,7 @@ body.rc-modern-ui .rc-workspace {
 
 .rc-sb-grid {
 	display: grid;
-	grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
+	grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
 	gap: 8px;
 }
 
@@ -2596,31 +2658,35 @@ body.rc-modern-ui .rc-workspace {
 	background: var(--rc-card);
 	border: 1px solid var(--rc-border);
 	border-radius: var(--rc-radius-sm);
-	padding: 7px;
+	padding: 7px 6px 8px;
 	display: flex;
 	flex-direction: column;
-	gap: 5px;
-	transition: border-color 0.14s ease, background 0.14s ease;
+	gap: 4px;
+	transition: border-color 0.14s ease, background 0.14s ease, transform 0.08s ease;
+}
+
+.rc-sb-tile:active {
+	transform: scale(0.98);
 }
 
 .rc-sb-tile.active-turn {
 	border-color: rgba(56, 189, 248, 0.65);
-	background: rgba(6, 182, 212, 0.08);
+	background: rgba(6, 182, 212, 0.09);
 }
 
 .rc-sb-tile.active-green {
 	border-color: rgba(34, 197, 94, 0.65);
-	background: rgba(34, 197, 94, 0.08);
+	background: rgba(34, 197, 94, 0.09);
 }
 
 .rc-sb-tile.active-red {
 	border-color: rgba(239, 68, 68, 0.5);
-	background: rgba(239, 68, 68, 0.06);
+	background: rgba(239, 68, 68, 0.07);
 }
 
 .rc-sb-route-tile {
 	border-color: rgba(245, 158, 11, 0.45);
-	background: rgba(245, 158, 11, 0.06);
+	background: rgba(245, 158, 11, 0.07);
 }
 
 .rc-sb-tile-top {
@@ -2628,30 +2694,31 @@ body.rc-modern-ui .rc-workspace {
 	align-items: center;
 	justify-content: space-between;
 	gap: 4px;
+	min-height: 18px;
 }
 
 .rc-sb-badge {
 	font-size: 10px;
 	font-weight: 700;
 	color: var(--rc-text-muted);
-	background: var(--rc-bg-elevated);
-	border: 1px solid var(--rc-border);
-	border-radius: 6px;
-	padding: 1px 6px;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
 }
 
 #rc-modern-app button.rc-sb-edit-mini {
-	width: 24px;
-	height: 24px;
+	width: 22px;
+	height: 22px;
 	border-radius: 6px;
 	border: 1px solid var(--rc-border);
-	background: transparent;
+	background: var(--rc-bg-elevated);
 	color: var(--rc-text-muted);
 	font-size: 12px;
 	cursor: pointer;
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
+	flex-shrink: 0;
 }
 
 #rc-modern-app button.rc-sb-edit-mini:hover {
@@ -2666,16 +2733,107 @@ body.rc-modern-ui .rc-workspace {
 	align-items: center;
 	justify-content: center;
 	gap: 4px;
-	padding: 6px 4px;
-	border-radius: 8px;
-	background: var(--rc-card-inner);
-	border: 1px solid rgba(148, 163, 184, 0.14);
+	padding: 2px 2px 4px;
+	border-radius: 6px;
+	background: transparent;
+	border: none;
 	cursor: pointer;
 	color: var(--rc-text);
 }
 
-#rc-modern-app button.rc-sb-main-btn:hover {
+/* Quick-Switch Modal */
+.rc-qsw-types {
+	display: grid;
+	grid-template-columns: repeat(5, 1fr);
+	gap: 6px;
+	margin-bottom: 10px;
+}
+
+.rc-qsw-type-btn {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: 4px;
+	padding: 7px 3px;
+	border-radius: 8px;
+	border: 1px solid var(--rc-border);
+	background: var(--rc-card-inner);
+	color: var(--rc-text-muted);
+	font-size: 10px;
+	font-weight: 700;
+	cursor: pointer;
+}
+
+.rc-qsw-type-btn .rc-sb-svg {
+	width: 28px;
+	height: 28px;
+}
+
+.rc-qsw-type-btn .rc-sb-svg-dkw {
+	width: 22px;
+	height: 32px;
+}
+
+.rc-qsw-type-btn.active {
 	border-color: var(--rc-accent);
+	background: rgba(14, 165, 233, 0.18);
+	color: #ffffff;
+}
+
+.rc-qsw-row {
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	gap: 8px;
+	margin-bottom: 12px;
+	align-items: stretch;
+}
+
+.rc-qsw-proto {
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	gap: 5px;
+}
+
+.rc-qsw-proto .rc-proto-btn {
+	border-radius: 8px;
+	border: 1px solid var(--rc-border);
+	background: var(--rc-card-inner);
+	color: var(--rc-text-muted);
+	font-size: 13px;
+	font-weight: 700;
+	cursor: pointer;
+	padding: 9px 6px;
+}
+
+.rc-qsw-proto .rc-proto-btn.active {
+	background: linear-gradient(135deg, var(--rc-accent), var(--rc-accent-2));
+	border-color: transparent;
+	color: #ffffff;
+}
+
+.rc-qsw-addr {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	background: var(--rc-bg-elevated);
+	border: 1px solid var(--rc-border);
+	border-radius: 8px;
+	padding: 0 10px;
+}
+
+.rc-qsw-addr-lbl {
+	font-size: 14px;
+	font-weight: 800;
+	color: var(--rc-text-muted);
+}
+
+.rc-qsw-addr .rc-input {
+	border: none !important;
+	background: transparent !important;
+	padding: 8px 0 !important;
+	font-size: 15px;
+	font-weight: 700;
 }
 
 .rc-sb-svg {

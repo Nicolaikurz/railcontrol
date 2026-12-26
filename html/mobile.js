@@ -191,7 +191,19 @@
 			sbLinkNamePh: 'Name (z. B. Gleis 1 Einfahrt)',
 			sbLinkSave: 'Straße speichern',
 			sbTypeThreeWay: 'Dreiweg',
-			sbTypeDkw: 'DKW'
+			sbTypeDkw: 'DKW',
+			sbQuickSwitchTitle: 'Weiche fürs Schaltpult anlegen',
+			sbQuickSwitchSub: 'Ohne Gleisplan-Position (nur im Schaltpult)',
+			sbQuickSwitchNamePh: 'Name (z. B. Weiche 7)',
+			sbSwLeft: 'Links',
+			sbSwRight: 'Rechts',
+			sbSwThreeWay: 'Dreiweg',
+			sbSwDkwL: 'DKW Links',
+			sbSwDkwR: 'DKW Rechts',
+			sbQuickSave: 'Anlegen',
+			sbEditMode: 'Bearbeiten',
+			layoutFit: 'Fit',
+			layoutRotate90: '90°'
 		},
 		en: {
 			modernView: 'Modern View',
@@ -367,7 +379,19 @@
 			sbLinkNamePh: 'Name (e.g. Track 1 Entry)',
 			sbLinkSave: 'Save Route',
 			sbTypeThreeWay: '3-Way',
-			sbTypeDkw: 'Double Slip'
+			sbTypeDkw: 'Double Slip',
+			sbQuickSwitchTitle: 'Add Switch to Switchboard',
+			sbQuickSwitchSub: 'No layout position needed (switchboard only)',
+			sbQuickSwitchNamePh: 'Name (e.g. Switch 7)',
+			sbSwLeft: 'Left',
+			sbSwRight: 'Right',
+			sbSwThreeWay: '3-Way',
+			sbSwDkwL: 'DKW Left',
+			sbSwDkwR: 'DKW Right',
+			sbQuickSave: 'Add',
+			sbEditMode: 'Edit',
+			layoutFit: 'Fit',
+			layoutRotate90: '90°'
 		},
 		es: {
 			modernView: 'Vista moderna',
@@ -543,7 +567,19 @@
 			sbLinkNamePh: 'Nombre (p. ej. Entrada vía 1)',
 			sbLinkSave: 'Guardar ruta',
 			sbTypeThreeWay: 'Triple',
-			sbTypeDkw: 'Travesía'
+			sbTypeDkw: 'Travesía',
+			sbQuickSwitchTitle: 'Añadir desvío al panel',
+			sbQuickSwitchSub: 'Sin posición en el plano (solo panel)',
+			sbQuickSwitchNamePh: 'Nombre (p. ej. Desvío 7)',
+			sbSwLeft: 'Izq.',
+			sbSwRight: 'Der.',
+			sbSwThreeWay: 'Triple',
+			sbSwDkwL: 'DKW Izq.',
+			sbSwDkwR: 'DKW Der.',
+			sbQuickSave: 'Añadir',
+			sbEditMode: 'Editar',
+			layoutFit: 'Ajustar',
+			layoutRotate90: '90°'
 		}
 	};
 
@@ -822,6 +858,8 @@
 		cockpitMoreOpen: false,
 		centerView: localStorage.getItem('rc_center_view') || 'layout',
 		sbFilter: 'all',
+		sbAddOpen: false,
+		sbEditMode: false,
 		sbGroups: loadSbGroups(),
 		switches: [],
 		signals: [],
@@ -854,6 +892,7 @@
 			status: ''
 		},
 		layoutZoom: parseFloat(localStorage.getItem('rc_layout_zoom') || '1') || 1,
+		layoutRotate90: localStorage.getItem('rc_layout_rotate90') === '1',
 		buildMode: false,
 		buildTool: 'place',      // 'place' | 'rotate' | 'type' | 'move' | 'edit'
 		buildPosX: 0,
@@ -1178,14 +1217,106 @@
 		renderLayoutControls();
 	}
 
+	function getLayoutContentBounds(layout) {
+		const prevTransform = layout.style.transform;
+		layout.style.transform = 'none';
+		const lRect = layout.getBoundingClientRect();
+		let minX = Infinity;
+		let minY = Infinity;
+		let maxX = -Infinity;
+		let maxY = -Infinity;
+		const items = layout.querySelectorAll('.layout_item');
+		items.forEach(function (it) {
+			const target = it.querySelector('svg') || it;
+			const r = target.getBoundingClientRect();
+			const left = (r.width > 0) ? (r.left - lRect.left) : (parseFloat(it.style.left) || 0);
+			const top = (r.height > 0) ? (r.top - lRect.top) : (parseFloat(it.style.top) || 0);
+			const right = (r.width > 0) ? (r.right - lRect.left) : (left + 36);
+			const bottom = (r.height > 0) ? (r.bottom - lRect.top) : (top + 36);
+			if (left < minX) minX = left;
+			if (top < minY) minY = top;
+			if (right > maxX) maxX = right;
+			if (bottom > maxY) maxY = bottom;
+		});
+		layout.style.transform = prevTransform;
+		if (!isFinite(minX) || !isFinite(minY)) {
+			return { minX: 0, minY: 0, maxX: 180, maxY: 120, w: 180, h: 120, hasItems: false };
+		}
+		return {
+			minX: minX,
+			minY: minY,
+			maxX: maxX,
+			maxY: maxY,
+			w: Math.max(36, maxX - minX),
+			h: Math.max(36, maxY - minY),
+			hasItems: true
+		};
+	}
+
 	function applyLayoutZoom() {
 		const layout = document.getElementById('layout');
+		const host = document.getElementById('rc-layout-host');
 		if (!layout) return;
-		const z = Math.max(0.6, Math.min(1.8, state.layoutZoom));
+		const z = Math.max(0.4, Math.min(2.0, state.layoutZoom));
 		state.layoutZoom = Math.round(z * 100) / 100;
-		try { localStorage.setItem('rc_layout_zoom', String(state.layoutZoom)); } catch (e) { /* ignore */ }
+		try {
+			localStorage.setItem('rc_layout_zoom', String(state.layoutZoom));
+			localStorage.setItem('rc_layout_rotate90', state.layoutRotate90 ? '1' : '0');
+		} catch (e) { /* ignore */ }
+
+		const bounds = getLayoutContentBounds(layout);
 		layout.style.transformOrigin = '0 0';
-		layout.style.transform = (state.layoutZoom === 1) ? '' : ('scale(' + state.layoutZoom + ')');
+
+		if (state.buildMode || !bounds.hasItems || !host) {
+			layout.style.width = '';
+			layout.style.height = '';
+			layout.style.minWidth = '';
+			layout.style.minHeight = '';
+			layout.style.transform = (state.layoutZoom === 1) ? '' : ('scale(' + state.layoutZoom + ')');
+			return;
+		}
+
+		const hostW = Math.max(120, host.clientWidth - 16);
+		const hostH = Math.max(120, host.clientHeight - 16);
+		layout.style.width = bounds.maxX + 'px';
+		layout.style.height = bounds.maxY + 'px';
+		layout.style.minWidth = '0';
+		layout.style.minHeight = '0';
+
+		if (state.layoutRotate90) {
+			const visW = bounds.h * state.layoutZoom;
+			const visH = bounds.w * state.layoutZoom;
+			const targetLeft = (visW < hostW) ? ((hostW - visW) / 2) : 0;
+			const targetTop = (visH < hostH) ? ((hostH - visH) / 2) : 0;
+			const tx = Math.round(targetLeft + bounds.maxY * state.layoutZoom);
+			const ty = Math.round(targetTop - bounds.minX * state.layoutZoom);
+			layout.style.transform = 'translate(' + tx + 'px, ' + ty + 'px) rotate(90deg) scale(' + state.layoutZoom + ')';
+		} else {
+			const visW = bounds.w * state.layoutZoom;
+			const visH = bounds.h * state.layoutZoom;
+			const targetLeft = (visW < hostW) ? ((hostW - visW) / 2) : 0;
+			const targetTop = (visH < hostH) ? ((hostH - visH) / 2) : 0;
+			const tx = Math.round(targetLeft - bounds.minX * state.layoutZoom);
+			const ty = Math.round(targetTop - bounds.minY * state.layoutZoom);
+			layout.style.transform = 'translate(' + tx + 'px, ' + ty + 'px) scale(' + state.layoutZoom + ')';
+		}
+	}
+
+	function fitLayoutToHost() {
+		const layout = document.getElementById('layout');
+		const host = document.getElementById('rc-layout-host');
+		if (!layout || !host) return;
+		const bounds = getLayoutContentBounds(layout);
+		const availW = Math.max(120, host.clientWidth - 28);
+		const availH = Math.max(120, host.clientHeight - 28);
+		const contentW = state.layoutRotate90 ? bounds.h : bounds.w;
+		const contentH = state.layoutRotate90 ? bounds.w : bounds.h;
+		const fitScale = Math.min(availW / contentW, availH / contentH);
+		state.layoutZoom = Math.max(0.4, Math.min(2.0, Math.round(fitScale * 20) / 20));
+		applyLayoutZoom();
+		host.scrollLeft = 0;
+		host.scrollTop = 0;
+		renderLayoutControls();
 	}
 
 	function updateGridCursor() {
@@ -1221,11 +1352,13 @@
 			'  <button type="button" id="rc-zoom-reset" class="rc-zoom-btn" title="100%">' + zoomPct + '%</button>',
 			'  <button type="button" id="rc-zoom-in" class="rc-zoom-btn" title="Zoom +">+</button>',
 			'</div>',
+			'<button type="button" id="rc-layout-fit" class="rc-build-toggle" title="Auto-Fit">' + escapeHtml(t('layoutFit')) + '</button>',
+			'<button type="button" id="rc-layout-rot90" class="rc-build-toggle' + (state.layoutRotate90 ? ' active' : '') + '" title="90°">&#8635; ' + escapeHtml(t('layoutRotate90')) + '</button>',
 			'<button type="button" id="rc-build-toggle" class="rc-build-toggle' + (state.buildMode ? ' active' : '') + '">&#128296; ' + escapeHtml(t('buildMode')) + '</button>'
 		].join('');
 
 		document.getElementById('rc-zoom-out').addEventListener('click', function () {
-			state.layoutZoom = Math.max(0.6, state.layoutZoom - 0.15);
+			state.layoutZoom = Math.max(0.4, state.layoutZoom - 0.15);
 			applyLayoutZoom();
 			renderLayoutControls();
 		});
@@ -1239,9 +1372,15 @@
 			applyLayoutZoom();
 			renderLayoutControls();
 		});
+		document.getElementById('rc-layout-fit').addEventListener('click', fitLayoutToHost);
+		document.getElementById('rc-layout-rot90').addEventListener('click', function () {
+			state.layoutRotate90 = !state.layoutRotate90;
+			fitLayoutToHost();
+		});
 		document.getElementById('rc-build-toggle').addEventListener('click', function () {
 			state.buildMode = !state.buildMode;
 			if (!state.buildMode) clearMoveSelection();
+			applyLayoutZoom();
 			renderLayoutControls();
 			updateGridCursor();
 		});
@@ -1532,6 +1671,7 @@
 			b.classList.toggle('active', b.getAttribute('data-cview') === state.centerView);
 		});
 		if (isSb) renderSwitchboard();
+		else applyLayoutZoom();
 	}
 
 	function executeSbGroup(group) {
@@ -1632,9 +1772,151 @@
 		if (nameEl) nameEl.focus();
 	}
 
+	function openQuickSwitchModal() {
+		const existing = document.getElementById('rc-sb-qsw-modal');
+		if (existing) existing.remove();
+
+		let selType = 0;
+		let selProto = 'MM';
+		try {
+			const savedProto = localStorage.getItem('rc_qsw_proto');
+			if (savedProto === 'DCC' || savedProto === 'MM') selProto = savedProto;
+		} catch (e) { /* ignore */ }
+
+		let maxAddr = 0;
+		state.switches.forEach(function (sw) {
+			if (sw.address && sw.address > maxAddr) maxAddr = sw.address;
+		});
+		const nextAddr = maxAddr + 1;
+		const cid = getDefaultControlId(state.slots.left);
+
+		let ctrlHtml = '';
+		if (state.controls.length > 1) {
+			let opts = '';
+			state.controls.forEach(function (c) {
+				opts += '<option value="' + c.id + '"' + (c.id === cid ? ' selected' : '') + '>' + escapeHtml(c.name) + '</option>';
+			});
+			ctrlHtml = '<div class="rc-section-label">' + escapeHtml(t('controlStation')) + '</div>'
+				+ '<select id="rc-qsw-ctrl" class="rc-select" style="margin-bottom:10px;">' + opts + '</select>';
+		}
+
+		const typeDefs = [
+			{ id: 0, label: t('sbSwLeft') },
+			{ id: 1, label: t('sbSwRight') },
+			{ id: 2, label: t('sbSwThreeWay') },
+			{ id: 3, label: t('sbSwDkwL') },
+			{ id: 4, label: t('sbSwDkwR') }
+		];
+		const typesHtml = typeDefs.map(function (td) {
+			return '<button type="button" class="rc-qsw-type-btn' + (td.id === selType ? ' active' : '') + '" data-qsw-type="' + td.id + '">'
+				+ getSwitchSvg(td.id, 1)
+				+ '<span>' + escapeHtml(td.label) + '</span>'
+				+ '</button>';
+		}).join('');
+
+		const modal = document.createElement('div');
+		modal.id = 'rc-sb-qsw-modal';
+		modal.className = 'rc-modal-backdrop';
+		modal.innerHTML = [
+			'<div class="rc-modal-box" style="width:min(440px,94vw);">',
+			'  <h3 class="rc-modal-title">' + escapeHtml(t('sbQuickSwitchTitle')) + '</h3>',
+			'  <div class="rc-modal-sub">' + escapeHtml(t('sbQuickSwitchSub')) + '</div>',
+			ctrlHtml,
+			'  <input type="text" id="rc-qsw-name" class="rc-input" placeholder="' + escapeHtml(t('sbQuickSwitchNamePh')) + '" style="margin-bottom:10px;">',
+			'  <div class="rc-qsw-types">' + typesHtml + '</div>',
+			'  <div class="rc-qsw-row">',
+			'    <div class="rc-qsw-proto">',
+			'      <button type="button" class="rc-proto-btn' + (selProto === 'MM' ? ' active' : '') + '" data-qsw-proto="MM">MM</button>',
+			'      <button type="button" class="rc-proto-btn' + (selProto === 'DCC' ? ' active' : '') + '" data-qsw-proto="DCC">DCC</button>',
+			'    </div>',
+			'    <div class="rc-qsw-addr">',
+			'      <span class="rc-qsw-addr-lbl">#</span>',
+			'      <input type="number" id="rc-qsw-addr" class="rc-input" inputmode="numeric" min="1" max="2048" value="' + nextAddr + '">',
+			'    </div>',
+			'  </div>',
+			'  <div class="rc-dir-grid" style="margin-bottom:0;">',
+			'    <button type="button" id="rc-qsw-cancel" class="rc-btn-secondary" style="text-align:center;">' + escapeHtml(t('cancelBtn')) + '</button>',
+			'    <button type="button" id="rc-qsw-save" class="rc-btn-primary">' + escapeHtml(t('sbQuickSave')) + '</button>',
+			'  </div>',
+			'</div>'
+		].join('\n');
+		document.body.appendChild(modal);
+
+		modal.addEventListener('keydown', function (ev) { ev.stopPropagation(); });
+		modal.addEventListener('click', function (ev) { if (ev.target === modal) modal.remove(); });
+		document.getElementById('rc-qsw-cancel').addEventListener('click', function () { modal.remove(); });
+
+		modal.querySelectorAll('[data-qsw-type]').forEach(function (btn) {
+			btn.addEventListener('click', function () {
+				selType = parseInt(btn.getAttribute('data-qsw-type'), 10) || 0;
+				modal.querySelectorAll('[data-qsw-type]').forEach(function (b) {
+					b.classList.toggle('active', parseInt(b.getAttribute('data-qsw-type'), 10) === selType);
+				});
+			});
+		});
+
+		modal.querySelectorAll('[data-qsw-proto]').forEach(function (btn) {
+			btn.addEventListener('click', function () {
+				selProto = btn.getAttribute('data-qsw-proto') || 'MM';
+				try { localStorage.setItem('rc_qsw_proto', selProto); } catch (e) { /* ignore */ }
+				modal.querySelectorAll('[data-qsw-proto]').forEach(function (b) {
+					b.classList.toggle('active', b.getAttribute('data-qsw-proto') === selProto);
+				});
+			});
+		});
+
+		function doSave() {
+			const addrEl = document.getElementById('rc-qsw-addr');
+			const nameEl = document.getElementById('rc-qsw-name');
+			const ctrlEl = document.getElementById('rc-qsw-ctrl');
+			const addr = Math.max(1, Math.min(2048, parseInt(addrEl ? addrEl.value : '', 10) || 1));
+			const rawName = (nameEl ? nameEl.value : '').trim();
+			const name = rawName || ('W' + addr);
+			const useCid = ctrlEl ? (parseInt(ctrlEl.value, 10) || cid) : cid;
+			const protoId = (selProto === 'DCC') ? 5 : 9;
+			const url = '/?cmd=switchsave&switch=0'
+				+ '&name=' + encodeURIComponent(name)
+				+ '&type=' + selType
+				+ '&control=' + useCid
+				+ '&protocol=' + protoId
+				+ '&address=' + addr
+				+ '&posx=0&posy=0&posz=0&rotation=90&duration=250';
+			const saveBtn = document.getElementById('rc-qsw-save');
+			if (saveBtn) saveBtn.disabled = true;
+			fetch(url, { cache: 'no-store' }).then(function () {
+				modal.remove();
+				state.sbAddOpen = false;
+				setTimeout(refreshUiStatus, 180);
+			}).catch(function () {
+				if (saveBtn) saveBtn.disabled = false;
+			});
+		}
+
+		document.getElementById('rc-qsw-save').addEventListener('click', doSave);
+		const nameInput = document.getElementById('rc-qsw-name');
+		if (nameInput) {
+			nameInput.addEventListener('keydown', function (ev) {
+				if (ev.key === 'Enter') { ev.preventDefault(); doSave(); }
+			});
+			nameInput.focus();
+		}
+	}
+
 	function renderSwitchboard() {
 		const el = document.getElementById('rc-switchboard-view');
 		if (!el) return;
+
+		const swCount = state.switches.length;
+		const sigCount = state.signals.length;
+		const accCount = state.accessories.length;
+		const rtCount = state.routes.length + state.sbGroups.length;
+
+		if ((state.sbFilter === 'switches' && swCount === 0)
+			|| (state.sbFilter === 'signals' && sigCount === 0)
+			|| (state.sbFilter === 'accessories' && accCount === 0)
+			|| (state.sbFilter === 'routes' && rtCount === 0)) {
+			state.sbFilter = 'all';
+		}
 
 		const f = state.sbFilter;
 		const showSw = (f === 'all' || f === 'switches');
@@ -1642,22 +1924,36 @@
 		const showAcc = (f === 'all' || f === 'accessories');
 		const showRt = (f === 'all' || f === 'routes');
 
+		const filterBtns = [
+			'<button type="button" class="rc-tool-btn' + (f === 'all' ? ' active' : '') + '" data-sbf="all">' + escapeHtml(t('sbAll')) + '</button>'
+		];
+		if (swCount > 0) filterBtns.push('<button type="button" class="rc-tool-btn' + (f === 'switches' ? ' active' : '') + '" data-sbf="switches">' + escapeHtml(t('sbSwitches')) + ' (' + swCount + ')</button>');
+		if (sigCount > 0) filterBtns.push('<button type="button" class="rc-tool-btn' + (f === 'signals' ? ' active' : '') + '" data-sbf="signals">' + escapeHtml(t('sbSignals')) + ' (' + sigCount + ')</button>');
+		if (accCount > 0) filterBtns.push('<button type="button" class="rc-tool-btn' + (f === 'accessories' ? ' active' : '') + '" data-sbf="accessories">' + escapeHtml(t('sbAccessories')) + ' (' + accCount + ')</button>');
+		if (rtCount > 0) filterBtns.push('<button type="button" class="rc-tool-btn' + (f === 'routes' ? ' active' : '') + '" data-sbf="routes">' + escapeHtml(t('sbRoutes')) + ' (' + rtCount + ')</button>');
+
+		const addBarHtml = state.sbAddOpen
+			? [
+				'  <div class="rc-sb-add-bar">',
+				'    <button type="button" class="rc-add-btn" id="rc-sb-quick-switch">' + escapeHtml(t('addSwitch')) + '</button>',
+				'    <button type="button" class="rc-add-btn" data-sb-add="signaledit&amp;signal=0">' + escapeHtml(t('addSignal')) + '</button>',
+				'    <button type="button" class="rc-add-btn" data-sb-add="accessoryedit&amp;accessory=0">' + escapeHtml(t('addAccessory')) + '</button>',
+				'    <button type="button" class="rc-add-btn" data-sb-add="routeedit&amp;route=0">' + escapeHtml(t('addRoute')) + '</button>',
+				'  </div>'
+			].join('\n')
+			: '';
+
 		const toolbarHtml = [
 			'<div class="rc-sb-toolbar">',
-			'  <div class="rc-sb-filters">',
-			'    <button type="button" class="rc-tool-btn' + (f === 'all' ? ' active' : '') + '" data-sbf="all">' + escapeHtml(t('sbAll')) + '</button>',
-			'    <button type="button" class="rc-tool-btn' + (f === 'switches' ? ' active' : '') + '" data-sbf="switches">' + escapeHtml(t('sbSwitches')) + ' (' + state.switches.length + ')</button>',
-			'    <button type="button" class="rc-tool-btn' + (f === 'signals' ? ' active' : '') + '" data-sbf="signals">' + escapeHtml(t('sbSignals')) + ' (' + state.signals.length + ')</button>',
-			'    <button type="button" class="rc-tool-btn' + (f === 'accessories' ? ' active' : '') + '" data-sbf="accessories">' + escapeHtml(t('sbAccessories')) + ' (' + state.accessories.length + ')</button>',
-			'    <button type="button" class="rc-tool-btn' + (f === 'routes' ? ' active' : '') + '" data-sbf="routes">' + escapeHtml(t('sbRoutes')) + ' (' + (state.routes.length + state.sbGroups.length) + ')</button>',
+			'  <div class="rc-sb-topbar">',
+			'    <div class="rc-sb-filters">' + filterBtns.join('') + '</div>',
+			'    <div class="rc-sb-actions">',
+			'      <button type="button" class="rc-sb-act-btn' + (state.sbAddOpen ? ' active' : '') + '" id="rc-sb-add-toggle" title="+">+</button>',
+			'      <button type="button" class="rc-sb-act-btn" id="rc-sb-link-open" title="' + escapeHtml(t('sbLinkBtn')) + '">&#128279;</button>',
+			'      <button type="button" class="rc-sb-act-btn' + (state.sbEditMode ? ' active' : '') + '" id="rc-sb-edit-toggle" title="' + escapeHtml(t('sbEditMode')) + '">&#9881;</button>',
+			'    </div>',
 			'  </div>',
-			'  <div class="rc-sb-add-bar">',
-			'    <button type="button" class="rc-add-btn" data-sb-add="switchedit&amp;switch=0">' + escapeHtml(t('addSwitch')) + '</button>',
-			'    <button type="button" class="rc-add-btn" data-sb-add="signaledit&amp;signal=0">' + escapeHtml(t('addSignal')) + '</button>',
-			'    <button type="button" class="rc-add-btn" data-sb-add="accessoryedit&amp;accessory=0">' + escapeHtml(t('addAccessory')) + '</button>',
-			'    <button type="button" class="rc-add-btn" data-sb-add="routeedit&amp;route=0">' + escapeHtml(t('addRoute')) + '</button>',
-			'    <button type="button" class="rc-add-btn rc-sb-link-open" id="rc-sb-link-open">&#128279; ' + escapeHtml(t('sbLinkBtn')) + '</button>',
-			'  </div>',
+			addBarHtml,
 			'</div>'
 		].join('\n');
 
@@ -1670,7 +1966,7 @@
 					'<div class="rc-sb-tile rc-sb-route-tile">',
 					'  <div class="rc-sb-tile-top">',
 					'    <span class="rc-sb-badge">&#128279; ' + grp.steps.length + 'x</span>',
-					'    <button type="button" class="rc-sb-edit-mini" data-sbg-del="' + escapeHtml(grp.id) + '" title="Delete">&times;</button>',
+					(state.sbEditMode ? '    <button type="button" class="rc-sb-edit-mini" data-sbg-del="' + escapeHtml(grp.id) + '" title="Delete">&times;</button>' : ''),
 					'  </div>',
 					'  <button type="button" class="rc-sb-main-btn" data-sbg-run="' + escapeHtml(grp.id) + '">',
 					'    <div class="rc-sb-name">' + escapeHtml(grp.name) + '</div>',
@@ -1684,7 +1980,7 @@
 					'<div class="rc-sb-tile rc-sb-route-tile">',
 					'  <div class="rc-sb-tile-top">',
 					'    <span class="rc-sb-badge">&#128256;</span>',
-					'    <button type="button" class="rc-sb-edit-mini" data-sb-edit="routeedit&amp;route=' + rt.id + '">&#9881;</button>',
+					(state.sbEditMode ? '    <button type="button" class="rc-sb-edit-mini" data-sb-edit="routeedit&amp;route=' + rt.id + '">&#9881;</button>' : ''),
 					'  </div>',
 					'  <button type="button" class="rc-sb-main-btn" data-sb-route="' + rt.id + '">',
 					'    <div class="rc-sb-name">' + escapeHtml(rt.name) + '</div>',
@@ -1700,7 +1996,9 @@
 			state.switches.forEach(function (sw) {
 				const isThreeWay = (sw.type === 2);
 				const isDkw = (sw.type === 3 || sw.type === 4);
-				const badgeTxt = isThreeWay ? t('sbTypeThreeWay') : (isDkw ? t('sbTypeDkw') : ('#' + sw.address));
+				const badgeTxt = isThreeWay
+					? ('#' + sw.address + ' · ' + t('sbTypeThreeWay'))
+					: (isDkw ? ('#' + sw.address + ' · ' + t('sbTypeDkw')) : ('#' + sw.address));
 				const stateTxt = isThreeWay
 					? (sw.state === 0 ? t('sbLeft') : (sw.state === 2 ? t('sbRight') : t('sbStraight')))
 					: (sw.state === 0 ? t('sbTurnout') : t('sbStraight'));
@@ -1717,7 +2015,7 @@
 					'<div class="rc-sb-tile' + (sw.state === 0 ? ' active-turn' : '') + '">',
 					'  <div class="rc-sb-tile-top">',
 					'    <span class="rc-sb-badge">' + escapeHtml(badgeTxt) + '</span>',
-					'    <button type="button" class="rc-sb-edit-mini" data-sb-edit="switchedit&amp;switch=' + sw.id + '">&#9881;</button>',
+					(state.sbEditMode ? '    <button type="button" class="rc-sb-edit-mini" data-sb-edit="switchedit&amp;switch=' + sw.id + '">&#9881;</button>' : ''),
 					'  </div>',
 					'  <button type="button" class="rc-sb-main-btn" data-sw-toggle="' + sw.id + '">',
 					'    ' + getSwitchSvg(sw.type, sw.state),
@@ -1738,7 +2036,7 @@
 					'<div class="rc-sb-tile' + (isClear ? ' active-green' : ' active-red') + '">',
 					'  <div class="rc-sb-tile-top">',
 					'    <span class="rc-sb-badge">#' + sig.address + '</span>',
-					'    <button type="button" class="rc-sb-edit-mini" data-sb-edit="signaledit&amp;signal=' + sig.id + '">&#9881;</button>',
+					(state.sbEditMode ? '    <button type="button" class="rc-sb-edit-mini" data-sb-edit="signaledit&amp;signal=' + sig.id + '">&#9881;</button>' : ''),
 					'  </div>',
 					'  <button type="button" class="rc-sb-main-btn" data-sig-toggle="' + sig.id + '">',
 					'    ' + getSignalSvg(sig.state),
@@ -1758,7 +2056,7 @@
 					'<div class="rc-sb-tile' + (isOn ? ' active-green' : '') + '">',
 					'  <div class="rc-sb-tile-top">',
 					'    <span class="rc-sb-badge">#' + acc.address + '</span>',
-					'    <button type="button" class="rc-sb-edit-mini" data-sb-edit="accessoryedit&amp;accessory=' + acc.id + '">&#9881;</button>',
+					(state.sbEditMode ? '    <button type="button" class="rc-sb-edit-mini" data-sb-edit="accessoryedit&amp;accessory=' + acc.id + '">&#9881;</button>' : ''),
 					'  </div>',
 					'  <button type="button" class="rc-sb-main-btn" data-acc-toggle="' + acc.id + '">',
 					'    ' + getAccessorySvg(acc.state),
@@ -1780,6 +2078,25 @@
 				renderSwitchboard();
 			});
 		});
+
+		const addToggleBtn = document.getElementById('rc-sb-add-toggle');
+		if (addToggleBtn) {
+			addToggleBtn.addEventListener('click', function () {
+				state.sbAddOpen = !state.sbAddOpen;
+				renderSwitchboard();
+			});
+		}
+
+		const editToggleBtn = document.getElementById('rc-sb-edit-toggle');
+		if (editToggleBtn) {
+			editToggleBtn.addEventListener('click', function () {
+				state.sbEditMode = !state.sbEditMode;
+				renderSwitchboard();
+			});
+		}
+
+		const quickSwBtn = document.getElementById('rc-sb-quick-switch');
+		if (quickSwBtn) quickSwBtn.addEventListener('click', openQuickSwitchModal);
 
 		el.querySelectorAll('[data-sb-add], [data-sb-edit]').forEach(function (btn) {
 			btn.addEventListener('click', function () {
