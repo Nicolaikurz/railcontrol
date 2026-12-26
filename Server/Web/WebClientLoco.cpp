@@ -18,11 +18,14 @@ along with RailControl; see the file LICENCE. If not see
 <http://www.gnu.org/licenses/>.
 */
 
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
 #include <locale>
 #include <map>
+#include <mutex>
+#include <set>
 #include <sstream>
 #include <string>
 #include <unistd.h>
@@ -43,6 +46,7 @@ along with RailControl; see the file LICENCE. If not see
 #include "Server/Web/HtmlTagImage.h"
 #include "Server/Web/HtmlTagInputHidden.h"
 #include "Server/Web/HtmlTagInputImageWithLabel.h"
+#include "Server/Web/HtmlTagSignal.h"
 #include "Server/Web/HtmlTagInputIntegerWithLabel.h"
 #include "Server/Web/HtmlTagInputSliderLocoSpeed.h"
 #include "Server/Web/HtmlTagInputTextWithLabel.h"
@@ -80,7 +84,7 @@ namespace Server { namespace Web
 		commands.Add("trackprotocols", [this](const Arguments& arguments) { HandleTrackProtocols(arguments); });
 		commands.Add("uilanguage", [this](const Arguments& arguments) { HandleUiLanguage(arguments); });
 		commands.Add("locodiscover", [this](const Arguments& arguments) { HandleLocoDiscover(arguments); });
-		commands.Add("uistatus", [this](const Arguments&) { HandleUiStatus(); });
+		commands.Add("uistatus", [this](const Arguments& arguments) { HandleUiStatus(arguments); });
 	}
 
 	Protocol WebClientLoco::ParseProtocolArgument(const string& raw)
@@ -264,7 +268,19 @@ namespace Server { namespace Web
 		client.ReplyHtmlWithHeaderAndParagraph("Discovery started");
 	}
 
-	void WebClientLoco::HandleUiStatus()
+	namespace
+	{
+		struct ActiveClientSelection
+		{
+			std::chrono::steady_clock::time_point lastSeen;
+			std::set<unsigned int> locoIds;
+		};
+
+		std::mutex activeClientsMutex;
+		std::map<std::string, ActiveClientSelection> activeClients;
+	}
+
+	void WebClientLoco::HandleUiStatus(const map<string, string>& arguments)
 	{
 		const Languages::Language curLang = Languages::GetDefaultLanguage();
 		const char* langCode = (curLang == Languages::DE ? "de" : (curLang == Languages::ES ? "es" : "en"));
@@ -425,6 +441,7 @@ namespace Server { namespace Web
 				<< ",\"protocolName\":\"" << EscapeJsonString(Utils::Utils::ProtocolToString(sig->GetProtocol())) << "\""
 				<< ",\"type\":" << static_cast<unsigned int>(sig->GetAccessoryType())
 				<< ",\"state\":" << static_cast<unsigned int>(sig->GetAccessoryState())
+				<< ",\"svg\":\"" << EscapeJsonString(HtmlTagSignal::GetSignalImage(sig->GetAccessoryState(), sig)) << "\""
 				<< "}";
 		}
 
@@ -457,7 +474,77 @@ namespace Server { namespace Web
 				<< ",\"name\":\"" << EscapeJsonString(rt->GetName()) << "\""
 				<< "}";
 		}
-		json << "]}";
+
+		// Multi-Device Presence: aktive Lok-Auswahl anderer Clients (Timeout 20s, sofortiges Loeschen bei leave=1)
+		const string clientId = Utils::Utils::GetStringMapEntry(arguments, "client");
+		const bool hasLeave = (arguments.find("leave") != arguments.end());
+		const bool hasSelected = (arguments.find("selected") != arguments.end());
+		const string selectedRaw = Utils::Utils::GetStringMapEntry(arguments, "selected");
+
+		map<unsigned int, unsigned int> remoteCounts;
+		{
+			std::lock_guard<std::mutex> lock(activeClientsMutex);
+			const auto now = std::chrono::steady_clock::now();
+			const auto timeout = std::chrono::seconds(20);
+			for (auto it = activeClients.begin(); it != activeClients.end(); )
+			{
+				if ((now - it->second.lastSeen) > timeout)
+				{
+					it = activeClients.erase(it);
+				}
+				else
+				{
+					++it;
+				}
+			}
+
+			if (!clientId.empty())
+			{
+				if (hasLeave || (hasSelected && selectedRaw.empty()))
+				{
+					activeClients.erase(clientId);
+				}
+				else if (hasSelected)
+				{
+					std::set<unsigned int> ids;
+					std::stringstream ss(selectedRaw);
+					string token;
+					while (std::getline(ss, token, ','))
+					{
+						if (token.empty()) continue;
+						const int val = std::atoi(token.c_str());
+						if (val > 0) ids.insert(static_cast<unsigned int>(val));
+					}
+					if (ids.empty())
+					{
+						activeClients.erase(clientId);
+					}
+					else
+					{
+						activeClients[clientId] = { now, ids };
+					}
+				}
+			}
+
+			for (const auto& entry : activeClients)
+			{
+				if (!clientId.empty() && entry.first == clientId) continue;
+				for (const unsigned int lid : entry.second.locoIds)
+				{
+					remoteCounts[lid] += 1;
+				}
+			}
+		}
+
+		json << "],\"remoteLocos\":{";
+		bool firstRemote = true;
+		for (const auto& rc : remoteCounts)
+		{
+			if (!firstRemote) json << ",";
+			firstRemote = false;
+			json << "\"" << rc.first << "\":" << rc.second;
+		}
+		json << "}}";
 		client.ReplyHtmlWithHeader(HtmlTag().AddContent(json.str()));
 	}
 

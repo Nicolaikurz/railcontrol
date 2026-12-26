@@ -203,7 +203,10 @@
 			sbQuickSave: 'Anlegen',
 			sbEditMode: 'Bearbeiten',
 			layoutFit: 'Fit',
-			layoutRotate90: '90°'
+			layoutRotate90: '90°',
+			pickLocoTitle: 'Lokomotive wählen',
+			pickLocoSearch: 'Lok suchen (Name oder Adresse)…',
+			remoteActiveTip: 'Auf anderem Gerät ausgewählt'
 		},
 		en: {
 			modernView: 'Modern View',
@@ -391,7 +394,10 @@
 			sbQuickSave: 'Add',
 			sbEditMode: 'Edit',
 			layoutFit: 'Fit',
-			layoutRotate90: '90°'
+			layoutRotate90: '90°',
+			pickLocoTitle: 'Select Locomotive',
+			pickLocoSearch: 'Search loco (name or address)…',
+			remoteActiveTip: 'Selected on another device'
 		},
 		es: {
 			modernView: 'Vista moderna',
@@ -579,7 +585,10 @@
 			sbQuickSave: 'Añadir',
 			sbEditMode: 'Editar',
 			layoutFit: 'Ajustar',
-			layoutRotate90: '90°'
+			layoutRotate90: '90°',
+			pickLocoTitle: 'Elegir locomotora',
+			pickLocoSearch: 'Buscar locomotora (nombre o dirección)…',
+			remoteActiveTip: 'Seleccionada en otro dispositivo'
 		}
 	};
 
@@ -882,6 +891,9 @@
 			right: { panelOpen: false, open: false, kind: 'cabcar', source: 'direct', protocol: 'DCC', address: 50, locoId: 0, funcCount: 6, invertDir: false, name: '' }
 		},
 		activeFuncTarget: { left: 'master', right: 'master' },
+		locoPickerOpen: { left: false, right: false },
+		locoPickerQuery: { left: '', right: '' },
+		remoteLocos: {},
 		timers: { left: null, right: null },
 		cv: {
 			mode: 1,
@@ -963,9 +975,9 @@
 		});
 
 		const stopBtn = document.getElementById('rc-btn-stop');
-		if (stopBtn) stopBtn.innerHTML = '&#9888; ' + escapeHtml(t('stopAll'));
+		if (stopBtn) stopBtn.innerHTML = rcIcon('alert') + '<span>' + escapeHtml(t('stopAll')) + '</span>';
 		const goBtn = document.getElementById('rc-btn-go');
-		if (goBtn) goBtn.innerHTML = '<span>&#9211;</span><span>' + escapeHtml(t('powerOn')) + '</span>';
+		if (goBtn) goBtn.innerHTML = getLegacyMenuIcon('booster', 'power') + '<span>' + escapeHtml(t('powerOn')) + '</span>';
 
 		renderLayoutControls();
 		updateConnectionHeader();
@@ -1353,8 +1365,8 @@
 			'  <button type="button" id="rc-zoom-in" class="rc-zoom-btn" title="Zoom +">+</button>',
 			'</div>',
 			'<button type="button" id="rc-layout-fit" class="rc-build-toggle" title="Auto-Fit">' + escapeHtml(t('layoutFit')) + '</button>',
-			'<button type="button" id="rc-layout-rot90" class="rc-build-toggle' + (state.layoutRotate90 ? ' active' : '') + '" title="90°">&#8635; ' + escapeHtml(t('layoutRotate90')) + '</button>',
-			'<button type="button" id="rc-build-toggle" class="rc-build-toggle' + (state.buildMode ? ' active' : '') + '">&#128296; ' + escapeHtml(t('buildMode')) + '</button>'
+			'<button type="button" id="rc-layout-rot90" class="rc-build-toggle' + (state.layoutRotate90 ? ' active' : '') + '" title="90°">' + rcIcon('rotate') + ' ' + escapeHtml(t('layoutRotate90')) + '</button>',
+			'<button type="button" id="rc-build-toggle" class="rc-build-toggle' + (state.buildMode ? ' active' : '') + '">' + rcIcon('wrench') + ' ' + escapeHtml(t('buildMode')) + '</button>'
 		].join('');
 
 		document.getElementById('rc-zoom-out').addEventListener('click', function () {
@@ -1402,12 +1414,12 @@
 
 		bar.innerHTML = [
 			'<div class="rc-build-row">',
-			'  <button type="button" class="rc-tool-btn' + (state.buildTool === 'place' ? ' active' : '') + '" data-btool="place">&#128070; ' + escapeHtml(t('toolPlace')) + '</button>',
-			'  <button type="button" class="rc-tool-btn' + (state.buildTool === 'rotate' ? ' active' : '') + '" data-btool="rotate">&#8635; ' + escapeHtml(t('toolRotate')) + '</button>',
-			'  <button type="button" class="rc-tool-btn' + (state.buildTool === 'type' ? ' active' : '') + '" data-btool="type">&#10227; ' + escapeHtml(t('toolType')) + '</button>',
-			'  <button type="button" class="rc-tool-btn' + (state.buildTool === 'move' ? ' active' : '') + '" data-btool="move">&#10019; ' + escapeHtml(t('toolMove')) + '</button>',
-			'  <button type="button" class="rc-tool-btn' + (state.buildTool === 'edit' ? ' active' : '') + '" data-btool="edit">&#9998; ' + escapeHtml(t('toolEdit')) + '</button>',
-			'  <button type="button" class="rc-tool-btn' + (state.buildTool === 'delete' ? ' active' : '') + '" data-btool="delete">&#128465; ' + escapeHtml(t('toolDelete')) + '</button>',
+			'  <button type="button" class="rc-tool-btn' + (state.buildTool === 'place' ? ' active' : '') + '" data-btool="place">' + rcIcon('place') + ' ' + escapeHtml(t('toolPlace')) + '</button>',
+			'  <button type="button" class="rc-tool-btn' + (state.buildTool === 'rotate' ? ' active' : '') + '" data-btool="rotate">' + rcIcon('rotate') + ' ' + escapeHtml(t('toolRotate')) + '</button>',
+			'  <button type="button" class="rc-tool-btn' + (state.buildTool === 'type' ? ' active' : '') + '" data-btool="type">' + rcIcon('trackType') + ' ' + escapeHtml(t('toolType')) + '</button>',
+			'  <button type="button" class="rc-tool-btn' + (state.buildTool === 'move' ? ' active' : '') + '" data-btool="move">' + rcIcon('move') + ' ' + escapeHtml(t('toolMove')) + '</button>',
+			'  <button type="button" class="rc-tool-btn' + (state.buildTool === 'edit' ? ' active' : '') + '" data-btool="edit">' + rcIcon('edit') + ' ' + escapeHtml(t('toolEdit')) + '</button>',
+			'  <button type="button" class="rc-tool-btn' + (state.buildTool === 'delete' ? ' active' : '') + '" data-btool="delete">' + rcIcon('trash') + ' ' + escapeHtml(t('toolDelete')) + '</button>',
 			'  <span class="rc-build-hint">' + escapeHtml(hint) + '</span>',
 			'</div>',
 			'<div class="rc-build-row">',
@@ -1643,8 +1655,74 @@
 		return getSwitchSvg(0, swState);
 	}
 
-	function getSignalSvg(sigState) {
-		const isClear = (sigState !== 0);
+	const RC_SVG = {
+		link: '<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>',
+		gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>',
+		wrench: '<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>',
+		place: '<circle cx="12" cy="12" r="7"/><line x1="12" y1="2" x2="12" y2="6"/><line x1="12" y1="18" x2="12" y2="22"/><line x1="2" y1="12" x2="6" y2="12"/><line x1="18" y1="12" x2="22" y2="12"/>',
+		rotate: '<path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/>',
+		trackType: '<polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/>',
+		move: '<polyline points="5 9 2 12 5 15"/><polyline points="9 5 12 2 15 5"/><polyline points="15 19 12 22 9 19"/><polyline points="19 9 22 12 19 15"/><line x1="2" y1="12" x2="22" y2="12"/><line x1="12" y1="2" x2="12" y2="22"/>',
+		edit: '<path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
+		trash: '<polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/>',
+		save: '<path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/>',
+		search: '<circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>',
+		bolt: '<polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>',
+		route: '<circle cx="6" cy="6" r="2"/><circle cx="18" cy="18" r="2"/><path d="M8 6h5a4 4 0 0 1 4 4v6"/><path d="M6 8v6a4 4 0 0 0 4 4h6"/>',
+		alert: '<path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/>',
+		power: '<path d="M18.36 6.64a9 9 0 1 1-12.73 0"/><line x1="12" y1="2" x2="12" y2="12"/>',
+		loco: '<rect x="3" y="7" width="18" height="10" rx="2"/><line x1="3" y1="12" x2="21" y2="12"/><circle cx="8" cy="19" r="1.5"/><circle cx="16" cy="19" r="1.5"/><line x1="2" y1="21" x2="22" y2="21"/>',
+		user: '<path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>'
+	};
+
+	function rcIcon(name, cls) {
+		const path = RC_SVG[name] || '';
+		return '<svg viewBox="0 0 24 24" class="rc-ico' + (cls ? (' ' + cls) : '') + '" aria-hidden="true">' + path + '</svg>';
+	}
+
+	function getLegacyMenuIcon(cmd, fallbackName) {
+		const svg = document.querySelector('.menu button[onclick*="cmd=' + cmd + '"] svg, .menu button.button_' + cmd + ' svg');
+		if (!svg) return fallbackName ? rcIcon(fallbackName) : '';
+		const clone = svg.cloneNode(true);
+		clone.removeAttribute('width');
+		clone.removeAttribute('height');
+		clone.setAttribute('viewBox', '0 0 36 36');
+		clone.setAttribute('class', 'rc-legacy-ico');
+		clone.querySelectorAll('*').forEach(function (node) {
+			const tag = (node.tagName || '').toLowerCase();
+			const fill = (node.getAttribute('fill') || '').toLowerCase();
+			const stroke = (node.getAttribute('stroke') || '').toLowerCase();
+			const st = (node.getAttribute('style') || '');
+			const stLow = st.toLowerCase();
+			if (fill === 'black' || fill === '#000' || fill === '#000000') {
+				node.setAttribute('fill', 'currentColor');
+			} else if (fill === 'white' || fill === '#fff' || fill === '#ffffff') {
+				node.setAttribute('fill', '#181a20');
+			} else if (!fill && (tag === 'polygon' || tag === 'circle' || tag === 'path' || tag === 'rect' || tag === 'text')) {
+				if (stLow.indexOf('fill:') === -1) node.setAttribute('fill', 'currentColor');
+			}
+			if (stroke === 'black' || stroke === '#000' || stroke === '#000000') {
+				node.setAttribute('stroke', 'currentColor');
+			}
+			if (st) {
+				node.setAttribute('style', st
+					.replace(/stroke\s*:\s*black/gi, 'stroke:currentColor')
+					.replace(/fill\s*:\s*black/gi, 'fill:currentColor'));
+			}
+		});
+		return clone.outerHTML;
+	}
+
+	function getSignalSvg(sig) {
+		if (sig && sig.svg && sig.svg.indexOf('<svg') !== -1) {
+			const stateCls = (sig.state === 0) ? 'signal_stop' : 'signal_clear';
+			let html = sig.svg
+				.replace(/height="36"\s+width="36"/g, 'viewBox="0 0 36 36" class="rc-sb-svg"')
+				.replace(/width="36"\s+height="36"/g, 'viewBox="0 0 36 36" class="rc-sb-svg"');
+			html = html.replace(/class="inline-block[^"]*"/, 'class="rc-sb-sig-legacy ' + stateCls + '"');
+			return html;
+		}
+		const isClear = sig && (sig.state !== 0);
 		return '<svg viewBox="0 0 36 36" class="rc-sb-svg">'
 			+ '<rect x="12" y="4" width="12" height="28" rx="4" fill="#1e293b" stroke="#64748b" stroke-width="1.5"/>'
 			+ '<circle cx="18" cy="12" r="4" fill="' + (isClear ? '#451a1a' : '#ef4444') + '"/>'
@@ -1652,12 +1730,57 @@
 			+ '</svg>';
 	}
 
-	function getAccessorySvg(accState) {
+	function getAccessorySvg(accType, accState) {
 		const isOn = (accState !== 0);
-		return '<svg viewBox="0 0 36 36" class="rc-sb-svg">'
-			+ '<rect x="6" y="10" width="24" height="16" rx="8" fill="' + (isOn ? 'rgba(34,197,94,0.28)' : '#1e293b') + '" stroke="' + (isOn ? '#22c55e' : '#64748b') + '" stroke-width="2"/>'
-			+ '<circle cx="' + (isOn ? '22' : '14') + '" cy="18" r="5" fill="' + (isOn ? '#22c55e' : '#94a3b8') + '"/>'
-			+ '</svg>';
+		const type = (accType || 0) & 0x3F;
+		const cTrack = '#94a3b8';
+		const cAcc = isOn ? '#22c55e' : '#64748b';
+		const cRay = isOn ? '#facc15' : 'none';
+		const cLamp = isOn ? '#fef08a' : '#cbd5e1';
+		let inner = '';
+
+		if (type === 1 || type === 3) {
+			inner += '<polygon points="15,0 21,0 21,36 15,36" fill="' + cTrack + '"/>';
+		} else if (type === 2) {
+			inner += '<polygon points="0,21 0,15 21,36 15,36" fill="' + cTrack + '"/>';
+		}
+
+		if (type === 0 || type === 1 || type === 2) {
+			inner += '<polygon points="10,10 26,10 26,26 10,26" fill="' + cAcc + '"/>';
+		} else if (type === 3) { // Decoupler (Entkuppler)
+			inner += '<polygon points="13,6 13,30 11,28 11,8" fill="' + cAcc + '"/>'
+				+ '<polygon points="23,6 25,8 25,28 23,30" fill="' + cAcc + '"/>';
+		} else if (type === 4) { // Light (Lampe)
+			inner = '<circle cx="18" cy="18" r="5" fill="' + cLamp + '"/>'
+				+ '<polygon points="15,23 21,23 21,30 18,32 15,30" fill="#94a3b8"/>'
+				+ (isOn
+					? '<g stroke="' + cRay + '" stroke-width="2" stroke-linecap="round">'
+						+ '<line x1="10.2" y1="22" x2="5" y2="25.5"/><line x1="9" y1="18" x2="3" y2="18"/>'
+						+ '<line x1="10.2" y1="13.5" x2="5" y2="10.5"/><line x1="13.5" y1="10.2" x2="10.5" y2="5"/>'
+						+ '<line x1="18" y1="9" x2="18" y2="3"/><line x1="22.5" y1="10.2" x2="25.5" y2="5"/>'
+						+ '<line x1="25.8" y1="13.5" x2="31" y2="10.5"/><line x1="27" y1="18" x2="33" y2="18"/>'
+						+ '<line x1="25.8" y1="22.5" x2="31" y2="25.5"/></g>'
+					: '');
+		} else if (type === 5) { // LightInhouse (Hausbeleuchtung)
+			inner = '<polyline points="0,10.5 18,0.5 36,10.5" stroke="#cbd5e1" stroke-width="1.5" fill="none"/>'
+				+ '<rect x="3.5" y="8.5" width="29" height="27" stroke="#cbd5e1" stroke-width="1.5" fill="none"/>'
+				+ '<path d="M13,10 A5,5 0 0,0 23,10 Z" fill="' + cLamp + '"/>'
+				+ (isOn
+					? '<g stroke="' + cRay + '" stroke-width="2" stroke-linecap="round">'
+						+ '<line x1="25.8" y1="14.5" x2="31" y2="17.5"/><line x1="22.5" y1="17.8" x2="25.5" y2="23"/>'
+						+ '<line x1="18" y1="19" x2="18" y2="25"/><line x1="13.5" y1="17.8" x2="10.5" y2="23"/>'
+						+ '<line x1="10.2" y1="14.5" x2="5" y2="17.5"/></g>'
+					: '');
+		} else if (type === 6) { // LightStreet (Strassenlaterne)
+			inner = '<polyline points="4.5,36 4.5,9.5 6.5,7.5 23,3.5" stroke="#cbd5e1" stroke-width="1.5" fill="none"/>'
+				+ '<path d="M13.7,7.5 A5,5 0 0,0 23,5 Z" fill="' + cLamp + '"/>'
+				+ (isOn
+					? '<g stroke="' + cRay + '" stroke-width="2" stroke-linecap="round">'
+						+ '<line x1="25.8" y1="9.5" x2="31" y2="12.5"/><line x1="22.5" y1="12.8" x2="25.5" y2="18"/>'
+						+ '<line x1="18" y1="14" x2="18" y2="20"/><line x1="13.5" y1="12.8" x2="10.5" y2="18"/></g>'
+					: '');
+		}
+		return '<svg viewBox="0 0 36 36" class="rc-sb-svg">' + inner + '</svg>';
 	}
 
 	function applyCenterSubView() {
@@ -1735,7 +1858,7 @@
 		modal.className = 'rc-modal-backdrop';
 		modal.innerHTML = [
 			'<div class="rc-modal-box" style="width:min(480px,95vw);max-height:86dvh;display:flex;flex-direction:column;">',
-			'  <h3 class="rc-modal-title">&#128279; ' + escapeHtml(t('sbLinkTitle')) + '</h3>',
+			'  <h3 class="rc-modal-title">' + rcIcon('link') + ' ' + escapeHtml(t('sbLinkTitle')) + '</h3>',
 			'  <input type="text" id="rc-sbl-name" class="rc-input" placeholder="' + escapeHtml(t('sbLinkNamePh')) + '" style="margin:8px 0 10px;">',
 			'  <div style="flex:1 1 auto;min-height:0;overflow-y:auto;margin-bottom:12px;">' + rowsHtml + '</div>',
 			'  <div class="rc-dir-grid" style="margin-bottom:0;">',
@@ -1949,8 +2072,8 @@
 			'    <div class="rc-sb-filters">' + filterBtns.join('') + '</div>',
 			'    <div class="rc-sb-actions">',
 			'      <button type="button" class="rc-sb-act-btn' + (state.sbAddOpen ? ' active' : '') + '" id="rc-sb-add-toggle" title="+">+</button>',
-			'      <button type="button" class="rc-sb-act-btn" id="rc-sb-link-open" title="' + escapeHtml(t('sbLinkBtn')) + '">&#128279;</button>',
-			'      <button type="button" class="rc-sb-act-btn' + (state.sbEditMode ? ' active' : '') + '" id="rc-sb-edit-toggle" title="' + escapeHtml(t('sbEditMode')) + '">&#9881;</button>',
+			'      <button type="button" class="rc-sb-act-btn" id="rc-sb-link-open" title="' + escapeHtml(t('sbLinkBtn')) + '">' + rcIcon('link') + '</button>',
+			'      <button type="button" class="rc-sb-act-btn' + (state.sbEditMode ? ' active' : '') + '" id="rc-sb-edit-toggle" title="' + escapeHtml(t('sbEditMode')) + '">' + rcIcon('gear') + '</button>',
 			'    </div>',
 			'  </div>',
 			addBarHtml,
@@ -1965,7 +2088,7 @@
 				tilesHtml += [
 					'<div class="rc-sb-tile rc-sb-route-tile">',
 					'  <div class="rc-sb-tile-top">',
-					'    <span class="rc-sb-badge">&#128279; ' + grp.steps.length + 'x</span>',
+					'    <span class="rc-sb-badge">' + rcIcon('link', 'rc-ico-xs') + ' ' + grp.steps.length + 'x</span>',
 					(state.sbEditMode ? '    <button type="button" class="rc-sb-edit-mini" data-sbg-del="' + escapeHtml(grp.id) + '" title="Delete">&times;</button>' : ''),
 					'  </div>',
 					'  <button type="button" class="rc-sb-main-btn" data-sbg-run="' + escapeHtml(grp.id) + '">',
@@ -1979,8 +2102,8 @@
 				tilesHtml += [
 					'<div class="rc-sb-tile rc-sb-route-tile">',
 					'  <div class="rc-sb-tile-top">',
-					'    <span class="rc-sb-badge">&#128256;</span>',
-					(state.sbEditMode ? '    <button type="button" class="rc-sb-edit-mini" data-sb-edit="routeedit&amp;route=' + rt.id + '">&#9881;</button>' : ''),
+					'    <span class="rc-sb-badge">' + rcIcon('route', 'rc-ico-xs') + '</span>',
+					(state.sbEditMode ? '    <button type="button" class="rc-sb-edit-mini" data-sb-edit="routeedit&amp;route=' + rt.id + '">' + rcIcon('gear', 'rc-ico-xs') + '</button>' : ''),
 					'  </div>',
 					'  <button type="button" class="rc-sb-main-btn" data-sb-route="' + rt.id + '">',
 					'    <div class="rc-sb-name">' + escapeHtml(rt.name) + '</div>',
@@ -2015,7 +2138,7 @@
 					'<div class="rc-sb-tile' + (sw.state === 0 ? ' active-turn' : '') + '">',
 					'  <div class="rc-sb-tile-top">',
 					'    <span class="rc-sb-badge">' + escapeHtml(badgeTxt) + '</span>',
-					(state.sbEditMode ? '    <button type="button" class="rc-sb-edit-mini" data-sb-edit="switchedit&amp;switch=' + sw.id + '">&#9881;</button>' : ''),
+					(state.sbEditMode ? '    <button type="button" class="rc-sb-edit-mini" data-sb-edit="switchedit&amp;switch=' + sw.id + '">' + rcIcon('gear', 'rc-ico-xs') + '</button>' : ''),
 					'  </div>',
 					'  <button type="button" class="rc-sb-main-btn" data-sw-toggle="' + sw.id + '">',
 					'    ' + getSwitchSvg(sw.type, sw.state),
@@ -2036,10 +2159,10 @@
 					'<div class="rc-sb-tile' + (isClear ? ' active-green' : ' active-red') + '">',
 					'  <div class="rc-sb-tile-top">',
 					'    <span class="rc-sb-badge">#' + sig.address + '</span>',
-					(state.sbEditMode ? '    <button type="button" class="rc-sb-edit-mini" data-sb-edit="signaledit&amp;signal=' + sig.id + '">&#9881;</button>' : ''),
+					(state.sbEditMode ? '    <button type="button" class="rc-sb-edit-mini" data-sb-edit="signaledit&amp;signal=' + sig.id + '">' + rcIcon('gear', 'rc-ico-xs') + '</button>' : ''),
 					'  </div>',
 					'  <button type="button" class="rc-sb-main-btn" data-sig-toggle="' + sig.id + '">',
-					'    ' + getSignalSvg(sig.state),
+					'    ' + getSignalSvg(sig),
 					'    <div class="rc-sb-name">' + escapeHtml(sig.name) + '</div>',
 					'    <div class="rc-sb-state">' + escapeHtml(isClear ? t('sbClear') : t('sbStop')) + '</div>',
 					'  </button>',
@@ -2056,10 +2179,10 @@
 					'<div class="rc-sb-tile' + (isOn ? ' active-green' : '') + '">',
 					'  <div class="rc-sb-tile-top">',
 					'    <span class="rc-sb-badge">#' + acc.address + '</span>',
-					(state.sbEditMode ? '    <button type="button" class="rc-sb-edit-mini" data-sb-edit="accessoryedit&amp;accessory=' + acc.id + '">&#9881;</button>' : ''),
+					(state.sbEditMode ? '    <button type="button" class="rc-sb-edit-mini" data-sb-edit="accessoryedit&amp;accessory=' + acc.id + '">' + rcIcon('gear', 'rc-ico-xs') + '</button>' : ''),
 					'  </div>',
 					'  <button type="button" class="rc-sb-main-btn" data-acc-toggle="' + acc.id + '">',
-					'    ' + getAccessorySvg(acc.state),
+					'    ' + getAccessorySvg(acc.type, acc.state),
 					'    <div class="rc-sb-name">' + escapeHtml(acc.name) + '</div>',
 					'    <div class="rc-sb-state">' + escapeHtml(isOn ? t('sbOn') : t('sbOff')) + '</div>',
 					'  </button>',
@@ -2328,6 +2451,52 @@
 		}
 	}
 
+	function buildLocoPickerCardsHtml(slotName, filterText) {
+		const slot = state.slots[slotName];
+		const isDesk = isDesktopOrTablet();
+		const fallbackSvg = getLegacyMenuIcon('locolist', 'loco');
+		const q = (filterText || '').trim().toLowerCase();
+		const list = state.locos.filter(function (l) {
+			if (!q) return true;
+			return (l.name || '').toLowerCase().indexOf(q) !== -1
+				|| String(l.address || '').indexOf(q) !== -1
+				|| (l.protocolName || '').toLowerCase().indexOf(q) !== -1;
+		});
+		if (list.length === 0) {
+			return '<div style="color:var(--rc-text-muted);font-size:13px;padding:10px 4px;">—</div>';
+		}
+		return list.map(function (l) {
+			const isCurrent = (l.id === slot.locoId);
+			const isLeft = isDesk && state.cockpit.left && state.slots.left.locoId === l.id;
+			const isRight = isDesk && state.cockpit.right && state.slots.right.locoId === l.id;
+			const maxS = l.maxSpeed || 1000;
+			const spdPct = Math.round(((l.speed || 0) / maxS) * 100);
+			const tag = l.isMultipleUnit ? t('multiUnitBadge') : ('#' + l.address + ' · ' + l.protocolName);
+
+			let badges = '';
+			const remoteCnt = (state.remoteLocos && state.remoteLocos[String(l.id)]) ? state.remoteLocos[String(l.id)] : 0;
+			if (remoteCnt > 0) badges += '<span class="rc-lp-badge rc-lp-remote" title="' + escapeHtml(t('remoteActiveTip')) + '">' + rcIcon('user', 'rc-ico-xs') + (remoteCnt > 1 ? (' ' + remoteCnt) : '') + '</span>';
+			if (isLeft) badges += '<span class="rc-lp-badge rc-lp-slot">L</span>';
+			if (isRight) badges += '<span class="rc-lp-badge rc-lp-slot">R</span>';
+			if (spdPct > 0) badges += '<span class="rc-lp-badge rc-lp-run">' + spdPct + '%</span>';
+
+			const mediaHtml = l.hasImage
+				? '<img src="/images/locos/' + l.id + '/" alt="' + escapeHtml(l.name) + '" loading="lazy">'
+				: '<span class="rc-lp-placeholder">' + fallbackSvg + '</span>';
+
+			return [
+				'<button type="button" class="rc-lp-card' + (isCurrent ? ' active' : '') + (remoteCnt > 0 ? ' remote-active' : '') + '" data-pick-loco="' + l.id + '">',
+				'  <div class="rc-lp-media">',
+				'    ' + mediaHtml,
+				(badges ? '    <div class="rc-lp-badges">' + badges + '</div>' : ''),
+				'  </div>',
+				'  <div class="rc-lp-name">' + escapeHtml(l.name) + '</div>',
+				'  <div class="rc-lp-meta">' + escapeHtml(tag) + '</div>',
+				'</button>'
+			].join('\n');
+		}).join('');
+	}
+
 	function renderSavedLocoSlot(container, slotName, slot, prefix, paneHeaderHtml) {
 		const loco = getLocoForSlot(slotName);
 		if (!loco) {
@@ -2373,7 +2542,7 @@
 		const linkedIds = linkedPartners.map(function (p) { return p.id; });
 		const coupledBadgesHtml = linkedPartners.length > 0
 			? '<div class="rc-coupled-badges">' + linkedPartners.map(function (p) {
-				return '<span class="rc-coupled-badge">&#128279; ' + escapeHtml(p.name) + (p.invertDir ? ' &#8644;' : '') + '</span>';
+				return '<span class="rc-coupled-badge">' + rcIcon('link', 'rc-ico-xs') + ' ' + escapeHtml(p.name) + (p.invertDir ? ' &#8644;' : '') + '</span>';
 			}).join('') + '</div>'
 			: '';
 
@@ -2408,9 +2577,9 @@
 		let funcTabsHtml = '';
 		if (linkedPartners.length > 0) {
 			funcTabsHtml = '<div class="rc-func-tabs">'
-				+ '<button type="button" class="rc-func-tab' + (activeTargetId === 'master' ? ' active' : '') + '" data-ftarget="master">&#128642; ' + escapeHtml(loco.name) + '</button>'
+				+ '<button type="button" class="rc-func-tab' + (activeTargetId === 'master' ? ' active' : '') + '" data-ftarget="master">' + rcIcon('loco', 'rc-ico-xs') + ' ' + escapeHtml(loco.name) + '</button>'
 				+ linkedPartners.map(function (p) {
-					return '<button type="button" class="rc-func-tab' + (activeTargetId === p.id ? ' active' : '') + '" data-ftarget="' + escapeHtml(p.id) + '">&#128279; ' + escapeHtml(p.name) + '</button>';
+					return '<button type="button" class="rc-func-tab' + (activeTargetId === p.id ? ' active' : '') + '" data-ftarget="' + escapeHtml(p.id) + '">' + rcIcon('link', 'rc-ico-xs') + ' ' + escapeHtml(p.name) + '</button>';
 				}).join('')
 				+ '</div>';
 		}
@@ -2502,7 +2671,7 @@
 		const coupleCardHtml = [
 			'<div class="rc-card rc-couple-card" id="' + prefix + 'couple-card">',
 			'  <div class="rc-couple-card-head">',
-			'    <h2 class="rc-card-title">&#128279; ' + escapeHtml(t('coupleTitle')) + '</h2>',
+			'    <h2 class="rc-card-title">' + rcIcon('link') + ' ' + escapeHtml(t('coupleTitle')) + '</h2>',
 			(linkedPartners.length > 0 ? '    <span class="rc-couple-count">' + linkedPartners.length + ' ' + escapeHtml(t('coupledBtn')) + '</span>' : ''),
 			'  </div>',
 			coupleSelectHtml,
@@ -2525,39 +2694,74 @@
 			: '';
 
 		const showCouplePanel = cForm.panelOpen;
+		const showPicker = !!state.locoPickerOpen[slotName];
+		const locoTag = loco.isMultipleUnit ? t('multiUnitBadge') : ('#' + loco.address + ' · ' + loco.protocolName);
+		const remoteCount = (state.remoteLocos && state.remoteLocos[String(loco.id)]) ? state.remoteLocos[String(loco.id)] : 0;
+		const remotePillHtml = remoteCount > 0
+			? '<span class="rc-remote-pill" title="' + escapeHtml(t('remoteActiveTip')) + '">' + rcIcon('user', 'rc-ico-xs') + (remoteCount > 1 ? (' ' + remoteCount) : '') + '</span>'
+			: '';
+		const pickerMiniImg = loco.hasImage
+			? '<img class="rc-picker-mini-img" src="/images/locos/' + loco.id + '/" alt="">'
+			: '';
+
+		const inlinePickerHtml = showPicker
+			? [
+				'<div class="rc-card rc-lp-inline">',
+				(state.locos.length > 6
+					? '  <input type="text" id="' + prefix + 'lp-search" class="rc-input rc-lp-search" placeholder="' + escapeHtml(t('pickLocoSearch')) + '" value="' + escapeHtml(state.locoPickerQuery[slotName] || '') + '">'
+					: ''),
+				'  <div class="rc-lp-grid rc-lp-grid-inline" id="' + prefix + 'lp-grid">' + buildLocoPickerCardsHtml(slotName, state.locoPickerQuery[slotName] || '') + '</div>',
+				'</div>'
+			].join('\n')
+			: '';
 
 		container.innerHTML = paneHeaderHtml + [
 			'<div class="rc-loco-bar">',
-			'  <select id="' + prefix + 'loco-select" class="rc-select">' + optionsHtml + '</select>',
-			'  <button type="button" id="' + prefix + 'loco-couple-jump" class="rc-icon-btn' + ((linkedPartners.length > 0 || showCouplePanel) ? ' has-coupled' : '') + '" title="' + escapeHtml(t('coupleTitle')) + '">&#128279;' + (linkedPartners.length > 0 ? '<span class="rc-couple-dot">' + linkedPartners.length + '</span>' : '') + '</button>',
-			'  <button type="button" id="' + prefix + 'loco-edit" class="rc-icon-btn" title="' + escapeHtml(t('editLoco')) + '">&#9881;</button>',
+			'  <button type="button" id="' + prefix + 'loco-picker-btn" class="rc-loco-picker-btn' + (showPicker ? ' open' : '') + '">',
+			'    ' + pickerMiniImg,
+			'    <span class="rc-picker-text">',
+			'      <span class="rc-picker-name">' + escapeHtml(loco.name) + '</span>',
+			'      <span class="rc-picker-tag">' + escapeHtml(locoTag) + '</span>',
+			'    </span>',
+			'    ' + remotePillHtml,
+			'    <span class="rc-picker-chev">' + (showPicker ? '&#9652;' : '&#9662;') + '</span>',
+			'  </button>',
+			'  <button type="button" id="' + prefix + 'loco-couple-jump" class="rc-icon-btn' + ((linkedPartners.length > 0 || showCouplePanel) ? ' has-coupled' : '') + '" title="' + escapeHtml(t('coupleTitle')) + '">' + rcIcon('link') + (linkedPartners.length > 0 ? '<span class="rc-couple-dot">' + linkedPartners.length + '</span>' : '') + '</button>',
+			'  <button type="button" id="' + prefix + 'loco-edit" class="rc-icon-btn" title="' + escapeHtml(t('editLoco')) + '">' + rcIcon('gear') + '</button>',
 			'</div>',
-			(showCouplePanel ? coupleCardHtml : ''),
-			'<div class="rc-card rc-loco-card">',
-			heroHtml,
-			'  <div class="rc-speed-header">',
-			'    <div class="rc-speed-pct">' + escapeHtml(t('speed')) + ': <span id="' + prefix + 'pct">' + pct + '%</span></div>',
-			'  </div>',
-			'  <input type="range" id="' + prefix + 'slider" class="rc-slider" min="0" max="' + maxSpeed + '" value="' + speed + '" style="--rc-pct:' + pct + '%;">',
-			'  <div class="rc-steps-grid">' + stepsHtml + '</div>',
-			'  <div class="rc-dir-grid">',
-			'    <button type="button" id="' + prefix + 'rev" class="rc-dir-btn' + (loco.orientation === 0 ? ' active' : '') + '">&lsaquo; ' + escapeHtml(t('reverse')) + '</button>',
-			'    <button type="button" id="' + prefix + 'fwd" class="rc-dir-btn' + (loco.orientation === 1 ? ' active' : '') + '">' + escapeHtml(t('forward')) + ' &rsaquo;</button>',
-			'  </div>',
-			funcTabsHtml,
-			activePartnerBarHtml,
-			'  <div class="rc-func-scroll"><div class="rc-func-grid">' + funcsHtml + '</div></div>',
-			'</div>',
-			shortcutHtml
+			inlinePickerHtml,
+			(showCouplePanel && !showPicker ? coupleCardHtml : ''),
+			(!showPicker ? [
+				'<div class="rc-card rc-loco-card">',
+				heroHtml,
+				'  <div class="rc-speed-header">',
+				'    <div class="rc-speed-pct">' + escapeHtml(t('speed')) + ': <span id="' + prefix + 'pct">' + pct + '%</span></div>',
+				'  </div>',
+				'  <input type="range" id="' + prefix + 'slider" class="rc-slider" min="0" max="' + maxSpeed + '" value="' + speed + '" style="--rc-pct:' + pct + '%;">',
+				'  <div class="rc-steps-grid">' + stepsHtml + '</div>',
+				'  <div class="rc-dir-grid">',
+				'    <button type="button" id="' + prefix + 'rev" class="rc-dir-btn' + (loco.orientation === 0 ? ' active' : '') + '">&lsaquo; ' + escapeHtml(t('reverse')) + '</button>',
+				'    <button type="button" id="' + prefix + 'fwd" class="rc-dir-btn' + (loco.orientation === 1 ? ' active' : '') + '">' + escapeHtml(t('forward')) + ' &rsaquo;</button>',
+				'  </div>',
+				funcTabsHtml,
+				activePartnerBarHtml,
+				'  <div class="rc-func-scroll"><div class="rc-func-grid">' + funcsHtml + '</div></div>',
+				'</div>',
+				shortcutHtml
+			].join('\n') : '')
 		].join('\n');
 
-		document.getElementById(prefix + 'loco-select').addEventListener('change', function (e) {
-			slot.locoId = parseInt(e.target.value, 10) || 0;
-			saveSlots();
+		document.getElementById(prefix + 'loco-picker-btn').addEventListener('click', function () {
+			state.locoPickerOpen[slotName] = !state.locoPickerOpen[slotName];
+			if (state.locoPickerOpen[slotName]) {
+				cForm.panelOpen = false;
+				state.locoPickerQuery[slotName] = '';
+			}
 			renderLocoPane(slotName);
 		});
 
 		document.getElementById(prefix + 'loco-couple-jump').addEventListener('click', function () {
+			state.locoPickerOpen[slotName] = false;
 			cForm.panelOpen = !cForm.panelOpen;
 			renderLocoPane(slotName);
 		});
@@ -2571,6 +2775,35 @@
 				}
 			}
 		});
+
+		if (showPicker) {
+			function bindInlinePickCards() {
+				container.querySelectorAll('[data-pick-loco]').forEach(function (btn) {
+					btn.addEventListener('click', function () {
+						slot.locoId = parseInt(btn.getAttribute('data-pick-loco'), 10) || 0;
+						state.locoPickerOpen[slotName] = false;
+						state.locoPickerQuery[slotName] = '';
+						saveSlots();
+						renderLocoPane(slotName);
+						syncRemotePresence(false);
+					});
+				});
+			}
+			bindInlinePickCards();
+			const inlineSearch = document.getElementById(prefix + 'lp-search');
+			if (inlineSearch) {
+				inlineSearch.addEventListener('keydown', function (ev) { ev.stopPropagation(); });
+				inlineSearch.addEventListener('input', function () {
+					state.locoPickerQuery[slotName] = inlineSearch.value;
+					const grid = document.getElementById(prefix + 'lp-grid');
+					if (grid) {
+						grid.innerHTML = buildLocoPickerCardsHtml(slotName, inlineSearch.value);
+						bindInlinePickCards();
+					}
+				});
+			}
+			return;
+		}
 
 		const slider = document.getElementById(prefix + 'slider');
 		function applySpeed(val, immediate) {
@@ -2788,10 +3021,10 @@
 			'  </div>',
 			'  <div class="rc-func-grid" style="margin-bottom:12px;">' + funcsHtml + '</div>',
 			'  <div class="rc-direct-actions">',
-			'    <button type="button" id="' + prefix + 'open-save-modal" class="rc-btn-primary">&#128190; ' + escapeHtml(t('saveLocoBtn')) + '</button>',
+			'    <button type="button" id="' + prefix + 'open-save-modal" class="rc-btn-primary">' + rcIcon('save') + ' ' + escapeHtml(t('saveLocoBtn')) + '</button>',
 			'    <div class="rc-dir-grid" style="margin-bottom:0;">',
-			'      <button type="button" id="' + prefix + 'discover-auto" class="rc-btn-secondary" style="text-align:center;" title="' + escapeHtml(t('discoverSingleTip')) + '">&#128269; ' + escapeHtml(t('discoverAll')) + '</button>',
-			'      <button type="button" id="' + prefix + 'discover-mfx" class="rc-btn-secondary" style="text-align:center;">&#9889; ' + escapeHtml(t('discoverMfx')) + '</button>',
+			'      <button type="button" id="' + prefix + 'discover-auto" class="rc-btn-secondary" style="justify-content:center;" title="' + escapeHtml(t('discoverSingleTip')) + '">' + rcIcon('search') + ' ' + escapeHtml(t('discoverAll')) + '</button>',
+			'      <button type="button" id="' + prefix + 'discover-mfx" class="rc-btn-secondary" style="justify-content:center;">' + rcIcon('bolt') + ' ' + escapeHtml(t('discoverMfx')) + '</button>',
 			'    </div>',
 			'    <div id="' + prefix + 'discover-fb" class="rc-feedback-msg"' + (state.discoverStatus ? '' : ' style="display:none;"') + '>' + escapeHtml(state.discoverStatus) + '</div>',
 			'  </div>',
@@ -2978,7 +3211,7 @@
 			modal.className = 'rc-modal-backdrop';
 			modal.innerHTML = [
 				'<div class="rc-modal-box">',
-				'  <h3 class="rc-modal-title">&#128190; ' + escapeHtml(t('saveLocoTitle')) + '</h3>',
+				'  <h3 class="rc-modal-title">' + rcIcon('save') + ' ' + escapeHtml(t('saveLocoTitle')) + '</h3>',
 				'  <div class="rc-modal-sub">' + escapeHtml(slot.protocol) + ' #' + slot.address + '</div>',
 				'  <input type="text" id="rc-modal-loco-name" class="rc-input" placeholder="' + escapeHtml(t('saveLocoPlaceholder')) + '" style="margin-bottom:12px;">',
 				'  <div class="rc-dir-grid" style="margin-bottom:0;">',
@@ -3135,20 +3368,20 @@
 			'<div class="rc-card">',
 			'  <h2 class="rc-card-title">' + escapeHtml(t('manageTitle')) + '</h2>',
 			'  <div class="rc-actions-grid">',
-			'    <button type="button" class="rc-btn-secondary" data-popup="settingsedit">&#9881; ' + escapeHtml(t('btnSettings')) + '</button>',
-			'    <button type="button" class="rc-btn-secondary" data-popup="controllist">&#128268; ' + escapeHtml(t('btnControls')) + '</button>',
-			'    <button type="button" class="rc-btn-secondary" data-popup="locolist">&#128642; ' + escapeHtml(t('btnLocos')) + '</button>',
-			'    <button type="button" class="rc-btn-secondary" data-popup="multipleunitlist">&#128279; ' + escapeHtml(t('btnMultipleUnits')) + '</button>',
-			'    <button type="button" class="rc-btn-secondary" data-popup="program">&#128295; ' + escapeHtml(t('btnNativeProg')) + '</button>',
-			'    <button type="button" class="rc-btn-secondary" data-popup="switchlist">&#8621; ' + escapeHtml(t('btnSwitches')) + '</button>',
-			'    <button type="button" class="rc-btn-secondary" data-popup="signallist">&#128678; ' + escapeHtml(t('btnSignals')) + '</button>',
-			'    <button type="button" class="rc-btn-secondary" data-popup="routelist">&#128256; ' + escapeHtml(t('btnRoutes')) + '</button>',
-			'    <button type="button" class="rc-btn-secondary" data-popup="askshutdown">&#9211; ' + escapeHtml(t('btnShutdown')) + '</button>',
+			'    <button type="button" class="rc-btn-secondary" data-popup="settingsedit">' + getLegacyMenuIcon('settingsedit', 'gear') + '<span>' + escapeHtml(t('btnSettings')) + '</span></button>',
+			'    <button type="button" class="rc-btn-secondary" data-popup="controllist">' + getLegacyMenuIcon('controllist', 'gear') + '<span>' + escapeHtml(t('btnControls')) + '</span></button>',
+			'    <button type="button" class="rc-btn-secondary" data-popup="locolist">' + getLegacyMenuIcon('locolist', 'loco') + '<span>' + escapeHtml(t('btnLocos')) + '</span></button>',
+			'    <button type="button" class="rc-btn-secondary" data-popup="multipleunitlist">' + getLegacyMenuIcon('multipleunitlist', 'link') + '<span>' + escapeHtml(t('btnMultipleUnits')) + '</span></button>',
+			'    <button type="button" class="rc-btn-secondary" data-popup="program">' + getLegacyMenuIcon('program', 'wrench') + '<span>' + escapeHtml(t('btnNativeProg')) + '</span></button>',
+			'    <button type="button" class="rc-btn-secondary" data-popup="switchlist">' + getLegacyMenuIcon('switchlist', 'route') + '<span>' + escapeHtml(t('btnSwitches')) + '</span></button>',
+			'    <button type="button" class="rc-btn-secondary" data-popup="signallist">' + getLegacyMenuIcon('signallist', 'alert') + '<span>' + escapeHtml(t('btnSignals')) + '</span></button>',
+			'    <button type="button" class="rc-btn-secondary" data-popup="routelist">' + getLegacyMenuIcon('routelist', 'route') + '<span>' + escapeHtml(t('btnRoutes')) + '</span></button>',
+			'    <button type="button" class="rc-btn-secondary" data-popup="askshutdown">' + getLegacyMenuIcon('askshutdown', 'power') + '<span>' + escapeHtml(t('btnShutdown')) + '</span></button>',
 			'  </div>',
 			'</div>',
 			'<div class="rc-card">',
 			'  <details class="rc-log-details" id="rc-cv-details">',
-			'    <summary><span>&#128295; ' + escapeHtml(t('cvTitle')) + '</span><span style="color:var(--rc-text-muted);">&#9662;</span></summary>',
+			'    <summary><span class="rc-inline-flex">' + rcIcon('wrench') + ' ' + escapeHtml(t('cvTitle')) + '</span><span style="color:var(--rc-text-muted);">&#9662;</span></summary>',
 			'    <div style="margin-top:12px;">',
 			'      <div class="rc-section-label">' + escapeHtml(t('cvModeLabel')) + '</div>',
 			'      <div class="rc-proto-grid">',
@@ -3297,8 +3530,77 @@
 		}
 	}
 
+	function getClientId() {
+		try {
+			let cid = sessionStorage.getItem('rc_client_id');
+			if (!cid) {
+				cid = 'c_' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+				sessionStorage.setItem('rc_client_id', cid);
+			}
+			return cid;
+		} catch (e) {
+			return 'c_mem';
+		}
+	}
+
+	const CLIENT_ID = getClientId();
+
+	function getSelectedLocoIdsParam() {
+		if (state.uiMode !== 'modern' || document.hidden) return '';
+		const ids = [];
+		if (isDesktopOrTablet()) {
+			if (!state.cockpitMoreOpen) {
+				if (state.cockpit.left && state.slots.left.mode === 'loco' && state.slots.left.locoId) ids.push(state.slots.left.locoId);
+				if (state.cockpit.right && state.slots.right.mode === 'loco' && state.slots.right.locoId) ids.push(state.slots.right.locoId);
+			}
+		} else {
+			if (state.activeTab === 'control' && state.slots.left.locoId) ids.push(state.slots.left.locoId);
+		}
+		return ids.join(',');
+	}
+
+	function buildUiStatusUrl() {
+		return '/?cmd=uistatus&client=' + encodeURIComponent(CLIENT_ID) + '&selected=' + encodeURIComponent(getSelectedLocoIdsParam());
+	}
+
+	function sendPresenceLeave() {
+		const url = '/?cmd=uistatus&client=' + encodeURIComponent(CLIENT_ID) + '&leave=1';
+		if (navigator.sendBeacon) {
+			try { navigator.sendBeacon(url); return; } catch (e) { /* ignore */ }
+		}
+		fetch(url, { cache: 'no-store', keepalive: true }).catch(function () {});
+	}
+
+	function syncRemotePresence(allowRerender) {
+		if (state.uiMode !== 'modern' || document.hidden) return;
+		fetch(buildUiStatusUrl(), { cache: 'no-store' })
+			.then(function (r) { return r.text(); })
+			.then(function (text) {
+				const start = text.indexOf('{');
+				const end = text.lastIndexOf('}');
+				if (start === -1 || end === -1 || end < start) return;
+				const data = JSON.parse(text.slice(start, end + 1));
+				const nextRemote = (data.remoteLocos && typeof data.remoteLocos === 'object') ? data.remoteLocos : {};
+				const changed = JSON.stringify(nextRemote) !== JSON.stringify(state.remoteLocos || {});
+				state.remoteLocos = nextRemote;
+				if (changed && allowRerender) {
+					const ae = document.activeElement;
+					const isTyping = ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA');
+					if (!isTyping) {
+						if (isDesktopOrTablet()) {
+							if (state.cockpit.left && state.slots.left.mode === 'loco') renderLocoPane('left');
+							if (state.cockpit.right && state.slots.right.mode === 'loco') renderLocoPane('right');
+						} else if (state.activeTab === 'control') {
+							renderLocoPane('left');
+						}
+					}
+				}
+			})
+			.catch(function () {});
+	}
+
 	function refreshUiStatus(callback) {
-		fetch('/?cmd=uistatus', { cache: 'no-store' })
+		fetch(buildUiStatusUrl(), { cache: 'no-store' })
 			.then(function (r) { return r.text(); })
 			.then(function (text) {
 				const start = text.indexOf('{');
@@ -3329,6 +3631,7 @@
 				state.signals = Array.isArray(data.signals) ? data.signals : [];
 				state.accessories = Array.isArray(data.accessories) ? data.accessories : [];
 				state.routes = Array.isArray(data.routes) ? data.routes : [];
+				state.remoteLocos = (data.remoteLocos && typeof data.remoteLocos === 'object') ? data.remoteLocos : {};
 				updateConnectionHeader();
 				updateBoosterButtons();
 				if (state.uiMode === 'modern') {
@@ -3567,6 +3870,15 @@
 		}
 		observeNativeUpdates();
 		setUiMode(state.uiMode);
+
+		window.addEventListener('pagehide', sendPresenceLeave);
+		document.addEventListener('visibilitychange', function () {
+			if (document.hidden) sendPresenceLeave();
+			else syncRemotePresence(true);
+		});
+		setInterval(function () {
+			syncRemotePresence(true);
+		}, 8000);
 	}
 
 	if (document.readyState === 'loading') {

@@ -8,12 +8,14 @@ Dieser Fork erweitert RailControl gezielt für ein modernes, flexibles Setup mit
 
 ## Vorschau
 
-### PC- & Tablet-Cockpit (3-Spalten-Ansicht mit automatischer mfx-Erkennung & Baumodus)
-![RailControl PC & Tablet Cockpit](Documentation/images/cockpit-desktop.jpg)
+### PC- & Tablet-Cockpit (3-Spalten-Ansicht mit Gleisplan, Schaltpult & Direkt-Adresse)
+![RailControl PC & Tablet Cockpit](Documentation/images/cockpit-desktop.png)
 
-### Smartphone-Oberfläche (4-Tab-Design mit fester Not-Aus-Leiste)
+### Smartphone-Oberfläche & AppImage-Desktop-Fenster
 <p align="center">
-  <img src="Documentation/images/mobile-ui-concept.jpeg" alt="RailControl Smartphone UI" width="320">
+  <img src="Documentation/images/mobile-ui.png" alt="RailControl Smartphone UI" width="320">
+  &nbsp;&nbsp;&nbsp;
+  <img src="Documentation/images/appimage-window.png" alt="RailControl AppImage Statusfenster" width="380">
 </p>
 
 ---
@@ -27,9 +29,15 @@ Dieser Fork erweitert RailControl gezielt für ein modernes, flexibles Setup mit
   * Jede Spalte lässt sich oben in der Leiste einzeln ein- oder ausblenden (wird pro Gerät im Browser gespeichert, inkl. *Auto-Layout*).
   * Jeder Lok-Slot kann unabhängig zwischen **gespeicherter Lok** und **Direkt-Adresse** umgeschaltet werden.
 * **Direkt-Adresse fahren (ohne Anlegen):** Lokomotiven direkt über Protokoll (`MM`, `DCC`, `mfx`) und Adresse steuern und bei Bedarf mit einem Klick als Lok speichern.
-* **Gleisplan-Baumodus & Zoom:**
-  * Umschaltbarer **Baumodus** direkt über dem Gleisplan – ohne Tastenkombinationen oder Rechtsklicks (voll Touch-tauglich): **Position wählen**, **+ Gleis / Weiche / Signal / Zubehör / Melder / Fahrstraße / Text**, **Drehen (90°)**, **Gleistyp wechseln**, **Verschieben** und **Bearbeiten**.
-  * **Zoom (`60 % – 180 %`)** für große Anlagen auf Tablet & Smartphone.
+* **Visuelle Inline-Lokauswahl & Multi-Device-Erkennung:**
+  * Lok-Auswahl klappt direkt in der jeweiligen Spalte als Kachel-Ansicht mit Lokbildern auf (ohne Gleisplan oder zweite Lok zu blockieren).
+  * Zeigt live an, wenn eine Lok gerade auf einem anderen Smartphone/PC ausgewählt ist (sofortiges Entfernen beim Tab-Schließen, 20 s Timeout bei Verbindungsverlust).
+* **Integriertes Schaltpult (Switchboard):**
+  * Umschaltbar zwischen **Gleisplan** und **Schaltpult** – übernimmt Weichen (inkl. Dreiwegweichen & DKW), Signale, Zubehör und Fahrstraßen mit originalen RailControl-SVGs.
+  * Schnelles Anlegen von Weichen fürs Schaltpult ohne Gleisplan-Position (`posz=0`) sowie Verknüpfen eigener Schalt-Straßen.
+* **Gleisplan-Baumodus, Auto-Fit & 90°-Drehung:**
+  * Umschaltbarer **Baumodus** direkt über dem Gleisplan – voll Touch-tauglich: **Position wählen**, **+ Gleis / Weiche / Signal / Zubehör / Melder / Fahrstraße / Text**, **Drehen (90°)**, **Gleistyp wechseln**, **Verschieben**, **Bearbeiten** und **Löschen**.
+  * **Zoom, `Fit` und `↻ 90°`** für optimale Darstellung auf Smartphone, Tablet & PC.
 * **Feste untere Not-Aus-Leiste & Live-Status:**
   * Großer **STOP (AUS)**- und **EIN**-Button mit deutlicher Hervorhebung des aktiven Zustands sowie Live-Badge **`GLEIS EIN` / `GLEIS AUS`** im Header.
   * **Live-Synchronisation per SSE:** Änderungen von einer angesteckten MS2 oder neu erkannte mfx-Loks erscheinen sofort live in der Oberfläche.
@@ -59,7 +67,7 @@ Dieser Fork erweitert RailControl gezielt für ein modernes, flexibles Setup mit
 ### 5. AppImage, natives Desktop-Fenster & Raspberry Pi (`http://railcontrol.local`)
 * **Ausgelagertes Datenverzeichnis:** Konfiguration, SQLite-Datenbank und Logs liegen sauber unter `~/.config/railcontrol/`.
 * **Intelligentes `AppRun`:**
-  * **Desktop (GUI):** Eigenes GTK4/GTK3-Statusfenster als **`RailControl`** (statt `zenity`) mit Button **„Im Browser öffnen“**, lokaler LAN-URL für Handy/Tablet, **Ein-Klick-Button „USB-Rechte einrichten“** (`udev uaccess` + `uucp`/`dialout`, sofort aktiv ohne Abmelden) und **Beenden**-Button.
+  * **Desktop (GUI):** Eigenes GTK4/GTK3-Statusfenster als **`RailControl`** (statt `zenity`) mit **Handy-QR-Code** für die WLAN-URL, Buttons **„Im Browser öffnen“**, **„Neu starten“** (lädt ein neu gebautes AppImage direkt neu), **„USB-Rechte einrichten“** (`udev uaccess` + `uucp`/`dialout`, sofort aktiv ohne Abmelden) und **„RailControl beenden“**.
   * **Headless (`--headless` oder ohne Display):** Direkte Konsolen-Ausgabe für Server & Raspberry Pi OS Lite.
 * **Build- & Setup-Skripte in [`scripts/`](scripts/README.md):**
   * `scripts/build-appimage.sh` – Lokaler AppImage-Build (`x86_64` / `aarch64`).
@@ -71,14 +79,14 @@ Dieser Fork erweitert RailControl gezielt für ein modernes, flexibles Setup mit
 ## Schnellstart
 
 ```bash
-# AppImage lokal bauen (erstellt dist/RailControl-*-x86_64.AppImage)
+# AppImage lokal bauen (erstellt dist/RailControl-x86_64.AppImage)
 ./scripts/build-appimage.sh
 
 # Starten mit Desktop-Statusfenster
-./dist/RailControl-*-x86_64.AppImage
+./dist/RailControl-x86_64.AppImage
 
 # Oder direkt Headless in der Konsole
-./dist/RailControl-*-x86_64.AppImage --headless
+./dist/RailControl-x86_64.AppImage --headless
 ```
 
 Weitere Details zu Build, `aarch64`-Cross-Build und Raspberry-Pi-Setup stehen in [scripts/README.md](scripts/README.md).

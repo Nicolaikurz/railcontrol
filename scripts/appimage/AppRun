@@ -7,6 +7,7 @@ set -euo pipefail
 # - Prueft serielle Rechte fuer CC-Schnitte (/dev/ttyUSB*, udev/uaccess, uucp/dialout)
 # - Bietet im GUI-Dialog (oder per --setup-usb) eine Ein-Klick-Einrichtung via pkexec
 
+ORIG_ARGS=("$@")
 APPDIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 RAILCONTROL_BIN="${APPDIR}/usr/bin/railcontrol"
 RAILCONTROL_SHARE="${APPDIR}/usr/share/railcontrol"
@@ -253,6 +254,13 @@ while kill -0 "${RC_PID}" 2>/dev/null; do
 		if [ "${GUI_RC}" -eq 42 ]; then
 			run_usb_setup || true
 			continue
+		elif [ "${GUI_RC}" -eq 43 ]; then
+			cleanup
+			trap - EXIT INT TERM
+			if [ -n "${APPIMAGE:-}" ] && [ -x "${APPIMAGE}" ]; then
+				exec "${APPIMAGE}" "${ORIG_ARGS[@]}"
+			fi
+			exec "${BASH_SOURCE[0]}" "${ORIG_ARGS[@]}"
 		elif [ "${GUI_RC}" -eq 99 ] && command -v zenity >/dev/null 2>&1; then
 			USE_NATIVE_GUI=0
 			continue

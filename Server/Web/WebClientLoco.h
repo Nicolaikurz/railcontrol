@@ -62,7 +62,7 @@ namespace Server { namespace Web
 			void HandleTrackProtocols(const std::map<std::string,std::string>& arguments);
 			void HandleUiLanguage(const std::map<std::string,std::string>& arguments);
 			void HandleLocoDiscover(const std::map<std::string,std::string>& arguments);
-			void HandleUiStatus();
+			void HandleUiStatus(const std::map<std::string, std::string>& arguments);
 
 		private:
 			static Protocol ParseProtocolArgument(const std::string& raw);
