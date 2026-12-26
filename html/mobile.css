@@ -1564,6 +1564,16 @@ body.rc-modern-ui .rc-layout-host:not(.build-active) .layout_item[id^="r_"] {
 	z-index: 40 !important;
 }
 
+#rc-select-rect {
+	position: fixed;
+	display: none;
+	border: 1.5px dashed #38bdf8;
+	background: rgba(56, 189, 248, 0.16);
+	border-radius: 3px;
+	pointer-events: none;
+	z-index: 2000;
+}
+
 .rc-layout-toolbar .layer_selector {
 	display: block !important;
 	position: static !important;

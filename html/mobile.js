@@ -909,7 +909,7 @@
 		buildTool: 'place',      // 'place' | 'rotate' | 'type' | 'move' | 'edit'
 		buildPosX: 0,
 		buildPosY: 0,
-		buildMoveId: null,
+		buildMoveIds: [],
 		layoutMountedInModern: false
 	};
 
@@ -1343,12 +1343,55 @@
 		}
 	}
 
+	function applyMoveSelectionHighlight() {
+		const layout = document.getElementById('layout');
+		if (!layout) return;
+		layout.querySelectorAll('.rc-build-moving').forEach(function (el) {
+			el.classList.remove('rc-build-moving');
+		});
+		state.buildMoveIds.forEach(function (id) {
+			const el = document.getElementById(id);
+			if (el) el.classList.add('rc-build-moving');
+		});
+	}
+
 	function clearMoveSelection() {
-		if (state.buildMoveId) {
-			const prev = document.getElementById(state.buildMoveId);
-			if (prev) prev.classList.remove('rc-build-moving');
-			state.buildMoveId = null;
+		if (state.buildMoveIds.length > 0) {
+			state.buildMoveIds.forEach(function (id) {
+				const el = document.getElementById(id);
+				if (el) el.classList.remove('rc-build-moving');
+			});
+			state.buildMoveIds = [];
 		}
+	}
+
+	function moveSelectedItems(dx, dy, keepSelection) {
+		if ((dx === 0 && dy === 0) || state.buildMoveIds.length === 0) return;
+		if (typeof window.parseObjectIdentifier !== 'function') return;
+		const objIds = [];
+		state.buildMoveIds.forEach(function (id) {
+			if (document.getElementById(id)) {
+				objIds.push(window.parseObjectIdentifier(id).replace('=', ''));
+			}
+		});
+		if (objIds.length === 0) {
+			clearMoveSelection();
+			renderLayoutControls();
+			return;
+		}
+		if (!keepSelection) {
+			clearMoveSelection();
+			renderLayoutControls();
+		}
+		fetch('/?cmd=movegroup&ids=' + encodeURIComponent(objIds.join(',')) + '&dx=' + dx + '&dy=' + dy, { cache: 'no-store' })
+			.then(function () {
+				if (typeof window.loadLayout === 'function') window.loadLayout();
+				if (keepSelection) {
+					setTimeout(applyMoveSelectionHighlight, 180);
+					setTimeout(applyMoveSelectionHighlight, 450);
+				}
+			})
+			.catch(function () {});
 	}
 
 	function renderLayoutControls() {
@@ -1405,12 +1448,26 @@
 			return;
 		}
 
+		const moveCount = state.buildMoveIds.length;
 		let hint = t('buildHintPlace') + ' (X:' + state.buildPosX + ', Y:' + state.buildPosY + ')';
 		if (state.buildTool === 'rotate') hint = t('buildHintRotate');
 		else if (state.buildTool === 'type') hint = t('buildHintType');
-		else if (state.buildTool === 'move') hint = state.buildMoveId ? t('buildHintMoveDrop') : t('buildHintMovePick');
+		else if (state.buildTool === 'move') hint = moveCount > 0 ? (moveCount + '× ' + t('buildHintMoveDrop')) : t('buildHintMovePick');
 		else if (state.buildTool === 'edit') hint = t('buildHintEdit');
 		else if (state.buildTool === 'delete') hint = t('buildHintDelete');
+
+		const moveBarHtml = (state.buildTool === 'move')
+			? [
+				'<div class="rc-build-row">',
+				'  <button type="button" class="rc-tool-btn" id="rc-move-sel-all">' + escapeHtml(t('sbAll')) + '</button>',
+				(moveCount > 0 ? '  <button type="button" class="rc-tool-btn" id="rc-move-clear">&times; (' + moveCount + ')</button>' : ''),
+				(moveCount > 0 ? '  <button type="button" class="rc-add-btn" data-nudge="-1,0" title="Left">&larr;</button>' : ''),
+				(moveCount > 0 ? '  <button type="button" class="rc-add-btn" data-nudge="0,-1" title="Up">&uarr;</button>' : ''),
+				(moveCount > 0 ? '  <button type="button" class="rc-add-btn" data-nudge="0,1" title="Down">&darr;</button>' : ''),
+				(moveCount > 0 ? '  <button type="button" class="rc-add-btn" data-nudge="1,0" title="Right">&rarr;</button>' : ''),
+				'</div>'
+			].join('\n')
+			: '';
 
 		bar.innerHTML = [
 			'<div class="rc-build-row">',
@@ -1422,6 +1479,7 @@
 			'  <button type="button" class="rc-tool-btn' + (state.buildTool === 'delete' ? ' active' : '') + '" data-btool="delete">' + rcIcon('trash') + ' ' + escapeHtml(t('toolDelete')) + '</button>',
 			'  <span class="rc-build-hint">' + escapeHtml(hint) + '</span>',
 			'</div>',
+			moveBarHtml,
 			'<div class="rc-build-row">',
 			'  <button type="button" class="rc-add-btn" data-addcmd="trackedit&amp;track=0">' + escapeHtml(t('addTrack')) + '</button>',
 			'  <button type="button" class="rc-add-btn" data-addcmd="switchedit&amp;switch=0">' + escapeHtml(t('addSwitch')) + '</button>',
@@ -1439,6 +1497,36 @@
 				state.buildTool = btn.getAttribute('data-btool');
 				renderLayoutControls();
 				updateGridCursor();
+			});
+		});
+
+		const selAllBtn = document.getElementById('rc-move-sel-all');
+		if (selAllBtn) {
+			selAllBtn.addEventListener('click', function () {
+				const layout = document.getElementById('layout');
+				if (!layout) return;
+				const ids = [];
+				layout.querySelectorAll('.layout_item').forEach(function (it) {
+					if (it.id) ids.push(it.id);
+				});
+				state.buildMoveIds = ids;
+				applyMoveSelectionHighlight();
+				renderLayoutControls();
+			});
+		}
+
+		const clearSelBtn = document.getElementById('rc-move-clear');
+		if (clearSelBtn) {
+			clearSelBtn.addEventListener('click', function () {
+				clearMoveSelection();
+				renderLayoutControls();
+			});
+		}
+
+		bar.querySelectorAll('[data-nudge]').forEach(function (btn) {
+			btn.addEventListener('click', function () {
+				const parts = (btn.getAttribute('data-nudge') || '0,0').split(',');
+				moveSelectedItems(parseInt(parts[0], 10) || 0, parseInt(parts[1], 10) || 0, true);
 			});
 		});
 
@@ -1475,8 +1563,148 @@
 			}
 		}, true);
 
+		// Desktop-Auswahlrahmen (Linksklick-Ziehen), Shift+Klick & Gruppen-Drag-and-Drop im Move-Modus
+		let dragState = null;
+		let suppressNextClick = false;
+
+		function getSelectRectEl() {
+			let r = document.getElementById('rc-select-rect');
+			if (!r) {
+				r = document.createElement('div');
+				r.id = 'rc-select-rect';
+				document.body.appendChild(r);
+			}
+			return r;
+		}
+
+		layout.addEventListener('pointerdown', function (event) {
+			if (state.uiMode !== 'modern' || !state.buildMode || state.buildTool !== 'move') return;
+			if (event.button !== 0) return;
+
+			const item = event.target.closest ? event.target.closest('.layout_item') : null;
+			event.preventDefault();
+			event.stopPropagation();
+
+			if (item && item.id) {
+				if (event.shiftKey) {
+					const idx = state.buildMoveIds.indexOf(item.id);
+					if (idx === -1) state.buildMoveIds.push(item.id);
+					else state.buildMoveIds.splice(idx, 1);
+					applyMoveSelectionHighlight();
+					renderLayoutControls();
+					suppressNextClick = true;
+					return;
+				}
+				if (state.buildMoveIds.indexOf(item.id) === -1) {
+					state.buildMoveIds = [item.id];
+					applyMoveSelectionHighlight();
+					renderLayoutControls();
+				}
+				dragState = {
+					mode: 'move',
+					startX: event.clientX,
+					startY: event.clientY,
+					dxCells: 0,
+					dyCells: 0,
+					moved: false
+				};
+			} else {
+				dragState = {
+					mode: 'box',
+					startX: event.clientX,
+					startY: event.clientY,
+					shift: event.shiftKey,
+					baseIds: event.shiftKey ? state.buildMoveIds.slice() : [],
+					moved: false
+				};
+			}
+		}, true);
+
+		window.addEventListener('pointermove', function (event) {
+			if (!dragState) return;
+			const dxPx = event.clientX - dragState.startX;
+			const dyPx = event.clientY - dragState.startY;
+			if (!dragState.moved && Math.hypot(dxPx, dyPx) < 5) return;
+			dragState.moved = true;
+
+			if (dragState.mode === 'move') {
+				const step = 36 * state.layoutZoom;
+				const dxCells = Math.round(dxPx / step);
+				const dyCells = Math.round(dyPx / step);
+				if (dxCells !== dragState.dxCells || dyCells !== dragState.dyCells) {
+					dragState.dxCells = dxCells;
+					dragState.dyCells = dyCells;
+					const tx = dxCells * 36;
+					const ty = dyCells * 36;
+					state.buildMoveIds.forEach(function (id) {
+						const el = document.getElementById(id);
+						if (el) el.style.transform = (tx || ty) ? ('translate(' + tx + 'px,' + ty + 'px)') : '';
+					});
+				}
+			} else if (dragState.mode === 'box') {
+				const x1 = Math.min(dragState.startX, event.clientX);
+				const y1 = Math.min(dragState.startY, event.clientY);
+				const x2 = Math.max(dragState.startX, event.clientX);
+				const y2 = Math.max(dragState.startY, event.clientY);
+				const boxEl = getSelectRectEl();
+				boxEl.style.display = 'block';
+				boxEl.style.left = x1 + 'px';
+				boxEl.style.top = y1 + 'px';
+				boxEl.style.width = (x2 - x1) + 'px';
+				boxEl.style.height = (y2 - y1) + 'px';
+
+				const nextIds = dragState.baseIds.slice();
+				layout.querySelectorAll('.layout_item').forEach(function (it) {
+					if (!it.id) return;
+					const target = it.querySelector('svg') || it;
+					const r = target.getBoundingClientRect();
+					const intersects = !(r.right < x1 || r.left > x2 || r.bottom < y1 || r.top > y2);
+					if (intersects && nextIds.indexOf(it.id) === -1) {
+						nextIds.push(it.id);
+					}
+				});
+				state.buildMoveIds = nextIds;
+				applyMoveSelectionHighlight();
+			}
+		});
+
+		window.addEventListener('pointerup', function () {
+			if (!dragState) return;
+			const st = dragState;
+			dragState = null;
+
+			if (st.mode === 'move') {
+				state.buildMoveIds.forEach(function (id) {
+					const el = document.getElementById(id);
+					if (el) el.style.transform = '';
+				});
+				if (st.moved) {
+					suppressNextClick = true;
+					if (st.dxCells !== 0 || st.dyCells !== 0) {
+						moveSelectedItems(st.dxCells, st.dyCells, true);
+					}
+				}
+			} else if (st.mode === 'box') {
+				const boxEl = document.getElementById('rc-select-rect');
+				if (boxEl) boxEl.style.display = 'none';
+				if (st.moved) {
+					suppressNextClick = true;
+					renderLayoutControls();
+				} else if (!st.shift) {
+					clearMoveSelection();
+					renderLayoutControls();
+				}
+			}
+		});
+
 		layout.addEventListener('click', function (event) {
 			if (state.uiMode !== 'modern') return;
+			if (suppressNextClick) {
+				suppressNextClick = false;
+				event.preventDefault();
+				event.stopPropagation();
+				return;
+			}
 
 			const item = event.target.closest ? event.target.closest('.layout_item') : null;
 
@@ -1547,35 +1775,8 @@
 			}
 
 			if (state.buildTool === 'move') {
-				if (!state.buildMoveId) {
-					if (item && item.id) {
-						state.buildMoveId = item.id;
-						item.classList.add('rc-build-moving');
-						renderLayoutControls();
-					}
-				} else {
-					const movingEl = document.getElementById(state.buildMoveId);
-					if (movingEl && typeof window.parseObjectIdentifier === 'function') {
-						const curX = Math.round((parseFloat(movingEl.style.left) || 0) / 36);
-						const curY = Math.round((parseFloat(movingEl.style.top) || 0) / 36);
-						const dx = gx - curX;
-						const dy = gy - curY;
-						// movegroup erwartet z.B. "track1" (ohne '='), siehe html/javascript.js
-						const objId = window.parseObjectIdentifier(state.buildMoveId).replace('=', '');
-						clearMoveSelection();
-						renderLayoutControls();
-						if (dx !== 0 || dy !== 0) {
-							fetch('/?cmd=movegroup&ids=' + encodeURIComponent(objId) + '&dx=' + dx + '&dy=' + dy, { cache: 'no-store' })
-								.then(function () {
-									if (typeof window.loadLayout === 'function') window.loadLayout();
-								})
-								.catch(function () {});
-						}
-					} else {
-						clearMoveSelection();
-						renderLayoutControls();
-					}
-				}
+				// Auswahl & Drag-and-Drop werden direkt ueber pointerdown/pointermove/pointerup gesteuert
+				return;
 			}
 		}, true);
 	}

@@ -249,6 +249,7 @@ while kill -0 "${RC_PID}" 2>/dev/null; do
 		RC_CONFIG_DIR="${CONFIG_DIR}" \
 		RC_SERIAL_WARNING="${SERIAL_WARNING}" \
 		RC_ICON_PATH="${APPDIR}/railcontrol.png" \
+		RC_APPIMAGE="${APPIMAGE:-}" \
 		python3 "${GUI_HELPER}" || GUI_RC=$?
 
 		if [ "${GUI_RC}" -eq 42 ]; then

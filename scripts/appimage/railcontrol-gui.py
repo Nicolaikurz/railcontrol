@@ -19,6 +19,47 @@ LAN_URL = os.environ.get("RC_LAN_URL", LOCAL_URL)
 CONFIG_DIR = os.environ.get("RC_CONFIG_DIR", "")
 SERIAL_WARNING = os.environ.get("RC_SERIAL_WARNING", "")
 ICON_PATH = os.environ.get("RC_ICON_PATH", "")
+APPIMAGE_PATH = os.environ.get("RC_APPIMAGE", "")
+APP_ID = "org.railcontrol.RailControl"
+
+
+def ensure_desktop_icon():
+    """Registriert Icon + .desktop fuer Wayland/GNOME/KDE Taskleiste (ohne Root)."""
+    if not ICON_PATH or not os.path.isfile(ICON_PATH):
+        return
+    try:
+        data_home = os.environ.get("XDG_DATA_HOME") or os.path.join(os.path.expanduser("~"), ".local", "share")
+        icon_dir = os.path.join(data_home, "icons", "hicolor", "256x256", "apps")
+        os.makedirs(icon_dir, exist_ok=True)
+        dst_png = os.path.join(icon_dir, f"{APP_ID}.png")
+        shutil.copyfile(ICON_PATH, dst_png)
+
+        svg_src = os.path.splitext(ICON_PATH)[0] + ".svg"
+        if os.path.isfile(svg_src):
+            svg_dir = os.path.join(data_home, "icons", "hicolor", "scalable", "apps")
+            os.makedirs(svg_dir, exist_ok=True)
+            shutil.copyfile(svg_src, os.path.join(svg_dir, f"{APP_ID}.svg"))
+
+        apps_dir = os.path.join(data_home, "applications")
+        os.makedirs(apps_dir, exist_ok=True)
+        desktop_file = os.path.join(apps_dir, f"{APP_ID}.desktop")
+        exec_cmd = APPIMAGE_PATH if APPIMAGE_PATH else "railcontrol"
+        content = (
+            "[Desktop Entry]\n"
+            "Type=Application\n"
+            "Name=RailControl\n"
+            "Comment=Model Railway Control Software\n"
+            f"Exec={exec_cmd}\n"
+            f"Icon={dst_png}\n"
+            "Terminal=false\n"
+            "Categories=Utility;\n"
+            f"StartupWMClass={APP_ID}\n"
+            "NoDisplay=true\n"
+        )
+        with open(desktop_file, "w", encoding="utf-8") as f:
+            f.write(content)
+    except Exception:
+        pass
 
 
 def _qr_matrix_pure_python(text):
@@ -225,13 +266,18 @@ def run_gtk4():
     from gi.repository import Gdk, GLib, Gtk
 
     GLib.set_application_name("RailControl")
-    GLib.set_prgname("railcontrol")
+    GLib.set_prgname(APP_ID)
 
     exit_code = [0]
 
-    app = Gtk.Application(application_id="org.railcontrol.RailControl")
+    app = Gtk.Application(application_id=APP_ID)
 
     def on_activate(application):
+        display = Gdk.Display.get_default()
+        if display:
+            data_home = os.environ.get("XDG_DATA_HOME") or os.path.join(os.path.expanduser("~"), ".local", "share")
+            Gtk.IconTheme.get_for_display(display).add_search_path(os.path.join(data_home, "icons"))
+        Gtk.Window.set_default_icon_name(APP_ID)
         win = Gtk.ApplicationWindow(application=application, title="RailControl")
         win.set_default_size(520, -1)
         win.set_resizable(False)
@@ -421,6 +467,7 @@ def run_gtk3():
 
 
 def main():
+    ensure_desktop_icon()
     for runner in (run_gtk4, run_gtk3):
         try:
             runner()
