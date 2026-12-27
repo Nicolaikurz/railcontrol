@@ -239,7 +239,6 @@ namespace Hardware { namespace Protocols
 	{
 		return isCs2MainEmulation
 			&& !hasCs2Main
-			&& !hasMs2
 			&& manager->GetMfxMasterEnabled();
 	}
 
@@ -274,7 +273,14 @@ namespace Hardware { namespace Protocols
 		hasCs2Main = detectedCs2Main;
 		if (detectedMs2 && !prevMs2)
 		{
-			logger->Info("CAN-Bus: MS2 erkannt -> wechsle in Passiv-/Slave-Modus (keine eigenen mfx-Discovery/Bind-Befehle)");
+			if (IsMfxMasterActive())
+			{
+				logger->Info("CAN-Bus: MS2 erkannt -> laeuft als Slave an RailControl (Lokliste kommt von RailControl)");
+			}
+			else
+			{
+				logger->Info("CAN-Bus: MS2 erkannt -> RailControl im Passiv-/Slave-Modus (MS2 ist Master)");
+			}
 		}
 		else if (!detectedMs2 && prevMs2)
 		{
@@ -1474,12 +1480,13 @@ namespace Hardware { namespace Protocols
 		sendBuffer[9] = EmulateCS2VersionMajor;
 		sendBuffer[10] = EmulateCS2VersionMinor;
 
-		// Immer als Secondary (0xFFF0) auf Pings antworten, damit eine frisch angesteckte MS2
-		// nicht in den Slave-Modus gedraengt wird (Stand-alone Gleisbox braucht kein 0xFFFF).
+		// CS2-Typ: Main (0xFFFF) wenn RailControl als Master aktiv ist (MS2 geht sauber in Slave-Modus und holt
+		// sich die Lokliste von RailControl), sonst Secondary (0xFFF0, MS2 ist Master).
+		const bool respondAsMain = IsMfxMasterActive();
 		sendBuffer[11] = 0xff;
-		sendBuffer[12] = 0xf0;
+		sendBuffer[12] = respondAsMain ? 0xff : 0xf0;
 		SendInternal(sendBuffer);
-		logger->Debug(Languages::TextSendingPingResponse, Utils::Integer::IntegerToHex(uid, 8), Languages::GetText(Languages::TextCS2SecondaryDevice));
+		logger->Debug(Languages::TextSendingPingResponse, Utils::Integer::IntegerToHex(uid, 8), Languages::GetText(respondAsMain ? Languages::TextCS2MainDevice : Languages::TextCS2SecondaryDevice));
 
 		// Sofort selbst pingen (max. alle 2s), um neu angesteckte MS2/CS2 in <100ms statt erst nach 20s zu erkennen
 		const uint32_t nowSec = static_cast<uint32_t>(time(nullptr));
@@ -1613,7 +1620,7 @@ namespace Hardware { namespace Protocols
 
 	void MaerklinCANCommon::ParseCommandRequestConfigData(const unsigned char* const buffer)
 	{
-		if (!isCs2MainEmulation || ParseLength(buffer) != 8)
+		if (!IsMfxMasterActive() || ParseLength(buffer) != 8)
 		{
 			return;
 		}
