@@ -1567,7 +1567,21 @@ namespace Hardware { namespace Protocols
 
 	string MaerklinCANCommon::GetMs2LocoInfo(const string& name) const
 	{
-		const DataModel::LocoConfig loco = manager->GetLocoByName(name);
+		string lookupName = name;
+		if (!manager->GetLocoByName(lookupName).IsValid() && !name.empty())
+		{
+			// MS2 kuerzt Loknamen in lokinfo-Anfragen auf 16 Zeichen -> Prefix-Match als Fallback
+			const std::map<string,LocoID> locoIds = manager->LocoIdsByName();
+			for (const auto& entry : locoIds)
+			{
+				if (entry.first.rfind(name, 0) == 0)
+				{
+					lookupName = entry.first;
+					break;
+				}
+			}
+		}
+		const DataModel::LocoConfig loco = manager->GetLocoByName(lookupName);
 		if (!loco.IsValid())
 		{
 			return string();
@@ -1619,7 +1633,7 @@ namespace Hardware { namespace Protocols
 			out += "\n ..typ=";
 			out += std::to_string(MapLocofunctionRailControlToCs2(nr, functions[nr].icon));
 		}
-		for (DataModel::LocoFunctionNr nr = 16; nr <= DataModel::NumberOfLocoFunctions; ++nr)
+		for (DataModel::LocoFunctionNr nr = 16; nr < DataModel::NumberOfLocoFunctions; ++nr)
 		{
 			out += "\n .fkt2\n ..nr2=";
 			out += std::to_string(nr);
@@ -1689,7 +1703,9 @@ namespace Hardware { namespace Protocols
 			}
 			if ((endOfRequest) || (pendingRequest->second.frames >= 2))
 			{
-				const string data = GetMs2LocoInfo(pendingRequest->second.data);
+				const string& requestedName = pendingRequest->second.data;
+				const string data = GetMs2LocoInfo(requestedName);
+				logger->Info("MS2 lokinfo angefragt: '{0}' -> {1} Bytes", requestedName, data.size());
 				SendUncompressedFile(data, buffer + 5, requestHash);
 				configRequests.erase(pendingRequest);
 			}

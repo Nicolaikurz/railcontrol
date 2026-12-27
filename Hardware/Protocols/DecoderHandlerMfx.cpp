@@ -713,13 +713,41 @@ namespace Hardware { namespace Protocols
 		}
 
 		// Save decoder only as new loco if no loco with this mfx UID exists yet.
-		if (manager->GetLocoByMfxUid(decoder.uid).GetType() == LocoTypeLoco)
+		DataModel::LocoConfig existingByUid = manager->GetLocoByMfxUid(decoder.uid);
+		if (existingByUid.GetType() == LocoTypeLoco)
 		{
+			if (existingByUid.GetAddress() != decoder.sid || existingByUid.GetControlID() != controlID)
+			{
+				existingByUid.SetControlID(controlID);
+				existingByUid.SetAddress(decoder.sid);
+				string res;
+				if (manager->LocoSave(existingByUid, res))
+				{
+					logger->Info("mfx-Lok '{0}' aktualisiert (neue Adresse {1})", existingByUid.GetName(), decoder.sid);
+				}
+			}
+			return;
+		}
+
+		const string locoName = decoder.name.empty() ? MfxFallbackName(decoder.sid) : decoder.name;
+
+		// Falls bereits eine mfx-Lok mit exakt diesem Namen existiert (z. B. ohne oder mit alter mfxUid):
+		// bestehende Lok aktualisieren statt ein Duplikat anzulegen (Bild & Antrieb bleiben erhalten).
+		DataModel::LocoConfig existingByName = manager->GetLocoByName(locoName);
+		if (existingByName.IsValid() && existingByName.GetProtocol() == ProtocolMFX)
+		{
+			existingByName.SetControlID(controlID);
+			existingByName.SetAddress(decoder.sid);
+			existingByName.SetMfxUid(decoder.uid);
+			string res;
+			if (manager->LocoSave(existingByName, res))
+			{
+				logger->Info("mfx-Lok '{0}' ueber Namen wiedererkannt & aktualisiert (Adresse {1})", locoName, decoder.sid);
+			}
 			return;
 		}
 
 		DataModel::LocoConfig loco(LocoTypeLoco);
-		const string locoName = decoder.name.empty() ? MfxFallbackName(decoder.sid) : decoder.name;
 		loco.SetName(locoName);
 		loco.SetControlID(controlID);
 		loco.SetProtocol(ProtocolMFX);

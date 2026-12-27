@@ -22,6 +22,7 @@ along with RailControl; see the file LICENCE. If not see
 #include <string>
 
 #include "Server/Web/ResponseHtmlFull.h"
+#include "Version.h"
 
 namespace Server { namespace Web
 {
@@ -43,13 +44,14 @@ namespace Server { namespace Web
 		std::stringstream body;
 		body << "<!DOCTYPE html>";
 
+		const std::string assetVer = "?v=" + std::to_string(GetVersionInfoCompileTimestamp());
 		HtmlTag head("head");
 		head.AddChildTag(HtmlTag("title").AddId("title").AddContent(response.title));
-		head.AddChildTag(HtmlTag("link").AddAttribute("rel", "stylesheet").AddAttribute("type", "text/css").AddAttribute("href", "/style.css"));
-		head.AddChildTag(HtmlTag("link").AddAttribute("rel", "stylesheet").AddAttribute("type", "text/css").AddAttribute("href", "/mobile.css"));
+		head.AddChildTag(HtmlTag("link").AddAttribute("rel", "stylesheet").AddAttribute("type", "text/css").AddAttribute("href", "/style.css" + assetVer));
+		head.AddChildTag(HtmlTag("link").AddAttribute("rel", "stylesheet").AddAttribute("type", "text/css").AddAttribute("href", "/mobile.css" + assetVer));
 		head.AddChildTag(HtmlTag("script").AddAttribute("type", "application/javascript").AddAttribute("src", "/nosleep.js"));
-		head.AddChildTag(HtmlTag("script").AddAttribute("type", "application/javascript").AddAttribute("src", "/javascript.js"));
-		head.AddChildTag(HtmlTag("script").AddAttribute("type", "application/javascript").AddAttribute("src", "/mobile.js"));
+		head.AddChildTag(HtmlTag("script").AddAttribute("type", "application/javascript").AddAttribute("src", "/javascript.js" + assetVer));
+		head.AddChildTag(HtmlTag("script").AddAttribute("type", "application/javascript").AddAttribute("src", "/mobile.js" + assetVer));
 		head.AddChildTag(HtmlTag("meta").AddAttribute("name", "viewport").AddAttribute("content", "width=device-width, initial-scale=1.0, viewport-fit=cover"));
 		head.AddChildTag(HtmlTag("meta").AddAttribute("name", "theme-color").AddAttribute("content", "#0d1117"));
 		head.AddChildTag(HtmlTag("meta").AddAttribute("name", "apple-mobile-web-app-capable").AddAttribute("content", "yes"));
