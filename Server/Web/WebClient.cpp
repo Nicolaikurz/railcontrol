@@ -589,6 +589,8 @@ namespace Server { namespace Web
 	{
 		commands.Add("askshutdown", [this](const Arguments&) { HandleAskShutdown(); });
 		commands.Add("shutdown", [this](const Arguments&) { HandleShutdown(); });
+		commands.Add("restart", [this](const Arguments&) { HandleRestart(); });
+		commands.Add("poweroff", [this](const Arguments&) { HandlePowerOff(); });
 		commands.Add("exportdatabase", [this](const Arguments&) { HandleExportDatabase(); });
 		commands.Add("booster", [this](const Arguments& arguments) { HandleBooster(arguments); });
 		commands.Add("stopallimmediately", [this](const Arguments&) { manager.LocoBaseStopAllImmediately(ControlTypeWebServer); });
@@ -619,6 +621,23 @@ namespace Server { namespace Web
 	{
 		ReplyResponse(ResponseInfo, Languages::TextShutdownRailControl);
 		shutdownRailControlWebserver();
+	}
+
+	void WebClient::HandleRestart()
+	{
+		ReplyResponse(ResponseInfo, Languages::TextShutdownRailControl);
+		restartRailControlWebserver();
+	}
+
+	void WebClient::HandlePowerOff()
+	{
+		if (!isHostPowerOffAllowed())
+		{
+			ReplyResponse(ResponseError, Languages::TextShutdownRailControl);
+			return;
+		}
+		ReplyResponse(ResponseInfo, Languages::TextShutdownRailControl);
+		powerOffHostWebserver();
 	}
 
 	void WebClient::HandleExportDatabase()

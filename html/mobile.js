@@ -97,7 +97,18 @@
 			btnSwitches: 'Weichen',
 			btnSignals: 'Signale',
 			btnRoutes: 'Fahrstraßen',
+			btnRestart: 'RailControl neu starten',
 			btnShutdown: 'RailControl beenden',
+			shutdownModalTitle: 'Beenden',
+			shutdownModalDesc: 'Möchtest du nur das Programm RailControl beenden?',
+			shutdownModalDescHost: 'Möchtest du nur RailControl beenden oder den gesamten Rechner / Raspberry Pi sauber herunterfahren?',
+			shutdownAppBtn: 'Nur RailControl beenden',
+			shutdownHostBtn: 'Rechner / Pi herunterfahren',
+			shuttingDownAppMsg: 'RailControl wird beendet…',
+			shuttingDownHostMsg: 'RailControl speichert und fährt den Rechner herunter…',
+			restartConfirmTitle: 'RailControl neu starten?',
+			restartConfirmDesc: 'Die Gleisspannung wird kurz abgeschaltet und RailControl startet automatisch neu.',
+			restartingMsg: 'RailControl wird neu gestartet… Verbindung wird automatisch wiederhergestellt.',
 			cvTitle: 'CV-Programmierung (Basis)',
 			cvModeLabel: 'Programmier-Modus',
 			cvModeDcc: 'Prog-Gleis (DCC)',
@@ -304,7 +315,18 @@
 			btnSwitches: 'Switches',
 			btnSignals: 'Signals',
 			btnRoutes: 'Routes',
+			btnRestart: 'Restart RailControl',
 			btnShutdown: 'Shut down RailControl',
+			shutdownModalTitle: 'Shut down',
+			shutdownModalDesc: 'Do you want to stop the RailControl program?',
+			shutdownModalDescHost: 'Do you want to stop RailControl only or cleanly power off the host / Raspberry Pi?',
+			shutdownAppBtn: 'Stop RailControl only',
+			shutdownHostBtn: 'Power off host / Pi',
+			shuttingDownAppMsg: 'Shutting down RailControl…',
+			shuttingDownHostMsg: 'RailControl is saving and powering off the host…',
+			restartConfirmTitle: 'Restart RailControl?',
+			restartConfirmDesc: 'Track power will briefly turn off and RailControl will restart automatically.',
+			restartingMsg: 'Restarting RailControl… Reconnecting automatically.',
 			cvTitle: 'CV Programming (Basic)',
 			cvModeLabel: 'Programming Mode',
 			cvModeDcc: 'Prog Track (DCC)',
@@ -511,7 +533,18 @@
 			btnSwitches: 'Desvíos',
 			btnSignals: 'Señales',
 			btnRoutes: 'Rutas',
+			btnRestart: 'Reiniciar RailControl',
 			btnShutdown: 'Apagar RailControl',
+			shutdownModalTitle: 'Apagar',
+			shutdownModalDesc: '¿Quieres detener el programa RailControl?',
+			shutdownModalDescHost: '¿Quieres detener solo RailControl o apagar completamente el equipo / Raspberry Pi?',
+			shutdownAppBtn: 'Solo detener RailControl',
+			shutdownHostBtn: 'Apagar equipo / Pi',
+			shuttingDownAppMsg: 'Deteniendo RailControl…',
+			shuttingDownHostMsg: 'RailControl está guardando y apagando el equipo…',
+			restartConfirmTitle: '¿Reiniciar RailControl?',
+			restartConfirmDesc: 'La tensión de vía se apagará brevemente y RailControl se reiniciará automáticamente.',
+			restartingMsg: 'Reiniciando RailControl… Reconectando automáticamente.',
 			cvTitle: 'Programación CV (Básica)',
 			cvModeLabel: 'Modo de programación',
 			cvModeDcc: 'Vía prog. (DCC)',
@@ -915,6 +948,7 @@
 		cockpitMoreOpen: false,
 		moreTab: 'overview',
 		lanIp: '',
+		canPowerOff: false,
 		centerView: localStorage.getItem('rc_center_view') || 'layout',
 		sbFilter: 'all',
 		sbAddOpen: false,
@@ -3834,7 +3868,7 @@
 		const svg = buildQrSvg(url);
 		const overlay = document.createElement('div');
 		overlay.id = 'rc-qr-modal';
-		overlay.className = 'rc-modal-overlay';
+		overlay.className = 'rc-modal-backdrop';
 		overlay.innerHTML = [
 			'<div class="rc-modal-box rc-qr-modal-box">',
 			'  <div class="rc-modal-title">' + escapeHtml(t('qrTitle')) + '</div>',
@@ -3849,6 +3883,100 @@
 		overlay.addEventListener('click', function (ev) { if (ev.target === overlay) close(); });
 		const closeBtn = document.getElementById('rc-qr-close');
 		if (closeBtn) closeBtn.addEventListener('click', close);
+	}
+
+	function openRestartModal() {
+		const old = document.getElementById('rc-restart-modal');
+		if (old) old.remove();
+		const overlay = document.createElement('div');
+		overlay.id = 'rc-restart-modal';
+		overlay.className = 'rc-modal-backdrop';
+		overlay.innerHTML = [
+			'<div class="rc-modal-box">',
+			'  <div class="rc-modal-title">' + escapeHtml(t('restartConfirmTitle')) + '</div>',
+			'  <div id="rc-restart-desc" style="font-size:13px;color:var(--rc-text-muted);margin-bottom:16px;line-height:1.45;">' + escapeHtml(t('restartConfirmDesc')) + '</div>',
+			'  <div id="rc-restart-actions" class="rc-dir-grid" style="margin-bottom:0;">',
+			'    <button type="button" id="rc-restart-cancel" class="rc-btn-secondary" style="text-align:center;">' + escapeHtml(t('cancelBtn')) + '</button>',
+			'    <button type="button" id="rc-restart-confirm" class="rc-btn-primary">' + escapeHtml(t('btnRestart')) + '</button>',
+			'  </div>',
+			'</div>'
+		].join('\n');
+		document.body.appendChild(overlay);
+		function close() { overlay.remove(); }
+		overlay.addEventListener('click', function (ev) { if (ev.target === overlay) close(); });
+		const cancelBtn = document.getElementById('rc-restart-cancel');
+		const confirmBtn = document.getElementById('rc-restart-confirm');
+		if (cancelBtn) cancelBtn.addEventListener('click', close);
+		if (confirmBtn) {
+			confirmBtn.addEventListener('click', function () {
+				const descEl = document.getElementById('rc-restart-desc');
+				const actEl = document.getElementById('rc-restart-actions');
+				if (descEl) descEl.textContent = t('restartingMsg');
+				if (actEl) actEl.style.display = 'none';
+				fetch('/?cmd=restart', { cache: 'no-store' }).catch(function () {});
+				let tries = 0;
+				function waitForServer() {
+					tries++;
+					fetch('/?cmd=uistatus', { cache: 'no-store' })
+						.then(function (r) {
+							if (r.ok) {
+								window.location.reload();
+							} else if (tries < 30) {
+								setTimeout(waitForServer, 1000);
+							}
+						})
+						.catch(function () {
+							if (tries < 30) setTimeout(waitForServer, 1000);
+						});
+				}
+				setTimeout(waitForServer, 1800);
+			});
+		}
+	}
+
+	function openShutdownModal() {
+		const old = document.getElementById('rc-shutdown-modal');
+		if (old) old.remove();
+		const canHost = !!state.canPowerOff;
+		const overlay = document.createElement('div');
+		overlay.id = 'rc-shutdown-modal';
+		overlay.className = 'rc-modal-backdrop';
+		overlay.innerHTML = [
+			'<div class="rc-modal-box">',
+			'  <div class="rc-modal-title">' + escapeHtml(t('shutdownModalTitle')) + '</div>',
+			'  <div id="rc-shutdown-desc" style="font-size:13px;color:var(--rc-text-muted);margin-bottom:16px;line-height:1.45;">' + escapeHtml(t(canHost ? 'shutdownModalDescHost' : 'shutdownModalDesc')) + '</div>',
+			'  <div id="rc-shutdown-actions" class="rc-shutdown-stack">',
+			'    <button type="button" id="rc-shutdown-app" class="rc-btn-primary">' + escapeHtml(t('shutdownAppBtn')) + '</button>',
+			(canHost ? '    <button type="button" id="rc-shutdown-host" class="rc-btn-danger-solid">' + escapeHtml(t('shutdownHostBtn')) + '</button>' : ''),
+			'    <button type="button" id="rc-shutdown-cancel" class="rc-btn-secondary" style="text-align:center;">' + escapeHtml(t('cancelBtn')) + '</button>',
+			'  </div>',
+			'</div>'
+		].join('\n');
+		document.body.appendChild(overlay);
+		function close() { overlay.remove(); }
+		overlay.addEventListener('click', function (ev) { if (ev.target === overlay) close(); });
+		const cancelBtn = document.getElementById('rc-shutdown-cancel');
+		const appBtn = document.getElementById('rc-shutdown-app');
+		const hostBtn = document.getElementById('rc-shutdown-host');
+		if (cancelBtn) cancelBtn.addEventListener('click', close);
+		if (appBtn) {
+			appBtn.addEventListener('click', function () {
+				const descEl = document.getElementById('rc-shutdown-desc');
+				const actEl = document.getElementById('rc-shutdown-actions');
+				if (descEl) descEl.textContent = t('shuttingDownAppMsg');
+				if (actEl) actEl.style.display = 'none';
+				fetch('/?cmd=shutdown', { cache: 'no-store' }).catch(function () {});
+			});
+		}
+		if (hostBtn) {
+			hostBtn.addEventListener('click', function () {
+				const descEl = document.getElementById('rc-shutdown-desc');
+				const actEl = document.getElementById('rc-shutdown-actions');
+				if (descEl) descEl.textContent = t('shuttingDownHostMsg');
+				if (actEl) actEl.style.display = 'none';
+				fetch('/?cmd=poweroff', { cache: 'no-store' }).catch(function () {});
+			});
+		}
 	}
 
 	function renderMorePane() {
@@ -3905,22 +4033,13 @@
 				'    <summary><span>' + escapeHtml(t('logTitle')) + '</span><span style="color:var(--rc-text-muted);">&#9662;</span></summary>',
 				'    <div id="rc-log-box" class="rc-log-box">' + escapeHtml(logText || t('logEmpty')) + '</div>',
 				'  </details>',
-				'  <button type="button" class="rc-btn-danger-outline" data-popup="askshutdown">' + rcIcon('power') + '<span>' + escapeHtml(t('btnShutdown')) + '</span></button>',
+				'  <div class="rc-system-actions">',
+				'    <button type="button" id="rc-restart-btn" class="rc-btn-restart-outline">' + rcIcon('rotate') + '<span>' + escapeHtml(t('btnRestart')) + '</span></button>',
+				'    <button type="button" id="rc-shutdown-btn" class="rc-btn-danger-outline">' + rcIcon('power') + '<span>' + escapeHtml(t('btnShutdown')) + '</span></button>',
+				'  </div>',
 				'</div>'
 			].join('\n');
 		} else if (activeSub === 'settings') {
-			const cockpitRowHtml = isDesktopOrTablet()
-				? [
-					'  <div class="rc-toggle-row" style="margin-top:14px;padding-top:12px;border-top:1px solid var(--rc-border);">',
-					'    <div>',
-					'      <div style="font-weight:700;font-size:15px;">' + escapeHtml(t('cockpitTitle')) + '</div>',
-					'      <div style="font-size:12px;color:var(--rc-text-muted);margin-top:2px;">' + escapeHtml(t('cockpitDesc')) + '</div>',
-					'    </div>',
-					'    <button type="button" id="rc-cockpit-auto-btn" class="rc-cv-btn write">' + escapeHtml(t('autoLayout')) + '</button>',
-					'  </div>'
-				].join('\n')
-				: '';
-
 			bodyHtml = [
 				'<div class="rc-card">',
 				'  <h2 class="rc-card-title">' + escapeHtml(t('settingsUiTitle')) + '</h2>',
@@ -3953,7 +4072,6 @@
 				'      <span class="rc-switch-slider"></span>',
 				'    </label>',
 				'  </div>',
-				cockpitRowHtml,
 				'</div>',
 				'<div class="rc-card">',
 				'  <h2 class="rc-card-title">' + escapeHtml(t('settingsControlTitle')) + '</h2>',
@@ -4032,15 +4150,11 @@
 		if (qrThumb) qrThumb.addEventListener('click', openQrModal);
 		if (qrOpenBtn) qrOpenBtn.addEventListener('click', openQrModal);
 
-		const autoBtn = document.getElementById('rc-cockpit-auto-btn');
-		if (autoBtn) {
-			autoBtn.addEventListener('click', function () {
-				state.cockpit = getAutoCockpitPanels();
-				state.cockpitMoreOpen = false;
-				saveCockpitPanels();
-				applyLayout();
-			});
-		}
+		const restartBtn = document.getElementById('rc-restart-btn');
+		if (restartBtn) restartBtn.addEventListener('click', openRestartModal);
+
+		const shutdownBtn = document.getElementById('rc-shutdown-btn');
+		if (shutdownBtn) shutdownBtn.addEventListener('click', openShutdownModal);
 
 		panel.querySelectorAll('[data-uilang]').forEach(function (btn) {
 			btn.addEventListener('click', function () {
@@ -4232,6 +4346,9 @@
 				}
 				if (typeof data.lanIp === 'string' && data.lanIp !== state.lanIp) {
 					state.lanIp = data.lanIp;
+				}
+				if (typeof data.canPowerOff === 'boolean') {
+					state.canPowerOff = data.canPowerOff;
 				}
 				if (typeof data.mfxMasterEnabled === 'boolean') {
 					state.mfxMasterEnabled = data.mfxMasterEnabled;

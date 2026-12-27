@@ -163,6 +163,8 @@ namespace Server { namespace Web
 
 			void HandleAskShutdown();
 			void HandleShutdown();
+			void HandleRestart();
+			void HandlePowerOff();
 			void HandleExportDatabase();
 			void HandleBooster(const std::map<std::string,std::string>& arguments);
 			void HandleSlaveAdd(const std::map<std::string,std::string>& arguments);

@@ -41,6 +41,7 @@ along with RailControl; see the file LICENCE. If not see
 #include "DataModel/LocoConfig.h"
 #include "DataModel/LocoFunctions.h"
 #include "DataModel/ObjectIdentifier.h"
+#include "RailControl.h"
 #include "Server/Web/HtmlTagButtonCancel.h"
 #include "Server/Web/HtmlTagButtonCommand.h"
 #include "Server/Web/HtmlTagButtonCommandPressRelease.h"
@@ -357,6 +358,7 @@ namespace Server { namespace Web
 		json << "{\"booster\":" << (manager.Booster() == BoosterStateGo ? "true" : "false")
 			<< ",\"language\":\"" << langCode << "\""
 			<< ",\"lanIp\":\"" << EscapeJsonString(lanIp) << "\""
+			<< ",\"canPowerOff\":" << (isHostPowerOffAllowed() ? "true" : "false")
 			<< ",\"mfxMasterEnabled\":" << (manager.GetMfxMasterEnabled() ? "true" : "false")
 			<< ",\"trackProtocols\":" << static_cast<unsigned int>(manager.GetTrackProtocols())
 			<< ",\"telemetry\":{"

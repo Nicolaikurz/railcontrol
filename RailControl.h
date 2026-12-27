@@ -32,6 +32,16 @@ void shutdownRailControlSignal(int);
 
 void shutdownRailControlWebserver();
 
+void restartRailControlWebserver();
+
+bool isRestartRequested();
+
+bool isHostPowerOffAllowed();
+
+void powerOffHostWebserver();
+
+bool isHostPowerOffRequested();
+
 void segvHandler(int, siginfo_t*, void*);
 
 inline bool isShutdownRunning()

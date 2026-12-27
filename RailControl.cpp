@@ -58,11 +58,51 @@ void shutdownRailControlSignal(int signo)
 	killRailControlIfNeeded(logger);
 }
 
+static volatile bool restartRequested = false;
+static volatile bool hostPowerOffRequested = false;
+
 void shutdownRailControlWebserver()
 {
 	Logger::Logger* logger = Logger::Logger::GetLogger("Main");
 	logger->Info(Languages::TextShutdownRequestedByWebClient);
 	killRailControlIfNeeded(logger);
+}
+
+void restartRailControlWebserver()
+{
+	restartRequested = true;
+	shutdownRailControlWebserver();
+}
+
+bool isRestartRequested()
+{
+	return restartRequested;
+}
+
+bool isHostPowerOffAllowed()
+{
+	const char* env = std::getenv("RAILCONTROL_ALLOW_HOST_POWEROFF");
+	if (env == nullptr)
+	{
+		return false;
+	}
+	const std::string val(env);
+	return val == "1" || val == "true" || val == "yes";
+}
+
+void powerOffHostWebserver()
+{
+	if (!isHostPowerOffAllowed())
+	{
+		return;
+	}
+	hostPowerOffRequested = true;
+	shutdownRailControlWebserver();
+}
+
+bool isHostPowerOffRequested()
+{
+	return hostPowerOffRequested;
 }
 
 void segvHandler(__attribute__((unused)) int signo,
@@ -248,7 +288,13 @@ int main (int argc, char* argv[])
 	// read all chars in queue of STDIN
 	while (readFromStdIn(0, 1));
 
-	if (input == 'r')
+	if (isHostPowerOffRequested() && isHostPowerOffAllowed())
+	{
+		const int rc = std::system("sudo -n /sbin/poweroff || sudo -n /usr/sbin/poweroff || systemctl poweroff");
+		(void)rc;
+		return EXIT_SUCCESS;
+	}
+	else if (input == 'r' || isRestartRequested())
 	{
 		// restart RailControl
 		return execv(argv[0], argv);

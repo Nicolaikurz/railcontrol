@@ -3676,6 +3676,41 @@ body.rc-modern-ui .rc-workspace {
 	margin: 4px 0 10px;
 }
 
+.rc-system-actions {
+	display: grid;
+	grid-template-columns: repeat(2, 1fr);
+	gap: 8px;
+	margin-top: 12px;
+}
+
+@media (max-width: 480px) {
+	.rc-system-actions {
+		grid-template-columns: 1fr;
+	}
+}
+
+#rc-modern-app button.rc-btn-restart-outline {
+	width: 100%;
+	border: 1px solid rgba(56, 189, 248, 0.45);
+	background: rgba(14, 165, 233, 0.12);
+	color: #7dd3fc;
+	border-radius: var(--rc-radius-sm);
+	padding: 12px 14px;
+	font-size: 14px;
+	font-weight: 700;
+	cursor: pointer;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 8px;
+}
+
+#rc-modern-app button.rc-btn-restart-outline:hover {
+	background: rgba(14, 165, 233, 0.24);
+	border-color: #38bdf8;
+	color: #ffffff;
+}
+
 #rc-modern-app button.rc-btn-danger-outline {
 	width: 100%;
 	border: 1px solid rgba(239, 68, 68, 0.45);
@@ -3690,7 +3725,6 @@ body.rc-modern-ui .rc-workspace {
 	align-items: center;
 	justify-content: center;
 	gap: 8px;
-	margin-top: 12px;
 }
 
 #rc-modern-app button.rc-btn-danger-outline:hover {
@@ -3721,4 +3755,27 @@ body.rc-modern-ui .rc-workspace {
 	width: 100%;
 	height: 100%;
 	display: block;
+}
+
+.rc-shutdown-stack {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+
+.rc-modal-box button.rc-btn-danger-solid {
+	width: 100%;
+	padding: 12px 14px;
+	border-radius: var(--rc-radius-sm);
+	border: 1px solid #ef4444;
+	background: #dc2626;
+	color: #ffffff;
+	font-size: 14px;
+	font-weight: 700;
+	cursor: pointer;
+	text-align: center;
+}
+
+.rc-modal-box button.rc-btn-danger-solid:hover {
+	background: #b91c1c;
 }

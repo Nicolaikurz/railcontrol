@@ -110,6 +110,15 @@ sed \
 	"${SCRIPT_DIR}/systemd/railcontrol.service" \
 	> /etc/systemd/system/railcontrol.service
 
+# Minimale sudoers-Regel fuer sauberes Herunterfahren des Raspberry Pi aus der Web-UI
+cat > /etc/sudoers.d/railcontrol-poweroff <<EOF
+${TARGET_USER} ALL=(ALL) NOPASSWD: /sbin/poweroff, /usr/sbin/poweroff
+EOF
+chmod 440 /etc/sudoers.d/railcontrol-poweroff
+if command -v visudo >/dev/null 2>&1; then
+	visudo -cf /etc/sudoers.d/railcontrol-poweroff >/dev/null || rm -f /etc/sudoers.d/railcontrol-poweroff
+fi
+
 systemctl daemon-reload
 systemctl enable --now railcontrol.service
 
