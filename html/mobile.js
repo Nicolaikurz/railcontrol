@@ -208,7 +208,11 @@
 			pickLocoSearch: 'Lok suchen (Name oder Adresse)…',
 			remoteActiveTip: 'Auf anderem Gerät ausgewählt',
 			showLocoImgTitle: 'Lokbild beim Fahren anzeigen',
-			showLocoImgDesc: 'Zeigt im Fahrregler das Lokbild statt des Namens (falls ein Bild hinterlegt ist)'
+			showLocoImgDesc: 'Zeigt im Fahrregler das Lokbild statt des Namens (falls ein Bild hinterlegt ist)',
+			cropTitle: 'Lokbild zuschneiden',
+			cropHint: 'Ziehen zum Verschieben · Regler zum Zoomen',
+			cropZoom: 'Zoom',
+			cropApply: 'Übernehmen'
 		},
 		en: {
 			modernView: 'Modern View',
@@ -401,7 +405,11 @@
 			pickLocoSearch: 'Search loco (name or address)…',
 			remoteActiveTip: 'Selected on another device',
 			showLocoImgTitle: 'Show loco image while driving',
-			showLocoImgDesc: 'Shows the locomotive image instead of its name in the throttle bar (if available)'
+			showLocoImgDesc: 'Shows the locomotive image instead of its name in the throttle bar (if available)',
+			cropTitle: 'Crop Locomotive Image',
+			cropHint: 'Drag to position · Slider to zoom',
+			cropZoom: 'Zoom',
+			cropApply: 'Apply'
 		},
 		es: {
 			modernView: 'Vista moderna',
@@ -594,7 +602,11 @@
 			pickLocoSearch: 'Buscar locomotora (nombre o dirección)…',
 			remoteActiveTip: 'Seleccionada en otro dispositivo',
 			showLocoImgTitle: 'Mostrar imagen al conducir',
-			showLocoImgDesc: 'Muestra la imagen de la locomotora en lugar del nombre en el regulador'
+			showLocoImgDesc: 'Muestra la imagen de la locomotora en lugar del nombre en el regulador',
+			cropTitle: 'Recortar imagen',
+			cropHint: 'Arrastra para mover · Control para zoom',
+			cropZoom: 'Zoom',
+			cropApply: 'Aplicar'
 		}
 	};
 
@@ -3934,6 +3946,147 @@
 				});
 			}
 
+			function openImageCropModal(img, fileInput) {
+				const existing = document.getElementById('rc-crop-modal');
+				if (existing) existing.remove();
+
+				const targetW = 235;
+				const targetH = 100;
+				let rotDeg = 0;
+				let zoom = 1;
+				let panX = 0;
+				let panY = 0;
+
+				const modal = document.createElement('div');
+				modal.id = 'rc-crop-modal';
+				modal.className = 'rc-modal-backdrop';
+				modal.style.zIndex = '1800';
+				modal.innerHTML = [
+					'<div class="rc-modal-box" style="width:min(440px,95vw);">',
+					'  <h3 class="rc-modal-title">' + escapeHtml(t('cropTitle')) + '</h3>',
+					'  <div class="rc-modal-sub">' + escapeHtml(t('cropHint')) + '</div>',
+					'  <div class="rc-crop-stage">',
+					'    <canvas id="rc-crop-canvas" width="' + (targetW * 2) + '" height="' + (targetH * 2) + '"></canvas>',
+					'  </div>',
+					'  <div class="rc-crop-controls">',
+					'    <span class="rc-crop-lbl">' + escapeHtml(t('cropZoom')) + '</span>',
+					'    <input type="range" id="rc-crop-zoom" class="rc-crop-slider" min="100" max="400" value="100">',
+					'    <button type="button" id="rc-crop-rot" class="rc-sb-act-btn" title="90°">' + rcIcon('rotate') + '</button>',
+					'  </div>',
+					'  <div class="rc-dir-grid" style="margin-bottom:0;">',
+					'    <button type="button" id="rc-crop-cancel" class="rc-btn-secondary" style="justify-content:center;">' + escapeHtml(t('cancelBtn')) + '</button>',
+					'    <button type="button" id="rc-crop-apply" class="rc-btn-primary">' + escapeHtml(t('cropApply')) + '</button>',
+					'  </div>',
+					'</div>'
+				].join('\n');
+				document.body.appendChild(modal);
+
+				modal.addEventListener('keydown', function (ev) {
+					if (ev.key === 'Escape') { modal.remove(); return; }
+					ev.stopPropagation();
+				});
+
+				const canvas = document.getElementById('rc-crop-canvas');
+				const ctx = canvas.getContext('2d');
+				const zoomInput = document.getElementById('rc-crop-zoom');
+
+				function drawToCanvas(outCanvas, outW, outH) {
+					const c = outCanvas.getContext('2d');
+					if (!c) return;
+					c.clearRect(0, 0, outW, outH);
+					const swapped = (rotDeg % 180) !== 0;
+					const srcW = swapped ? img.height : img.width;
+					const srcH = swapped ? img.width : img.height;
+					const baseScale = Math.max(outW / srcW, outH / srcH);
+					const scale = baseScale * zoom;
+					const ratio = outW / (targetW * 2);
+
+					c.save();
+					c.translate(outW / 2 + panX * ratio, outH / 2 + panY * ratio);
+					c.rotate((rotDeg * Math.PI) / 180);
+					c.scale(scale, scale);
+					c.drawImage(img, -img.width / 2, -img.height / 2);
+					c.restore();
+				}
+
+				function redraw() {
+					drawToCanvas(canvas, canvas.width, canvas.height);
+				}
+				redraw();
+
+				let dragging = false;
+				let lastX = 0;
+				let lastY = 0;
+				canvas.addEventListener('pointerdown', function (ev) {
+					dragging = true;
+					lastX = ev.clientX;
+					lastY = ev.clientY;
+					if (canvas.setPointerCapture) {
+						try { canvas.setPointerCapture(ev.pointerId); } catch (e) { /* ignore */ }
+					}
+				});
+				canvas.addEventListener('pointermove', function (ev) {
+					if (!dragging) return;
+					const rect = canvas.getBoundingClientRect();
+					const factor = rect.width > 0 ? (canvas.width / rect.width) : 1;
+					panX += (ev.clientX - lastX) * factor;
+					panY += (ev.clientY - lastY) * factor;
+					lastX = ev.clientX;
+					lastY = ev.clientY;
+					redraw();
+				});
+				function stopDrag() { dragging = false; }
+				canvas.addEventListener('pointerup', stopDrag);
+				canvas.addEventListener('pointercancel', stopDrag);
+				canvas.addEventListener('wheel', function (ev) {
+					ev.preventDefault();
+					const next = Math.max(100, Math.min(400, Math.round(zoom * 100) + (ev.deltaY < 0 ? 15 : -15)));
+					zoom = next / 100;
+					zoomInput.value = String(next);
+					redraw();
+				}, { passive: false });
+
+				zoomInput.addEventListener('input', function () {
+					zoom = (parseInt(zoomInput.value, 10) || 100) / 100;
+					redraw();
+				});
+
+				document.getElementById('rc-crop-rot').addEventListener('click', function () {
+					rotDeg = (rotDeg + 90) % 360;
+					panX = 0;
+					panY = 0;
+					redraw();
+				});
+
+				document.getElementById('rc-crop-cancel').addEventListener('click', function () {
+					modal.remove();
+				});
+
+				document.getElementById('rc-crop-apply').addEventListener('click', function () {
+					const outCanvas = document.createElement('canvas');
+					outCanvas.width = targetW;
+					outCanvas.height = targetH;
+					drawToCanvas(outCanvas, targetW, targetH);
+					outCanvas.toBlob(function (blob) {
+						if (blob && typeof DataTransfer !== 'undefined') {
+							const pngFile = new File([blob], 'loco.png', { type: 'image/png' });
+							const dt = new DataTransfer();
+							dt.items.add(pngFile);
+							fileInput.files = dt.files;
+						}
+						let prev = popupEl.querySelector('#rc-img-preview');
+						if (!prev) {
+							prev = document.createElement('img');
+							prev.id = 'rc-img-preview';
+							prev.style.cssText = 'display:block;margin-top:8px;max-width:235px;max-height:100px;border-radius:6px;border:1px solid var(--rc-border);background:#090a0d;';
+							fileInput.insertAdjacentElement('afterend', prev);
+						}
+						prev.src = outCanvas.toDataURL('image/png');
+						modal.remove();
+					}, 'image/png');
+				});
+			}
+
 			function attachClientImageResizer() {
 				if (state.uiMode !== 'modern') return;
 				const fileInput = popupEl.querySelector('input[type="file"][name="image"]');
@@ -3946,35 +4099,7 @@
 					reader.onload = function () {
 						const img = new Image();
 						img.onload = function () {
-							const targetW = 235;
-							const targetH = 100;
-							const canvas = document.createElement('canvas');
-							canvas.width = targetW;
-							canvas.height = targetH;
-							const ctx = canvas.getContext('2d');
-							if (!ctx) return;
-							const scale = Math.min(targetW / img.width, targetH / img.height);
-							const drawW = Math.round(img.width * scale);
-							const drawH = Math.round(img.height * scale);
-							const dx = Math.round((targetW - drawW) / 2);
-							const dy = Math.round((targetH - drawH) / 2);
-							ctx.clearRect(0, 0, targetW, targetH);
-							ctx.drawImage(img, dx, dy, drawW, drawH);
-							canvas.toBlob(function (blob) {
-								if (!blob || typeof DataTransfer === 'undefined') return;
-								const pngFile = new File([blob], 'loco.png', { type: 'image/png' });
-								const dt = new DataTransfer();
-								dt.items.add(pngFile);
-								fileInput.files = dt.files;
-								let prev = popupEl.querySelector('#rc-img-preview');
-								if (!prev) {
-									prev = document.createElement('img');
-									prev.id = 'rc-img-preview';
-									prev.style.cssText = 'display:block;margin-top:8px;max-width:235px;max-height:100px;border-radius:6px;border:1px solid var(--rc-border);background:#090a0d;';
-									fileInput.insertAdjacentElement('afterend', prev);
-								}
-								prev.src = canvas.toDataURL('image/png');
-							}, 'image/png');
+							openImageCropModal(img, fileInput);
 						};
 						img.src = reader.result;
 					};
