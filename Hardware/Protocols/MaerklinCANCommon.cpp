@@ -705,7 +705,8 @@ namespace Hardware { namespace Protocols
 
 	void MaerklinCANCommon::ProgramReadMfx(const Address address)
 	{
-		DecoderHandlerMfx::ReadMfxDecoder(address);
+		logger->Info("Lese mfx-Lok #{0} direkt aus Decoder aus (Import / Aktualisierung)...", address);
+		DecoderHandlerMfx::ReadMfxDecoder(address, 0, true);
 	}
 
 	void MaerklinCANCommon::ProgramRead(const ProgramMode mode,

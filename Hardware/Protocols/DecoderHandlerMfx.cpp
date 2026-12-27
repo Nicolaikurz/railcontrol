@@ -36,13 +36,14 @@ namespace Hardware { namespace Protocols
 	{
 	}
 
-	void DecoderHandlerMfx::ReadMfxDecoder(const Address mfxSid, const MfxUid mfxUid)
+	void DecoderHandlerMfx::ReadMfxDecoder(const Address mfxSid, const MfxUid mfxUid, const bool forceSave)
 	{
 		std::lock_guard<std::mutex> lock(mfxDecodersMutex);
 		mfxDecoders[mfxSid] = DecoderDataMfx();
 		DecoderDataMfx& decoder = mfxDecoders[mfxSid];
 		decoder.sid = mfxSid;
 		decoder.uid = mfxUid;
+		decoder.forceSave = forceSave;
 
 		// Reject read responses until reading is started.
 		decoder.readCv = 0x400;
@@ -706,54 +707,12 @@ namespace Hardware { namespace Protocols
 
 	void DecoderHandlerMfx::SaveMfxLoco(const DecoderDataMfx& decoder)
 	{
-		// Without UID (e.g. manual read via SID) the decoder can not be identified.
-		if (decoder.uid == 0)
+		// Without UID (e.g. manual read via SID) only save if explicitly requested via manual import.
+		if (decoder.uid == 0 && !decoder.forceSave)
 		{
 			return;
 		}
 
-		// Save decoder only as new loco if no loco with this mfx UID exists yet.
-		DataModel::LocoConfig existingByUid = manager->GetLocoByMfxUid(decoder.uid);
-		if (existingByUid.GetType() == LocoTypeLoco)
-		{
-			if (existingByUid.GetAddress() != decoder.sid || existingByUid.GetControlID() != controlID)
-			{
-				existingByUid.SetControlID(controlID);
-				existingByUid.SetAddress(decoder.sid);
-				string res;
-				if (manager->LocoSave(existingByUid, res))
-				{
-					logger->Info("mfx-Lok '{0}' aktualisiert (neue Adresse {1})", existingByUid.GetName(), decoder.sid);
-				}
-			}
-			return;
-		}
-
-		const string locoName = decoder.name.empty() ? MfxFallbackName(decoder.sid) : decoder.name;
-
-		// Falls bereits eine mfx-Lok mit exakt diesem Namen existiert (z. B. ohne oder mit alter mfxUid):
-		// bestehende Lok aktualisieren statt ein Duplikat anzulegen (Bild & Antrieb bleiben erhalten).
-		DataModel::LocoConfig existingByName = manager->GetLocoByName(locoName);
-		if (existingByName.IsValid() && existingByName.GetProtocol() == ProtocolMFX)
-		{
-			existingByName.SetControlID(controlID);
-			existingByName.SetAddress(decoder.sid);
-			existingByName.SetMfxUid(decoder.uid);
-			string res;
-			if (manager->LocoSave(existingByName, res))
-			{
-				logger->Info("mfx-Lok '{0}' ueber Namen wiedererkannt & aktualisiert (Adresse {1})", locoName, decoder.sid);
-			}
-			return;
-		}
-
-		DataModel::LocoConfig loco(LocoTypeLoco);
-		loco.SetName(locoName);
-		loco.SetControlID(controlID);
-		loco.SetProtocol(ProtocolMFX);
-		loco.SetAddress(decoder.sid);
-		loco.SetMfxUid(decoder.uid);
-		loco.SetServerAddress(loco.GetLocoID());
 		std::vector<DataModel::LocoFunctionEntry> functions = decoder.GetLocoFunctions();
 		if (functions.empty())
 		{
@@ -765,6 +724,59 @@ namespace Hardware { namespace Protocols
 			light.state = DataModel::LocoFunctionStateOff;
 			functions.push_back(light);
 		}
+
+		// 1. Pruefen ob eine Lok mit dieser mfx UID bereits existiert
+		if (decoder.uid != 0)
+		{
+			DataModel::LocoConfig existingByUid = manager->GetLocoByMfxUid(decoder.uid);
+			if (existingByUid.GetType() == LocoTypeLoco)
+			{
+				if (existingByUid.GetAddress() != decoder.sid || existingByUid.GetControlID() != controlID)
+				{
+					existingByUid.SetControlID(controlID);
+					existingByUid.SetAddress(decoder.sid);
+					string res;
+					if (manager->LocoSave(existingByUid, res))
+					{
+						logger->Info("mfx-Lok '{0}' aktualisiert (neue Adresse {1})", existingByUid.GetName(), decoder.sid);
+					}
+				}
+				return;
+			}
+		}
+
+		const string locoName = decoder.name.empty() ? MfxFallbackName(decoder.sid) : decoder.name;
+
+		// 2. Falls bereits eine mfx-Lok mit exakt diesem Namen existiert:
+		// bestehende Lok aktualisieren statt ein Duplikat anzulegen (Bild & Antrieb bleiben erhalten).
+		DataModel::LocoConfig existingByName = manager->GetLocoByName(locoName);
+		if (existingByName.IsValid() && existingByName.GetProtocol() == ProtocolMFX)
+		{
+			existingByName.SetControlID(controlID);
+			existingByName.SetAddress(decoder.sid);
+			if (decoder.uid != 0)
+			{
+				existingByName.SetMfxUid(decoder.uid);
+			}
+			if (decoder.forceSave)
+			{
+				existingByName.SetFunctionStates(functions);
+			}
+			string res;
+			if (manager->LocoSave(existingByName, res))
+			{
+				logger->Info("mfx-Lok '{0}' ueber Namen wiedererkannt & aktualisiert (Adresse {1}, {2} Funktionen)", locoName, decoder.sid, functions.size());
+			}
+			return;
+		}
+
+		DataModel::LocoConfig loco(LocoTypeLoco);
+		loco.SetName(locoName);
+		loco.SetControlID(controlID);
+		loco.SetProtocol(ProtocolMFX);
+		loco.SetAddress(decoder.sid);
+		loco.SetMfxUid(decoder.uid);
+		loco.SetServerAddress(loco.GetLocoID());
 		loco.SetFunctionStates(functions);
 		string result;
 		if (manager->LocoSave(loco, result))

@@ -50,6 +50,7 @@ namespace Hardware { namespace Protocols
 		public:
 			Address sid = 0;
 			MfxUid uid = 0;
+			bool forceSave = false;
 			CvValue blockType = 0x01; // Initial block description CA type.
 			CvNumber blockStart = 0;
 			CvValue blockVersion = 0; // VV: version of the block structure (chapter 6.3.1)

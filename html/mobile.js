@@ -183,6 +183,8 @@
 			discoverMm: 'MM erkennen',
 			discoverAll: 'Lok erkennen',
 			discoverMfx: 'mfx suchen',
+			importMfxSid: 'mfx auslesen & laden',
+			importMfxSidMsg: 'Lese mfx-Lok #{0} (Name & Funktionen) direkt aus dem Decoder aus…',
 			discoverNotFound: 'Keine DCC/MM-Lok gefunden (steht genau 1 Lok auf dem Gleis?).',
 			discoverSingleTip: 'Hinweis: Bei „Lok erkennen“ (DCC/MM) darf nur 1 Lok auf dem Gleis stehen. „mfx suchen“ erkennt mehrere Loks gleichzeitig.',
 			cancelBtn: 'Abbrechen',
@@ -419,6 +421,8 @@
 			discoverMm: 'Detect MM',
 			discoverAll: 'Detect Loco',
 			discoverMfx: 'Scan mfx',
+			importMfxSid: 'Read & import mfx',
+			importMfxSidMsg: 'Reading mfx loco #{0} (name & functions) directly from decoder…',
 			discoverNotFound: 'No DCC/MM loco detected (is only 1 loco on the track?).',
 			discoverSingleTip: 'Note: For "Detect Loco" (DCC/MM), only 1 loco may be on the track. "Scan mfx" detects multiple locos automatically.',
 			cancelBtn: 'Cancel',
@@ -655,6 +659,8 @@
 			discoverMm: 'Detectar MM',
 			discoverAll: 'Detectar loco',
 			discoverMfx: 'Buscar mfx',
+			importMfxSid: 'Leer e importar mfx',
+			importMfxSidMsg: 'Leyendo locomotora mfx #{0} (nombre y funciones) del decodificador…',
 			discoverNotFound: 'No se encontró ninguna loco DCC/MM (¿hay solo 1 loco en la vía?).',
 			discoverSingleTip: 'Nota: Para "Detectar loco" (DCC/MM) solo puede haber 1 loco en la vía. "Buscar mfx" detecta varias automáticamente.',
 			cancelBtn: 'Cancelar',
@@ -3775,9 +3781,10 @@
 			'  <h2 class="rc-card-title">' + escapeHtml(t('directTitle')) + '</h2>',
 			controlRowHtml,
 			'  <div class="rc-section-label">' + escapeHtml(t('protocol')) + '</div>',
-			'  <div class="rc-proto-grid" style="grid-template-columns:repeat(2,1fr);">',
+			'  <div class="rc-proto-grid" style="grid-template-columns:repeat(3,1fr);">',
 			'    <button type="button" class="rc-proto-btn' + (slot.protocol === 'MM' ? ' active' : '') + '" data-proto="MM">MM</button>',
 			'    <button type="button" class="rc-proto-btn' + (slot.protocol === 'DCC' ? ' active' : '') + '" data-proto="DCC">DCC</button>',
+			'    <button type="button" class="rc-proto-btn' + (slot.protocol === 'mfx' ? ' active' : '') + '" data-proto="mfx">mfx</button>',
 			'  </div>',
 			'  <div class="rc-section-label">' + escapeHtml(t('locoAddress')) + '</div>',
 			'  <div class="rc-addr-row">',
@@ -3802,7 +3809,9 @@
 			'  <div class="rc-direct-actions">',
 			'    <button type="button" id="' + prefix + 'open-save-modal" class="rc-btn-primary">' + rcIcon('save') + ' ' + escapeHtml(t('saveLocoBtn')) + '</button>',
 			'    <div class="rc-dir-grid" style="margin-bottom:0;">',
-			'      <button type="button" id="' + prefix + 'discover-auto" class="rc-btn-secondary" style="justify-content:center;" title="' + escapeHtml(t('discoverSingleTip')) + '">' + rcIcon('search') + ' ' + escapeHtml(t('discoverAll')) + '</button>',
+			(slot.protocol === 'mfx'
+				? '      <button type="button" id="' + prefix + 'read-mfx-sid" class="rc-btn-secondary" style="justify-content:center;">' + rcIcon('search') + ' ' + escapeHtml(t('importMfxSid')) + ' #' + slot.address + '</button>'
+				: '      <button type="button" id="' + prefix + 'discover-auto" class="rc-btn-secondary" style="justify-content:center;" title="' + escapeHtml(t('discoverSingleTip')) + '">' + rcIcon('search') + ' ' + escapeHtml(t('discoverAll')) + '</button>'),
 			'      <button type="button" id="' + prefix + 'discover-mfx" class="rc-btn-secondary" style="justify-content:center;">' + rcIcon('bolt') + ' ' + escapeHtml(t('discoverMfx')) + '</button>',
 			'    </div>',
 			'    <div id="' + prefix + 'discover-fb" class="rc-feedback-msg"' + (state.discoverStatus ? '' : ' style="display:none;"') + '>' + escapeHtml(state.discoverStatus) + '</div>',
@@ -3913,7 +3922,8 @@
 			return supported.length > 0 ? supported : ['DCC', 'MM'];
 		}
 
-		document.getElementById(prefix + 'discover-auto').addEventListener('click', function () {
+		const discoverAutoBtn = document.getElementById(prefix + 'discover-auto');
+		if (discoverAutoBtn) discoverAutoBtn.addEventListener('click', function () {
 			const controlId = getDefaultControlId(slot);
 			if (!controlId) {
 				setDirectFb(t('needControl'));
@@ -3965,6 +3975,20 @@
 			}
 			runNextProto();
 		});
+
+		const readMfxSidBtn = document.getElementById(prefix + 'read-mfx-sid');
+		if (readMfxSidBtn) {
+			readMfxSidBtn.addEventListener('click', function () {
+				const controlId = getDefaultControlId(slot);
+				if (!controlId) {
+					setDirectFb(t('needControl'));
+					return;
+				}
+				const sid = Math.max(1, Math.min(16383, parseInt(slot.address, 10) || 1));
+				setDirectFb(t('importMfxSidMsg').replace('{0}', String(sid)));
+				sendCmd('/?cmd=programreadmfx&control=' + controlId + '&address=' + sid);
+			});
+		}
 
 		document.getElementById(prefix + 'discover-mfx').addEventListener('click', function () {
 			const controlId = getDefaultControlId(slot);

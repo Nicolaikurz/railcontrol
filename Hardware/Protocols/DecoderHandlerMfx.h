@@ -39,7 +39,7 @@ namespace Hardware { namespace Protocols
 
 			virtual ~DecoderHandlerMfx() = default;
 
-			void ReadMfxDecoder(const Address mfxSid, const MfxUid mfxUid = 0);
+			void ReadMfxDecoder(const Address mfxSid, const MfxUid mfxUid = 0, const bool forceSave = false);
 
 			inline bool HasActiveMfxRead()
 			{
