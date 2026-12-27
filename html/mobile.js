@@ -25,6 +25,7 @@
 			paneLeft: 'Lok Links',
 			paneCenter: 'Gleisplan',
 			paneSwitchboard: 'Schaltpult',
+			paneCamera: 'Kamera',
 			paneRight: 'Lok Rechts',
 			paneMore: 'Mehr / CV',
 			tabControl: 'STEUERUNG',
@@ -89,6 +90,21 @@
 			qrHint: 'Gleiches WLAN erforderlich',
 			settingsUiTitle: 'Oberfläche & Anzeige',
 			settingsControlTitle: 'Zentrale & System',
+			cameraTitle: 'Kamera-Überwachung (optional)',
+			cameraDesc: 'Einzelne oder mehrere MJPEG-Streams (USB-Kamera am Pi, IP-Kamera, ESP32-CAM). Gilt für alle Geräte.',
+			cameraNamePlaceholder: 'Name (z. B. Schattenbahnhof)',
+			cameraUrlPlaceholder: '/camera/stream oder http://...',
+			cameraUsePiDefault: 'Pi-Standard (/camera/stream)',
+			cameraRotate: 'Bilddrehung',
+			cameraAdd: '+ Kamera hinzufügen',
+			cameraAllGrid: 'Alle',
+			cameraFullscreen: 'Vollbild',
+			cameraReconnect: 'Neu verbinden',
+			cameraPip: 'Kamera-PiP',
+			cameraNoSignal: 'Kein Kamerabild empfangen.',
+			twLeft: 'Links',
+			twStraight: 'Gerade',
+			twRight: 'Rechts',
 			btnSettings: 'RailControl-Einstellungen',
 			btnControls: 'Zentralen',
 			btnLocos: 'Loks verwalten',
@@ -243,6 +259,7 @@
 			paneLeft: 'Loco Left',
 			paneCenter: 'Layout',
 			paneSwitchboard: 'Switchboard',
+			paneCamera: 'Camera',
 			paneRight: 'Loco Right',
 			paneMore: 'More / CV',
 			tabControl: 'CONTROL',
@@ -307,6 +324,21 @@
 			qrHint: 'Same Wi-Fi network required',
 			settingsUiTitle: 'Interface & Display',
 			settingsControlTitle: 'Control Station & System',
+			cameraTitle: 'Camera Monitor (optional)',
+			cameraDesc: 'One or more MJPEG streams (Pi USB camera, IP camera, ESP32-CAM). Shared across all devices.',
+			cameraNamePlaceholder: 'Name (e.g. Staging Yard)',
+			cameraUrlPlaceholder: '/camera/stream or http://...',
+			cameraUsePiDefault: 'Pi default (/camera/stream)',
+			cameraRotate: 'Image rotation',
+			cameraAdd: '+ Add Camera',
+			cameraAllGrid: 'All',
+			cameraFullscreen: 'Fullscreen',
+			cameraReconnect: 'Reconnect',
+			cameraPip: 'Camera PiP',
+			cameraNoSignal: 'No camera signal received.',
+			twLeft: 'Left',
+			twStraight: 'Straight',
+			twRight: 'Right',
 			btnSettings: 'RailControl Settings',
 			btnControls: 'Controls',
 			btnLocos: 'Locomotives',
@@ -461,6 +493,7 @@
 			paneLeft: 'Loco Izq.',
 			paneCenter: 'Plano',
 			paneSwitchboard: 'Panel',
+			paneCamera: 'Cámara',
 			paneRight: 'Loco Der.',
 			paneMore: 'Más / CV',
 			tabControl: 'CONTROL',
@@ -525,6 +558,21 @@
 			qrHint: 'Requiere la misma red Wi-Fi',
 			settingsUiTitle: 'Interfaz y pantalla',
 			settingsControlTitle: 'Central y sistema',
+			cameraTitle: 'Monitor de cámaras (opcional)',
+			cameraDesc: 'Uno o más streams MJPEG (cámara USB en Pi, IP, ESP32-CAM). Compartido con todos los dispositivos.',
+			cameraNamePlaceholder: 'Nombre (p. ej. Estación oculta)',
+			cameraUrlPlaceholder: '/camera/stream o http://...',
+			cameraUsePiDefault: 'Pi por defecto (/camera/stream)',
+			cameraRotate: 'Rotación de imagen',
+			cameraAdd: '+ Añadir cámara',
+			cameraAllGrid: 'Todas',
+			cameraFullscreen: 'Pantalla completa',
+			cameraReconnect: 'Reconectar',
+			cameraPip: 'Cámara PiP',
+			cameraNoSignal: 'Sin señal de cámara.',
+			twLeft: 'Izquierda',
+			twStraight: 'Recto',
+			twRight: 'Derecha',
 			btnSettings: 'Ajustes de RailControl',
 			btnControls: 'Centrales',
 			btnLocos: 'Locomotoras',
@@ -949,6 +997,11 @@
 		moreTab: 'overview',
 		lanIp: '',
 		canPowerOff: false,
+		cameras: [],
+		cameraViewMode: 'grid', // 'grid' | index (0, 1, ...)
+		cameraPipIndex: 0,
+		cameraPipOpen: false,
+		newCamRot: 0,
 		centerView: localStorage.getItem('rc_center_view') || 'layout',
 		sbFilter: 'all',
 		sbAddOpen: false,
@@ -1034,7 +1087,7 @@
 		const legacyBtn = document.getElementById('rc-legacy-switch-btn');
 		if (legacyBtn) legacyBtn.textContent = t('modernView');
 
-		const pillMap = { center: 'paneCenter', switchboard: 'paneSwitchboard', more: 'paneMore' };
+		const pillMap = { center: 'paneCenter', switchboard: 'paneSwitchboard', camera: 'paneCamera', more: 'paneMore' };
 		document.querySelectorAll('.rc-cockpit-pill').forEach(function (b) {
 			const k = b.getAttribute('data-pane');
 			if (pillMap[k]) b.textContent = t(pillMap[k]);
@@ -1046,7 +1099,7 @@
 			if (sideModeMap[m]) b.textContent = t(sideModeMap[m]);
 		});
 
-		const cviewMap = { layout: 'paneCenter', switchboard: 'paneSwitchboard' };
+		const cviewMap = { layout: 'paneCenter', switchboard: 'paneSwitchboard', camera: 'paneCamera' };
 		document.querySelectorAll('[data-cview]').forEach(function (b) {
 			const v = b.getAttribute('data-cview');
 			if (cviewMap[v]) b.textContent = t(cviewMap[v]);
@@ -1099,6 +1152,7 @@
 			'    <div class="rc-cockpit-group rc-cockpit-center">',
 			'      <button type="button" class="rc-cockpit-pill" data-pane="center"></button>',
 			'      <button type="button" class="rc-cockpit-pill" data-pane="switchboard"></button>',
+			'      <button type="button" class="rc-cockpit-pill" data-pane="camera" style="display:none;"></button>',
 			'      <button type="button" class="rc-cockpit-pill" data-pane="more"></button>',
 			'    </div>',
 			'    <div id="rc-brand" class="rc-brand">RailControl</div>',
@@ -1130,10 +1184,11 @@
 			'<main class="rc-main">',
 			'  <div id="rc-workspace" class="rc-workspace">',
 			'    <section id="rc-pane-left" class="rc-pane"></section>',
-			'    <section id="rc-pane-center" class="rc-pane rc-pane-layout">',
+			'    <section id="rc-pane-center" class="rc-pane rc-pane-layout" style="position:relative;">',
 			'      <div id="rc-center-mobile-switch" class="rc-center-mobile-switch">',
 			'        <button type="button" class="rc-mode-pill" data-cview="layout"></button>',
 			'        <button type="button" class="rc-mode-pill" data-cview="switchboard"></button>',
+			'        <button type="button" class="rc-mode-pill" data-cview="camera" style="display:none;"></button>',
 			'      </div>',
 			'      <div id="rc-layout-view" class="rc-layout-view">',
 			'        <div id="rc-layout-toolbar" class="rc-layout-toolbar">',
@@ -1144,6 +1199,8 @@
 			'        <div id="rc-layout-host" class="rc-layout-host"></div>',
 			'      </div>',
 			'      <div id="rc-switchboard-view" class="rc-switchboard-view"></div>',
+			'      <div id="rc-camera-view" class="rc-camera-view"></div>',
+			'      <div id="rc-camera-pip" class="rc-camera-pip"></div>',
 			'    </section>',
 			'    <section id="rc-pane-right" class="rc-pane"></section>',
 			'    <section id="rc-pane-more" class="rc-pane"></section>',
@@ -1206,8 +1263,8 @@
 					if (state.cockpitMoreOpen) renderMorePane();
 					return;
 				}
-				if (pane === 'center' || pane === 'switchboard') {
-					const targetView = (pane === 'switchboard') ? 'switchboard' : 'layout';
+				if (pane === 'center' || pane === 'switchboard' || pane === 'camera') {
+					const targetView = (pane === 'switchboard') ? 'switchboard' : ((pane === 'camera') ? 'camera' : 'layout');
 					if (state.cockpitMoreOpen) {
 						state.cockpitMoreOpen = false;
 						state.centerView = targetView;
@@ -1491,6 +1548,7 @@
 			'</div>',
 			'<button type="button" id="rc-layout-fit" class="rc-build-toggle" title="Auto-Fit">' + escapeHtml(t('layoutFit')) + '</button>',
 			'<button type="button" id="rc-layout-rot90" class="rc-build-toggle' + (state.layoutRotate90 ? ' active' : '') + '" title="90°">' + rcIcon('rotate') + ' ' + escapeHtml(t('layoutRotate90')) + '</button>',
+			(state.cameras.length > 0 ? '<button type="button" id="rc-layout-pip" class="rc-build-toggle' + (state.cameraPipOpen ? ' active' : '') + '" title="' + escapeHtml(t('cameraPip')) + '">' + rcIcon('camera') + '</button>' : ''),
 			'<button type="button" id="rc-build-toggle" class="rc-build-toggle' + (state.buildMode ? ' active' : '') + '">' + rcIcon('wrench') + ' ' + escapeHtml(t('buildMode')) + '</button>'
 		].join('');
 
@@ -1514,6 +1572,14 @@
 			state.layoutRotate90 = !state.layoutRotate90;
 			fitLayoutToHost();
 		});
+		const pipBtn = document.getElementById('rc-layout-pip');
+		if (pipBtn) {
+			pipBtn.addEventListener('click', function () {
+				state.cameraPipOpen = !state.cameraPipOpen;
+				renderLayoutControls();
+				updateCameraFeeds();
+			});
+		}
 		document.getElementById('rc-build-toggle').addEventListener('click', function () {
 			state.buildMode = !state.buildMode;
 			if (!state.buildMode) clearMoveSelection();
@@ -1944,6 +2010,7 @@
 		wrench: '<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>',
 		place: '<circle cx="12" cy="12" r="7"/><line x1="12" y1="2" x2="12" y2="6"/><line x1="12" y1="18" x2="12" y2="22"/><line x1="2" y1="12" x2="6" y2="12"/><line x1="18" y1="12" x2="22" y2="12"/>',
 		rotate: '<path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/>',
+		camera: '<path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/>',
 		trackType: '<polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/>',
 		move: '<polyline points="5 9 2 12 5 15"/><polyline points="9 5 12 2 15 5"/><polyline points="15 19 12 22 9 19"/><polyline points="19 9 22 12 19 15"/><line x1="2" y1="12" x2="22" y2="12"/><line x1="12" y1="2" x2="12" y2="22"/>',
 		edit: '<path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
@@ -2066,18 +2133,335 @@
 		return '<svg viewBox="0 0 36 36" class="rc-sb-svg">' + inner + '</svg>';
 	}
 
+	let threeWayOutsideHandler = null;
+
+	function closeThreeWayPopover() {
+		const el = document.getElementById('rc-threeway-popover');
+		if (el) el.remove();
+		if (threeWayOutsideHandler) {
+			document.removeEventListener('click', threeWayOutsideHandler, false);
+			threeWayOutsideHandler = null;
+		}
+	}
+
+	function openThreeWayPopover(switchId, anchorEvent, itemId) {
+		closeThreeWayPopover();
+		const host = document.getElementById('rc-pane-center') || document.getElementById('rc-layout-host');
+		if (!host) return;
+		const sw = state.switches.find(function (s) { return s.id === switchId; });
+		const title = (sw && sw.name) ? sw.name : ('#' + switchId);
+		const curState = sw ? sw.state : -1;
+
+		const pop = document.createElement('div');
+		pop.id = 'rc-threeway-popover';
+		pop.className = 'rc-threeway-popover';
+		pop.innerHTML = [
+			'<div class="rc-threeway-head">',
+			'  <div class="rc-threeway-title">' + escapeHtml(title) + '</div>',
+			'  <button type="button" class="rc-threeway-close" id="rc-tw-close" aria-label="Close">&times;</button>',
+			'</div>',
+			'<div class="rc-threeway-grid">',
+			'  <button type="button" class="rc-threeway-btn' + (curState === 0 ? ' active' : '') + '" data-tw-state="turnout" data-tw-num="0"><span class="rc-threeway-arrow">&#8598;</span><span>' + escapeHtml(t('twLeft')) + '</span></button>',
+			'  <button type="button" class="rc-threeway-btn' + (curState === 1 ? ' active' : '') + '" data-tw-state="straight" data-tw-num="1"><span class="rc-threeway-arrow">&#8593;</span><span>' + escapeHtml(t('twStraight')) + '</span></button>',
+			'  <button type="button" class="rc-threeway-btn' + (curState === 2 ? ' active' : '') + '" data-tw-state="third" data-tw-num="2"><span class="rc-threeway-arrow">&#8599;</span><span>' + escapeHtml(t('twRight')) + '</span></button>',
+			'</div>'
+		].join('\n');
+		host.appendChild(pop);
+
+		// Direkt an der Position der Weiche oeffnen und sauber im sichtbaren Bereich halten
+		const hostRect = host.getBoundingClientRect();
+		const itemEl = itemId ? document.getElementById(itemId) : null;
+		let anchorX = hostRect.left + hostRect.width / 2;
+		let anchorY = hostRect.top + hostRect.height / 2;
+		if (itemEl) {
+			const r = itemEl.getBoundingClientRect();
+			if (r.width > 0 || r.height > 0) {
+				anchorX = r.left + r.width / 2;
+				anchorY = r.top + r.height / 2;
+			}
+		} else if (anchorEvent && typeof anchorEvent.clientX === 'number') {
+			anchorX = anchorEvent.clientX;
+			anchorY = anchorEvent.clientY;
+		}
+		const popW = pop.offsetWidth || 280;
+		const popH = pop.offsetHeight || 120;
+		const pad = 10;
+		let left = (anchorX - hostRect.left) - popW / 2;
+		let top = (anchorY - hostRect.top) + 18;
+		if (top + popH + pad > hostRect.height) {
+			top = (anchorY - hostRect.top) - popH - 18;
+		}
+		left = Math.max(pad, Math.min(left, Math.max(pad, hostRect.width - popW - pad)));
+		top = Math.max(pad, Math.min(top, Math.max(pad, hostRect.height - popH - pad)));
+		pop.style.left = Math.round(left) + 'px';
+		pop.style.top = Math.round(top) + 'px';
+
+		pop.addEventListener('click', function (ev) { ev.stopPropagation(); });
+		const closeBtn = document.getElementById('rc-tw-close');
+		if (closeBtn) closeBtn.addEventListener('click', closeThreeWayPopover);
+
+		pop.querySelectorAll('[data-tw-state]').forEach(function (btn) {
+			btn.addEventListener('click', function () {
+				const st = btn.getAttribute('data-tw-state');
+				const num = parseInt(btn.getAttribute('data-tw-num'), 10);
+				sendCmd('/?cmd=switchstate&switch=' + switchId + '&state=' + st);
+				if (sw) sw.state = num;
+				closeThreeWayPopover();
+			});
+		});
+
+		setTimeout(function () {
+			threeWayOutsideHandler = function (ev) {
+				if (pop.contains(ev.target)) return;
+				const paneCenter = document.getElementById('rc-pane-center');
+				if (paneCenter && paneCenter.contains(ev.target)) {
+					closeThreeWayPopover();
+				}
+			};
+			document.addEventListener('click', threeWayOutsideHandler, false);
+		}, 0);
+	}
+
+	function installThreeWayMenuHook() {
+		if (window.__rcThreeWayHooked || typeof window.showOnClickMenu !== 'function') return;
+		window.__rcThreeWayHooked = true;
+		const origShowOnClickMenu = window.showOnClickMenu;
+		window.showOnClickMenu = function (event, ID) {
+			if (state.uiMode === 'modern' && !state.buildMode && typeof ID === 'string') {
+				const m = /^sw?_(\d+)$/.exec(ID);
+				if (m) {
+					const swId = parseInt(m[1], 10);
+					const sw = state.switches.find(function (s) { return s.id === swId; });
+					const menuEl = document.getElementById(ID + '_onclick');
+					const isThreeWay = (sw && sw.type === 2) || (menuEl && menuEl.querySelector('.menu_third'));
+					if (swId > 0 && isThreeWay) {
+						if (event && typeof event.stopPropagation === 'function') event.stopPropagation();
+						if (typeof window.hideAllContextMenus === 'function') window.hideAllContextMenus();
+						openThreeWayPopover(swId, event, ID);
+						return false;
+					}
+				}
+			}
+			return origShowOnClickMenu.apply(this, arguments);
+		};
+	}
+
+	function getCameraStreamSrc(url, bustCache) {
+		const raw = (url || '').trim();
+		if (!raw) return '';
+		if (!bustCache) return raw;
+		return raw + (raw.indexOf('?') >= 0 ? '&' : '?') + '_t=' + Date.now();
+	}
+
+	function getCamerasSignature() {
+		return JSON.stringify(state.cameras || []);
+	}
+
+	function updateCameraButtonsVisibility() {
+		const hasCam = Array.isArray(state.cameras) && state.cameras.length > 0;
+		document.querySelectorAll('.rc-cockpit-pill[data-pane="camera"], [data-cview="camera"]').forEach(function (el) {
+			el.style.display = hasCam ? '' : 'none';
+		});
+		if (!hasCam) {
+			state.cameraPipOpen = false;
+			if (state.centerView === 'camera') {
+				state.centerView = 'layout';
+			}
+		} else {
+			if (state.cameraPipIndex >= state.cameras.length) state.cameraPipIndex = 0;
+			if (typeof state.cameraViewMode === 'number' && state.cameraViewMode >= state.cameras.length) {
+				state.cameraViewMode = state.cameras.length > 1 ? 'grid' : 0;
+			}
+		}
+	}
+
+	function stopCameraImagesIn(container) {
+		if (!container) return;
+		container.querySelectorAll('img').forEach(function (img) {
+			if (img.getAttribute('src')) img.removeAttribute('src');
+		});
+		container.dataset.renderKey = '';
+	}
+
+	function updateCameraFeeds(forceReload) {
+		const cams = Array.isArray(state.cameras) ? state.cameras : [];
+		const hasCam = cams.length > 0;
+		const centerVisible = isDesktopOrTablet()
+			? (!state.cockpitMoreOpen && !!state.cockpit.center)
+			: (state.activeTab === 'layout');
+		const showFull = hasCam && centerVisible && state.centerView === 'camera';
+		const showPip = hasCam && centerVisible && state.centerView !== 'camera' && !!state.cameraPipOpen;
+
+		const camView = document.getElementById('rc-camera-view');
+		if (camView) {
+			if (showFull) {
+				const effectiveMode = (cams.length === 1) ? 0 : state.cameraViewMode;
+				const renderKey = effectiveMode + '|' + getCamerasSignature();
+				if (forceReload || camView.dataset.renderKey !== renderKey) {
+					camView.dataset.renderKey = renderKey;
+					const isGrid = (effectiveMode === 'grid' && cams.length > 1);
+					const selectorHtml = cams.length > 1
+						? [
+							'<div class="rc-zoom-group" style="flex-wrap:wrap;">',
+							'  <button type="button" class="rc-zoom-btn' + (isGrid ? ' active' : '') + '" data-camview="grid">' + escapeHtml(t('cameraAllGrid')) + ' (' + cams.length + ')</button>',
+							cams.map(function (c, i) {
+								return '  <button type="button" class="rc-zoom-btn' + (effectiveMode === i ? ' active' : '') + '" data-camview="' + i + '">' + escapeHtml(c.name) + '</button>';
+							}).join('\n'),
+							'</div>'
+						].join('\n')
+						: '';
+
+					const singleCam = !isGrid ? cams[effectiveMode] : null;
+					const toolbarRight = [
+						(!isGrid && singleCam ? '<button type="button" id="rc-cam-rot-btn" class="rc-build-toggle">' + rcIcon('rotate') + ' ' + singleCam.rot + '&deg;</button>' : ''),
+						'<button type="button" id="rc-cam-reload-btn" class="rc-build-toggle">' + escapeHtml(t('cameraReconnect')) + '</button>',
+						'<button type="button" id="rc-cam-fs-btn" class="rc-build-toggle">' + escapeHtml(t('cameraFullscreen')) + '</button>'
+					].join('');
+
+					let bodyHtml = '';
+					if (isGrid) {
+						bodyHtml = '<div id="rc-camera-grid" class="rc-camera-grid">' + cams.map(function (c, i) {
+							const rotStyle = c.rot ? (' style="transform:rotate(' + c.rot + 'deg);"') : '';
+							return '<div class="rc-camera-tile" data-camtile="' + i + '">'
+								+ '<img src="' + escapeHtml(getCameraStreamSrc(c.url, true)) + '" alt="' + escapeHtml(c.name) + '"' + rotStyle + '>'
+								+ '<div class="rc-camera-tile-label">' + escapeHtml(c.name) + '</div>'
+								+ '<div class="rc-camera-tile-err">' + escapeHtml(t('cameraNoSignal')) + '</div>'
+								+ '</div>';
+						}).join('') + '</div>';
+					} else if (singleCam) {
+						const rotStyle = singleCam.rot ? (' style="transform:rotate(' + singleCam.rot + 'deg);"') : '';
+						bodyHtml = '<div id="rc-camera-stage" class="rc-camera-stage">'
+							+ '<img id="rc-camera-img" src="' + escapeHtml(getCameraStreamSrc(singleCam.url, true)) + '" alt="' + escapeHtml(singleCam.name) + '"' + rotStyle + '>'
+							+ '<div class="rc-camera-status">' + escapeHtml(t('cameraNoSignal')) + '</div>'
+							+ '</div>';
+					}
+
+					camView.innerHTML = [
+						'<div class="rc-camera-toolbar">',
+						'  <div class="rc-layout-controls">' + selectorHtml + '</div>',
+						'  <div class="rc-layout-controls">' + toolbarRight + '</div>',
+						'</div>',
+						bodyHtml
+					].join('\n');
+
+					camView.querySelectorAll('[data-camview]').forEach(function (btn) {
+						btn.addEventListener('click', function () {
+							const v = btn.getAttribute('data-camview');
+							state.cameraViewMode = (v === 'grid') ? 'grid' : (parseInt(v, 10) || 0);
+							updateCameraFeeds(true);
+						});
+					});
+					camView.querySelectorAll('[data-camtile]').forEach(function (tile) {
+						const img = tile.querySelector('img');
+						if (img) {
+							img.addEventListener('load', function () { tile.classList.remove('rc-cam-err'); });
+							img.addEventListener('error', function () { if (img.getAttribute('src')) tile.classList.add('rc-cam-err'); });
+						}
+						tile.addEventListener('click', function () {
+							state.cameraViewMode = parseInt(tile.getAttribute('data-camtile'), 10) || 0;
+							updateCameraFeeds(true);
+						});
+					});
+					const singleImg = document.getElementById('rc-camera-img');
+					const stage = document.getElementById('rc-camera-stage');
+					if (singleImg && stage) {
+						singleImg.addEventListener('load', function () { stage.classList.remove('rc-cam-err'); });
+						singleImg.addEventListener('error', function () { if (singleImg.getAttribute('src')) stage.classList.add('rc-cam-err'); });
+					}
+					const rotBtn = document.getElementById('rc-cam-rot-btn');
+					if (rotBtn && singleCam) {
+						rotBtn.addEventListener('click', function () {
+							const nextRot = (singleCam.rot + 90) % 360;
+							singleCam.rot = nextRot;
+							sendCmd('/?cmd=camerasettings&action=rotate&index=' + effectiveMode + '&rot=' + nextRot);
+							updateCameraFeeds(true);
+						});
+					}
+					const reloadBtn = document.getElementById('rc-cam-reload-btn');
+					if (reloadBtn) {
+						reloadBtn.addEventListener('click', function () { updateCameraFeeds(true); });
+					}
+					const fsBtn = document.getElementById('rc-cam-fs-btn');
+					if (fsBtn) {
+						fsBtn.addEventListener('click', function () {
+							const target = document.getElementById('rc-camera-stage') || document.getElementById('rc-camera-grid') || camView;
+							if (document.fullscreenElement) document.exitFullscreen().catch(function () {});
+							else if (target && target.requestFullscreen) target.requestFullscreen().catch(function () {});
+						});
+					}
+				}
+			} else {
+				stopCameraImagesIn(camView);
+			}
+		}
+
+		const pip = document.getElementById('rc-camera-pip');
+		if (pip) {
+			pip.classList.toggle('visible', showPip);
+			if (showPip) {
+				const idx = Math.min(state.cameraPipIndex, cams.length - 1);
+				const cam = cams[idx];
+				const pipKey = idx + '|' + cams.length + '|' + cam.url + '|' + cam.rot + '|' + cam.name;
+				if (forceReload || pip.dataset.renderKey !== pipKey) {
+					pip.dataset.renderKey = pipKey;
+					const rotStyle = cam.rot ? (' style="transform:rotate(' + cam.rot + 'deg);"') : '';
+					pip.innerHTML = [
+						'<div class="rc-camera-pip-head">',
+						'  <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + escapeHtml(cam.name) + '</span>',
+						'  <div class="rc-camera-pip-actions">',
+						(cams.length > 1 ? '    <button type="button" id="rc-pip-prev" class="rc-camera-pip-btn">&lsaquo;</button>' : ''),
+						(cams.length > 1 ? '    <button type="button" id="rc-pip-next" class="rc-camera-pip-btn">&rsaquo;</button>' : ''),
+						'    <button type="button" id="rc-pip-expand" class="rc-camera-pip-btn" title="' + escapeHtml(t('cameraFullscreen')) + '">&#8599;</button>',
+						'    <button type="button" id="rc-pip-close" class="rc-camera-pip-btn" title="Close">&times;</button>',
+						'  </div>',
+						'</div>',
+						'<div class="rc-camera-pip-body"><img id="rc-camera-pip-img" src="' + escapeHtml(getCameraStreamSrc(cam.url, true)) + '" alt="' + escapeHtml(cam.name) + '"' + rotStyle + '></div>'
+					].join('\n');
+					const prevBtn = document.getElementById('rc-pip-prev');
+					const nextBtn = document.getElementById('rc-pip-next');
+					if (prevBtn) prevBtn.addEventListener('click', function () { state.cameraPipIndex = (idx - 1 + cams.length) % cams.length; updateCameraFeeds(true); });
+					if (nextBtn) nextBtn.addEventListener('click', function () { state.cameraPipIndex = (idx + 1) % cams.length; updateCameraFeeds(true); });
+					const expBtn = document.getElementById('rc-pip-expand');
+					if (expBtn) {
+						expBtn.addEventListener('click', function () {
+							state.cameraPipOpen = false;
+							state.cameraViewMode = idx;
+							state.centerView = 'camera';
+							applyLayout();
+						});
+					}
+					const clsBtn = document.getElementById('rc-pip-close');
+					if (clsBtn) {
+						clsBtn.addEventListener('click', function () {
+							state.cameraPipOpen = false;
+							renderLayoutControls();
+							updateCameraFeeds();
+						});
+					}
+				}
+			} else {
+				stopCameraImagesIn(pip);
+			}
+		}
+	}
+
 	function applyCenterSubView() {
 		const layoutView = document.getElementById('rc-layout-view');
 		const sbView = document.getElementById('rc-switchboard-view');
+		const camView = document.getElementById('rc-camera-view');
 		if (!layoutView || !sbView) return;
+		updateCameraButtonsVisibility();
 		const isSb = (state.centerView === 'switchboard');
-		layoutView.style.display = isSb ? 'none' : 'flex';
+		const isCam = (state.centerView === 'camera' && state.cameras.length > 0);
+		layoutView.style.display = (!isSb && !isCam) ? 'flex' : 'none';
 		sbView.style.display = isSb ? 'flex' : 'none';
+		if (camView) camView.style.display = isCam ? 'flex' : 'none';
 		document.querySelectorAll('[data-cview]').forEach(function (b) {
 			b.classList.toggle('active', b.getAttribute('data-cview') === state.centerView);
 		});
 		if (isSb) renderSwitchboard();
-		else applyLayoutZoom();
+		else if (!isCam) applyLayoutZoom();
+		updateCameraFeeds();
 	}
 
 	function executeSbGroup(group) {
@@ -2622,16 +3006,20 @@
 				if (k === 'more') b.classList.toggle('active', state.cockpitMoreOpen);
 				else if (k === 'center') b.classList.toggle('active', !state.cockpitMoreOpen && !!state.cockpit.center && state.centerView === 'layout');
 				else if (k === 'switchboard') b.classList.toggle('active', !state.cockpitMoreOpen && !!state.cockpit.center && state.centerView === 'switchboard');
+				else if (k === 'camera') b.classList.toggle('active', !state.cockpitMoreOpen && !!state.cockpit.center && state.centerView === 'camera');
 			});
+			updateCameraButtonsVisibility();
 
 			if (state.cockpitMoreOpen) {
 				ws.setAttribute('data-layout', 'MORE');
 				pMore.classList.add('cockpit-visible');
 				renderMorePane();
+				updateCameraFeeds();
 			} else {
 				const parts = [];
 				if (state.cockpit.left) { parts.push('L'); pLeft.classList.add('cockpit-visible'); renderLocoPane('left'); }
 				if (state.cockpit.center) { parts.push('C'); pCenter.classList.add('cockpit-visible'); applyCenterSubView(); }
+				else { updateCameraFeeds(); }
 				if (state.cockpit.right) { parts.push('R'); pRight.classList.add('cockpit-visible'); renderLocoPane('right'); }
 				ws.setAttribute('data-layout', parts.join('-') || 'L');
 			}
@@ -2645,12 +3033,14 @@
 				state.slots.left.mode = (state.activeTab === 'address') ? 'direct' : 'loco';
 				pLeft.classList.add('mobile-active');
 				renderLocoPane('left');
+				updateCameraFeeds();
 			} else if (state.activeTab === 'layout') {
 				pCenter.classList.add('mobile-active');
 				applyCenterSubView();
 			} else if (state.activeTab === 'more') {
 				pMore.classList.add('mobile-active');
 				renderMorePane();
+				updateCameraFeeds();
 			}
 		}
 	}
@@ -4089,6 +4479,33 @@
 				'    <button type="button" class="rc-btn-secondary" data-popup="settingsedit">' + getLegacyMenuIcon('settingsedit', 'gear') + '<span>' + escapeHtml(t('btnSettings')) + '</span></button>',
 				'    <button type="button" class="rc-btn-secondary" data-popup="controllist">' + getLegacyMenuIcon('controllist', 'gear') + '<span>' + escapeHtml(t('btnControls')) + '</span></button>',
 				'  </div>',
+				'</div>',
+				'<div class="rc-card">',
+				'  <h2 class="rc-card-title">' + escapeHtml(t('cameraTitle')) + '</h2>',
+				'  <div style="font-size:12px;color:var(--rc-text-muted);margin-bottom:10px;">' + escapeHtml(t('cameraDesc')) + '</div>',
+				(state.cameras.length > 0
+					? '  <div class="rc-camera-list">' + state.cameras.map(function (c, i) {
+						return '<div class="rc-camera-list-row">'
+							+ '<div class="rc-camera-list-info"><div class="rc-camera-list-name">' + escapeHtml(c.name) + '</div><div class="rc-camera-list-url">' + escapeHtml(c.url) + '</div></div>'
+							+ '<div class="rc-camera-list-acts">'
+							+ '<button type="button" class="rc-cv-btn" data-cam-rot-idx="' + i + '">' + c.rot + '&deg;</button>'
+							+ '<button type="button" class="rc-cv-btn" data-cam-del-idx="' + i + '" style="color:#fca5a5;">&times;</button>'
+							+ '</div></div>';
+					}).join('') + '</div>'
+					: ''),
+				'  <input type="text" id="rc-cam-name-input" class="rc-input" placeholder="' + escapeHtml(t('cameraNamePlaceholder')) + '" style="margin-bottom:8px;">',
+				'  <input type="text" id="rc-cam-url-input" class="rc-input" placeholder="' + escapeHtml(t('cameraUrlPlaceholder')) + '" style="margin-bottom:8px;">',
+				'  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;">',
+				'    <button type="button" id="rc-cam-use-pi" class="rc-cv-btn">' + escapeHtml(t('cameraUsePiDefault')) + '</button>',
+				'  </div>',
+				'  <div class="rc-section-label">' + escapeHtml(t('cameraRotate')) + '</div>',
+				'  <div class="rc-cam-rot-grid">',
+				'    <button type="button" class="rc-proto-btn' + (state.newCamRot === 0 ? ' active' : '') + '" data-camrot="0">0&deg;</button>',
+				'    <button type="button" class="rc-proto-btn' + (state.newCamRot === 90 ? ' active' : '') + '" data-camrot="90">90&deg;</button>',
+				'    <button type="button" class="rc-proto-btn' + (state.newCamRot === 180 ? ' active' : '') + '" data-camrot="180">180&deg;</button>',
+				'    <button type="button" class="rc-proto-btn' + (state.newCamRot === 270 ? ' active' : '') + '" data-camrot="270">270&deg;</button>',
+				'  </div>',
+				'  <button type="button" id="rc-cam-add-btn" class="rc-btn-primary">' + escapeHtml(t('cameraAdd')) + '</button>',
 				'</div>'
 			].join('\n');
 		} else {
@@ -4188,6 +4605,60 @@
 			mfxToggle.addEventListener('change', function (e) {
 				state.mfxMasterEnabled = !!e.target.checked;
 				sendCmd('/?cmd=mfxmaster&on=' + (state.mfxMasterEnabled ? '1' : '0'));
+			});
+		}
+
+		const camUsePi = document.getElementById('rc-cam-use-pi');
+		const camNameInput = document.getElementById('rc-cam-name-input');
+		const camUrlInput = document.getElementById('rc-cam-url-input');
+		if (camUsePi && camUrlInput) {
+			camUsePi.addEventListener('click', function () {
+				camUrlInput.value = '/camera/stream';
+				if (camNameInput && !camNameInput.value.trim()) camNameInput.value = 'Pi Kamera';
+			});
+		}
+		panel.querySelectorAll('[data-camrot]').forEach(function (btn) {
+			btn.addEventListener('click', function () {
+				state.newCamRot = parseInt(btn.getAttribute('data-camrot'), 10) || 0;
+				panel.querySelectorAll('[data-camrot]').forEach(function (b) {
+					b.classList.toggle('active', parseInt(b.getAttribute('data-camrot'), 10) === state.newCamRot);
+				});
+			});
+		});
+		panel.querySelectorAll('[data-cam-rot-idx]').forEach(function (btn) {
+			btn.addEventListener('click', function () {
+				const idx = parseInt(btn.getAttribute('data-cam-rot-idx'), 10);
+				if (state.cameras[idx]) {
+					const nextRot = (state.cameras[idx].rot + 90) % 360;
+					state.cameras[idx].rot = nextRot;
+					sendCmd('/?cmd=camerasettings&action=rotate&index=' + idx + '&rot=' + nextRot);
+					renderMorePane();
+				}
+			});
+		});
+		panel.querySelectorAll('[data-cam-del-idx]').forEach(function (btn) {
+			btn.addEventListener('click', function () {
+				const idx = parseInt(btn.getAttribute('data-cam-del-idx'), 10);
+				if (idx >= 0 && idx < state.cameras.length) {
+					state.cameras.splice(idx, 1);
+					sendCmd('/?cmd=camerasettings&action=delete&index=' + idx);
+					updateCameraButtonsVisibility();
+					renderLayoutControls();
+					renderMorePane();
+				}
+			});
+		});
+		const camAddBtn = document.getElementById('rc-cam-add-btn');
+		if (camAddBtn && camUrlInput) {
+			camAddBtn.addEventListener('click', function () {
+				const url = (camUrlInput.value || '').trim();
+				if (!url) return;
+				const name = (camNameInput && camNameInput.value.trim()) || ('Kamera ' + (state.cameras.length + 1));
+				state.cameras.push({ name: name, url: url, rot: state.newCamRot });
+				sendCmd('/?cmd=camerasettings&action=add&name=' + encodeURIComponent(name) + '&url=' + encodeURIComponent(url) + '&rot=' + state.newCamRot);
+				updateCameraButtonsVisibility();
+				renderLayoutControls();
+				renderMorePane();
 			});
 		}
 
@@ -4349,6 +4820,14 @@
 				}
 				if (typeof data.canPowerOff === 'boolean') {
 					state.canPowerOff = data.canPowerOff;
+				}
+				if (Array.isArray(data.cameras)) {
+					const nextSig = JSON.stringify(data.cameras);
+					if (nextSig !== getCamerasSignature()) {
+						state.cameras = data.cameras;
+						updateCameraButtonsVisibility();
+						renderLayoutControls();
+					}
 				}
 				if (typeof data.mfxMasterEnabled === 'boolean') {
 					state.mfxMasterEnabled = data.mfxMasterEnabled;
@@ -4768,6 +5247,7 @@
 				}
 			});
 		}
+		installThreeWayMenuHook();
 		observeNativeUpdates();
 		setUiMode(state.uiMode);
 

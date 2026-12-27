@@ -3779,3 +3779,353 @@ body.rc-modern-ui .rc-workspace {
 .rc-modal-box button.rc-btn-danger-solid:hover {
 	background: #b91c1c;
 }
+
+/* Dreiwegweichen-Popover direkt an der Weiche (blockiert keine anderen Buttons) */
+.rc-threeway-popover {
+	position: absolute;
+	top: 12px;
+	left: 12px;
+	z-index: 65;
+	width: min(280px, calc(100% - 24px));
+	background: rgba(15, 19, 28, 0.96);
+	border: 1px solid rgba(56, 189, 248, 0.55);
+	border-radius: var(--rc-radius);
+	padding: 10px 12px 12px;
+	box-shadow: 0 16px 40px rgba(0, 0, 0, 0.72);
+	backdrop-filter: blur(8px);
+	pointer-events: auto;
+}
+
+.rc-threeway-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	margin-bottom: 10px;
+}
+
+.rc-threeway-title {
+	font-size: 14px;
+	font-weight: 700;
+	color: var(--rc-text);
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+#rc-modern-app button.rc-threeway-close {
+	width: 28px;
+	height: 28px;
+	border-radius: 8px;
+	border: 1px solid var(--rc-border);
+	background: var(--rc-card-inner);
+	color: var(--rc-text-muted);
+	font-size: 16px;
+	line-height: 1;
+	cursor: pointer;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	flex-shrink: 0;
+}
+
+#rc-modern-app button.rc-threeway-close:hover {
+	color: var(--rc-text);
+	border-color: var(--rc-accent);
+}
+
+.rc-threeway-grid {
+	display: grid;
+	grid-template-columns: repeat(3, 1fr);
+	gap: 8px;
+}
+
+#rc-modern-app button.rc-threeway-btn {
+	width: 100%;
+	height: auto;
+	padding: 12px 6px;
+	border-radius: 10px;
+	border: 1px solid var(--rc-border);
+	background: var(--rc-card-inner);
+	color: var(--rc-text);
+	font-size: 12px;
+	font-weight: 700;
+	cursor: pointer;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: 5px;
+	transition: background 0.12s ease, border-color 0.12s ease, transform 0.08s ease;
+}
+
+#rc-modern-app button.rc-threeway-btn:hover {
+	border-color: var(--rc-accent);
+}
+
+#rc-modern-app button.rc-threeway-btn:active {
+	transform: scale(0.96);
+}
+
+#rc-modern-app button.rc-threeway-btn.active {
+	background: var(--rc-accent);
+	border-color: rgba(56, 189, 248, 0.7);
+	color: #ffffff;
+}
+
+.rc-threeway-arrow {
+	font-size: 20px;
+	line-height: 1;
+}
+
+/* Kamera-Ansicht & Bild-in-Bild (PiP) */
+.rc-camera-view {
+	display: none;
+	flex-direction: column;
+	flex: 1 1 auto;
+	min-height: 0;
+	gap: 8px;
+}
+
+.rc-camera-toolbar {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	flex-wrap: wrap;
+}
+
+.rc-camera-stage {
+	flex: 1 1 auto;
+	min-height: 220px;
+	background: #090a0d;
+	border: 1px solid var(--rc-border);
+	border-radius: var(--rc-radius);
+	position: relative;
+	overflow: hidden;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+}
+
+.rc-camera-stage img {
+	max-width: 100%;
+	max-height: 100%;
+	object-fit: contain;
+	display: block;
+	transition: transform 0.2s ease;
+}
+
+.rc-camera-status {
+	position: absolute;
+	inset: 0;
+	display: none;
+	align-items: center;
+	justify-content: center;
+	color: var(--rc-text-muted);
+	font-size: 13px;
+	text-align: center;
+	padding: 16px;
+	pointer-events: none;
+}
+
+.rc-camera-stage.rc-cam-err .rc-camera-status {
+	display: flex;
+}
+
+.rc-camera-pip {
+	position: absolute;
+	right: 12px;
+	bottom: 12px;
+	width: min(300px, 48%);
+	min-width: 180px;
+	background: #090a0d;
+	border: 1px solid rgba(56, 189, 248, 0.55);
+	border-radius: 10px;
+	overflow: hidden;
+	box-shadow: 0 12px 32px rgba(0, 0, 0, 0.75);
+	z-index: 55;
+	display: none;
+	flex-direction: column;
+}
+
+.rc-camera-pip.visible {
+	display: flex;
+}
+
+.rc-camera-pip-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 6px;
+	padding: 5px 8px;
+	background: rgba(15, 19, 28, 0.92);
+	border-bottom: 1px solid var(--rc-border);
+	font-size: 11px;
+	font-weight: 700;
+	color: var(--rc-text);
+}
+
+.rc-camera-pip-actions {
+	display: inline-flex;
+	gap: 4px;
+}
+
+#rc-modern-app button.rc-camera-pip-btn {
+	width: 22px;
+	height: 22px;
+	border-radius: 5px;
+	border: 1px solid var(--rc-border);
+	background: var(--rc-card-inner);
+	color: var(--rc-text-muted);
+	font-size: 12px;
+	line-height: 1;
+	cursor: pointer;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+}
+
+#rc-modern-app button.rc-camera-pip-btn:hover {
+	color: #ffffff;
+	border-color: var(--rc-accent);
+}
+
+.rc-camera-pip-body {
+	width: 100%;
+	aspect-ratio: 4 / 3;
+	background: #050608;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	overflow: hidden;
+	position: relative;
+}
+
+.rc-camera-pip-body img {
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+	display: block;
+}
+
+.rc-cam-rot-grid {
+	display: grid;
+	grid-template-columns: repeat(4, 1fr);
+	gap: 6px;
+	margin-top: 8px;
+	margin-bottom: 10px;
+}
+
+.rc-camera-grid {
+	flex: 1 1 auto;
+	min-height: 0;
+	overflow-y: auto;
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+	gap: 10px;
+	align-content: start;
+}
+
+.rc-camera-tile {
+	background: #090a0d;
+	border: 1px solid var(--rc-border);
+	border-radius: var(--rc-radius-sm);
+	overflow: hidden;
+	cursor: pointer;
+	position: relative;
+	aspect-ratio: 4 / 3;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	transition: border-color 0.15s ease;
+}
+
+.rc-camera-tile:hover {
+	border-color: var(--rc-accent);
+}
+
+.rc-camera-tile img {
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+	display: block;
+}
+
+.rc-camera-tile-label {
+	position: absolute;
+	left: 8px;
+	top: 8px;
+	padding: 3px 8px;
+	border-radius: 6px;
+	background: rgba(9, 10, 13, 0.78);
+	border: 1px solid rgba(255, 255, 255, 0.14);
+	color: #f8fafc;
+	font-size: 12px;
+	font-weight: 700;
+	pointer-events: none;
+}
+
+.rc-camera-tile-err {
+	position: absolute;
+	inset: 0;
+	display: none;
+	align-items: center;
+	justify-content: center;
+	color: var(--rc-text-muted);
+	font-size: 12px;
+	padding: 12px;
+	text-align: center;
+	pointer-events: none;
+}
+
+.rc-camera-tile.rc-cam-err .rc-camera-tile-err {
+	display: flex;
+}
+
+.rc-camera-list {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	margin-bottom: 12px;
+}
+
+.rc-camera-list-row {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	padding: 9px 10px;
+	border-radius: 8px;
+	background: var(--rc-card-inner);
+	border: 1px solid var(--rc-border);
+}
+
+.rc-camera-list-info {
+	min-width: 0;
+	flex: 1 1 auto;
+}
+
+.rc-camera-list-name {
+	font-size: 13px;
+	font-weight: 700;
+	color: var(--rc-text);
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.rc-camera-list-url {
+	font-size: 11px;
+	font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+	color: var(--rc-text-muted);
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.rc-camera-list-acts {
+	display: inline-flex;
+	gap: 6px;
+	flex-shrink: 0;
+}

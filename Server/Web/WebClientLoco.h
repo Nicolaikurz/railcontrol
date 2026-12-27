@@ -62,6 +62,7 @@ namespace Server { namespace Web
 			void HandleMfxMaster(const std::map<std::string,std::string>& arguments);
 			void HandleTrackProtocols(const std::map<std::string,std::string>& arguments);
 			void HandleUiLanguage(const std::map<std::string,std::string>& arguments);
+			void HandleCameraSettings(const std::map<std::string,std::string>& arguments);
 			void HandleLocoDiscover(const std::map<std::string,std::string>& arguments);
 			void HandleUiStatus(const std::map<std::string, std::string>& arguments);
 

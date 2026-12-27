@@ -91,6 +91,7 @@ namespace Server { namespace Web
 		commands.Add("mfxmaster", [this](const Arguments& arguments) { HandleMfxMaster(arguments); });
 		commands.Add("trackprotocols", [this](const Arguments& arguments) { HandleTrackProtocols(arguments); });
 		commands.Add("uilanguage", [this](const Arguments& arguments) { HandleUiLanguage(arguments); });
+		commands.Add("camerasettings", [this](const Arguments& arguments) { HandleCameraSettings(arguments); });
 		commands.Add("locodiscover", [this](const Arguments& arguments) { HandleLocoDiscover(arguments); });
 		commands.Add("uistatus", [this](const Arguments& arguments) { HandleUiStatus(arguments); });
 	}
@@ -287,6 +288,133 @@ namespace Server { namespace Web
 		std::mutex activeClientsMutex;
 		std::map<std::string, ActiveClientSelection> activeClients;
 
+		struct CameraConfigEntry
+		{
+			std::string name;
+			std::string url;
+			int rot = 0;
+		};
+
+		std::mutex cameraConfigMutex;
+		bool cameraConfigLoaded = false;
+		std::vector<CameraConfigEntry> cameraConfigs;
+
+		std::string GetCameraConfigPath()
+		{
+			const char* xdg = std::getenv("XDG_CONFIG_HOME");
+			if (xdg != nullptr && xdg[0] != '\0')
+			{
+				return std::string(xdg) + "/railcontrol/camera.conf";
+			}
+			const char* home = std::getenv("HOME");
+			if (home != nullptr && home[0] != '\0')
+			{
+				return std::string(home) + "/.config/railcontrol/camera.conf";
+			}
+			return "camera.conf";
+		}
+
+		bool IsSafeCameraUrl(const std::string& url)
+		{
+			if (url.empty() || url.size() > 512)
+			{
+				return false;
+			}
+			if (url.find('\r') != std::string::npos || url.find('\n') != std::string::npos || url.find('\t') != std::string::npos)
+			{
+				return false;
+			}
+			return url[0] == '/' || url.rfind("http://", 0) == 0 || url.rfind("https://", 0) == 0;
+		}
+
+		std::string SanitizeCameraName(const std::string& raw, const size_t fallbackIndex)
+		{
+			std::string out;
+			for (char c : raw)
+			{
+				if (c == '\r' || c == '\n' || c == '\t') continue;
+				out.push_back(c);
+				if (out.size() >= 48) break;
+			}
+			while (!out.empty() && out.front() == ' ') out.erase(out.begin());
+			while (!out.empty() && out.back() == ' ') out.pop_back();
+			if (out.empty())
+			{
+				return "Kamera " + std::to_string(fallbackIndex);
+			}
+			return out;
+		}
+
+		void LoadCameraConfigLocked()
+		{
+			if (cameraConfigLoaded)
+			{
+				return;
+			}
+			cameraConfigLoaded = true;
+			std::ifstream in(GetCameraConfigPath());
+			if (!in.is_open())
+			{
+				return;
+			}
+			std::string line;
+			std::string legacyUrl;
+			int legacyRot = 0;
+			while (std::getline(in, line))
+			{
+				if (line.rfind("cam=", 0) == 0)
+				{
+					const std::string rest = line.substr(4);
+					const size_t t1 = rest.find('\t');
+					const size_t t2 = (t1 != std::string::npos) ? rest.find('\t', t1 + 1) : std::string::npos;
+					if (t1 != std::string::npos && t2 != std::string::npos)
+					{
+						const int r = std::atoi(rest.substr(0, t1).c_str());
+						const std::string url = rest.substr(t1 + 1, t2 - t1 - 1);
+						const std::string name = rest.substr(t2 + 1);
+						if (IsSafeCameraUrl(url))
+						{
+							CameraConfigEntry e;
+							e.rot = (r == 90 || r == 180 || r == 270) ? r : 0;
+							e.url = url;
+							e.name = SanitizeCameraName(name, cameraConfigs.size() + 1);
+							cameraConfigs.push_back(e);
+						}
+					}
+				}
+				else if (line.rfind("url=", 0) == 0)
+				{
+					legacyUrl = line.substr(4);
+				}
+				else if (line.rfind("rot=", 0) == 0)
+				{
+					const int r = std::atoi(line.substr(4).c_str());
+					legacyRot = (r == 90 || r == 180 || r == 270) ? r : 0;
+				}
+			}
+			if (cameraConfigs.empty() && IsSafeCameraUrl(legacyUrl))
+			{
+				CameraConfigEntry e;
+				e.name = "Kamera 1";
+				e.url = legacyUrl;
+				e.rot = legacyRot;
+				cameraConfigs.push_back(e);
+			}
+		}
+
+		void SaveCameraConfigLocked()
+		{
+			std::ofstream out(GetCameraConfigPath(), std::ios::trunc);
+			if (!out.is_open())
+			{
+				return;
+			}
+			for (const auto& cam : cameraConfigs)
+			{
+				out << "cam=" << cam.rot << "\t" << cam.url << "\t" << cam.name << "\n";
+			}
+		}
+
 		std::string GetPrimaryLanIp()
 		{
 #ifdef __linux__
@@ -353,12 +481,27 @@ namespace Server { namespace Web
 		const Manager::DiscoveredLocoData discovered = manager.GetDiscoveredLoco();
 		const string discoveredProto = (discovered.protocol == ProtocolDCC ? "DCC" : (discovered.protocol == ProtocolMM ? "MM" : (discovered.protocol == ProtocolMFX ? "mfx" : "")));
 		const string lanIp = GetPrimaryLanIp();
+		std::vector<CameraConfigEntry> curCameras;
+		{
+			std::lock_guard<std::mutex> lock(cameraConfigMutex);
+			LoadCameraConfigLocked();
+			curCameras = cameraConfigs;
+		}
 		std::ostringstream json;
 		json.imbue(std::locale::classic());
 		json << "{\"booster\":" << (manager.Booster() == BoosterStateGo ? "true" : "false")
 			<< ",\"language\":\"" << langCode << "\""
 			<< ",\"lanIp\":\"" << EscapeJsonString(lanIp) << "\""
 			<< ",\"canPowerOff\":" << (isHostPowerOffAllowed() ? "true" : "false")
+			<< ",\"cameras\":[";
+		for (size_t i = 0; i < curCameras.size(); ++i)
+		{
+			if (i > 0) json << ",";
+			json << "{\"name\":\"" << EscapeJsonString(curCameras[i].name) << "\""
+				<< ",\"url\":\"" << EscapeJsonString(curCameras[i].url) << "\""
+				<< ",\"rot\":" << curCameras[i].rot << "}";
+		}
+		json << "]"
 			<< ",\"mfxMasterEnabled\":" << (manager.GetMfxMasterEnabled() ? "true" : "false")
 			<< ",\"trackProtocols\":" << static_cast<unsigned int>(manager.GetTrackProtocols())
 			<< ",\"telemetry\":{"
@@ -1065,6 +1208,51 @@ namespace Server { namespace Web
 		const string matchKey = Utils::Utils::GetStringMapEntry(arguments, "matchkey");
 		manager.LocoCacheDelete(controlId, matchKey);
 		HandleLocoList();
+	}
+
+	void WebClientLoco::HandleCameraSettings(const map<string, string>& arguments)
+	{
+		const string action = Utils::Utils::GetStringMapEntry(arguments, "action", "add");
+		std::lock_guard<std::mutex> lock(cameraConfigMutex);
+		LoadCameraConfigLocked();
+		if (action == "clear")
+		{
+			cameraConfigs.clear();
+		}
+		else if (action == "delete")
+		{
+			const int idx = Utils::Utils::GetIntegerMapEntry(arguments, "index", -1);
+			if (idx >= 0 && static_cast<size_t>(idx) < cameraConfigs.size())
+			{
+				cameraConfigs.erase(cameraConfigs.begin() + idx);
+			}
+		}
+		else if (action == "rotate")
+		{
+			const int idx = Utils::Utils::GetIntegerMapEntry(arguments, "index", -1);
+			const int r = Utils::Utils::GetIntegerMapEntry(arguments, "rot", 0);
+			if (idx >= 0 && static_cast<size_t>(idx) < cameraConfigs.size())
+			{
+				cameraConfigs[static_cast<size_t>(idx)].rot = (r == 90 || r == 180 || r == 270) ? r : 0;
+			}
+		}
+		else
+		{
+			std::string url = Utils::Utils::GetStringMapEntry(arguments, "url");
+			while (!url.empty() && (url.front() == ' ' || url.front() == '\t')) url.erase(url.begin());
+			while (!url.empty() && (url.back() == ' ' || url.back() == '\t')) url.pop_back();
+			if (IsSafeCameraUrl(url) && cameraConfigs.size() < 12)
+			{
+				const int r = Utils::Utils::GetIntegerMapEntry(arguments, "rot", 0);
+				CameraConfigEntry entry;
+				entry.url = url;
+				entry.rot = (r == 90 || r == 180 || r == 270) ? r : 0;
+				entry.name = SanitizeCameraName(Utils::Utils::GetStringMapEntry(arguments, "name"), cameraConfigs.size() + 1);
+				cameraConfigs.push_back(entry);
+			}
+		}
+		SaveCameraConfigLocked();
+		client.ReplyHtmlWithHeaderAndParagraph("OK");
 	}
 
 	void WebClientLoco::HandleLocoSelector(const map<string,string>& arguments)

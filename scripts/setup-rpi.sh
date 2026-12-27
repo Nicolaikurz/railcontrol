@@ -147,6 +147,11 @@ if [ "${SETUP_CADDY}" -eq 1 ]; then
 		apt-get install -y -qq caddy
 		cat > /etc/caddy/Caddyfile <<'EOF'
 :80 {
+	handle_path /camera/* {
+		reverse_proxy 127.0.0.1:8085 {
+			flush_interval -1
+		}
+	}
 	reverse_proxy 127.0.0.1:8082 {
 		# Server-Sent Events (SSE) fuer RailControl ohne Pufferung durchleiten
 		flush_interval -1
@@ -164,6 +169,14 @@ server {
 	listen [::]:80 default_server;
 	server_name _;
 	client_max_body_size 16m;
+
+	location /camera/ {
+		proxy_pass http://127.0.0.1:8085/;
+		proxy_http_version 1.1;
+		proxy_buffering off;
+		proxy_cache off;
+		proxy_read_timeout 3600s;
+	}
 
 	location / {
 		proxy_pass http://127.0.0.1:8082;
