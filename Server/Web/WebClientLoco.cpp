@@ -570,6 +570,7 @@ namespace Server { namespace Web
 				<< ",\"reducedSpeed\":" << loco.GetReducedSpeed()
 				<< ",\"creepingSpeed\":" << loco.GetCreepingSpeed()
 				<< ",\"orientation\":" << (loco.GetOrientation() == OrientationRight ? 1 : 0)
+				<< ",\"propulsion\":" << static_cast<unsigned int>(loco.GetPropulsion())
 				<< ",\"hasImage\":" << (!isMultipleUnit && !loco.GetImage().empty() ? "true" : "false")
 				<< ",\"functions\":[";
 			const vector<DataModel::LocoFunctionEntry> funcs = loco.GetFunctionStates();

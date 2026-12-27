@@ -3122,10 +3122,122 @@
 		}
 	}
 
+	function getLocoPictogramSvg(loco) {
+		if (!loco) return '';
+		// Mehrfachtraktion: zwei gekuppelte Loks
+		if (loco.isMultipleUnit) {
+			return '<svg class="rc-loco-picto" viewBox="0 0 64 30" fill="currentColor" aria-hidden="true">'
+				+ '<rect x="3" y="10" width="24" height="12" rx="2.5"/>'
+				+ '<rect x="37" y="10" width="24" height="12" rx="2.5"/>'
+				+ '<rect x="27" y="16" width="10" height="2.5" rx="1"/>'
+				+ '<rect x="7" y="13" width="6" height="4" rx="0.8" fill="#0f131c"/>'
+				+ '<rect x="51" y="13" width="6" height="4" rx="0.8" fill="#0f131c"/>'
+				+ '<circle cx="10" cy="24.5" r="2.3"/><circle cx="20" cy="24.5" r="2.3"/>'
+				+ '<circle cx="44" cy="24.5" r="2.3"/><circle cx="54" cy="24.5" r="2.3"/>'
+				+ '<rect x="2" y="27.2" width="60" height="1.4" rx="0.7" opacity="0.45"/>'
+				+ '</svg>';
+		}
+		const p = loco.propulsion || 0;
+		// Bitmaske: 0x01 Steam, 0x02 Diesel, 0x04 Gas, 0x08 Electric, 0x10 Hydrogen, 0x20 Accu, 0x80 Other
+		const bitCount = (p & 1) + ((p >> 1) & 1) + ((p >> 2) & 1) + ((p >> 3) & 1) + ((p >> 4) & 1) + ((p >> 5) & 1);
+		const isHybrid = (bitCount >= 2);
+		const isSteam = !isHybrid && ((p & 0x01) !== 0);
+		const isDiesel = !isHybrid && ((p & 0x02) !== 0);
+		const isElectric = !isHybrid && ((p & 0x08) !== 0);
+		const isHydrogenOrAccu = !isHybrid && ((p & 0x34) !== 0);
+
+		// Dampflok: Kessel, Schornstein, Dampfdom, Fuehrerhaus, grosse Treibraeder
+		if (isSteam) {
+			return '<svg class="rc-loco-picto" viewBox="0 0 64 30" fill="currentColor" aria-hidden="true">'
+				+ '<rect x="12" y="4" width="4" height="7" rx="1"/>'
+				+ '<rect x="11" y="3" width="6" height="2" rx="0.8"/>'
+				+ '<path d="M23 11a4 4 0 0 1 8 0z"/>'
+				+ '<rect x="10" y="11" width="28" height="10" rx="2.5"/>'
+				+ '<path d="M38 6h14a2 2 0 0 1 2 2v13H38z"/>'
+				+ '<rect x="42" y="9" width="7" height="5" rx="1" fill="#0f131c"/>'
+				+ '<path d="M6 21l4-4v4z"/>'
+				+ '<rect x="8" y="20.5" width="48" height="2.2" rx="1"/>'
+				+ '<circle cx="14" cy="24.8" r="2.2"/>'
+				+ '<circle cx="24" cy="24.2" r="3.1"/><circle cx="33" cy="24.2" r="3.1"/><circle cx="42" cy="24.2" r="3.1"/>'
+				+ '<circle cx="50" cy="24.8" r="2.2"/>'
+				+ '<rect x="4" y="27.6" width="56" height="1.3" rx="0.6" opacity="0.45"/>'
+				+ '</svg>';
+		}
+
+		// Hybrid / Zweikraft (z. B. BR 248 Dual-Mode): moderner Lokkasten + Stromabnehmer + Blitz-Symbol
+		if (isHybrid) {
+			return '<svg class="rc-loco-picto" viewBox="0 0 64 30" fill="currentColor" aria-hidden="true">'
+				+ '<path d="M22 9l6-5h8l-4 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>'
+				+ '<line x1="25" y1="3.6" x2="39" y2="3.6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>'
+				+ '<path d="M12 9h40l4 5v8H8v-8z"/>'
+				+ '<path d="M13 12h6v4h-8z" fill="#0f131c"/>'
+				+ '<path d="M51 12h-6v4h8z" fill="#0f131c"/>'
+				+ '<path d="M32 11.2l-3.2 4.8h2.5l-1.1 4.2 3.8-5.2h-2.5z" fill="#38bdf8"/>'
+				+ '<circle cx="17" cy="24.5" r="2.5"/><circle cx="25" cy="24.5" r="2.5"/>'
+				+ '<circle cx="39" cy="24.5" r="2.5"/><circle cx="47" cy="24.5" r="2.5"/>'
+				+ '<rect x="4" y="27.4" width="56" height="1.4" rx="0.7" opacity="0.45"/>'
+				+ '</svg>';
+		}
+
+		// Elektrolok: moderner Lokkasten mit Einholm-Stromabnehmer
+		if (isElectric) {
+			return '<svg class="rc-loco-picto" viewBox="0 0 64 30" fill="currentColor" aria-hidden="true">'
+				+ '<path d="M24 9l7-5h6l-4 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>'
+				+ '<line x1="26" y1="3.6" x2="38" y2="3.6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>'
+				+ '<path d="M12 9h40l4 5v8H8v-8z"/>'
+				+ '<path d="M13 12h6v4h-8z" fill="#0f131c"/>'
+				+ '<path d="M51 12h-6v4h8z" fill="#0f131c"/>'
+				+ '<rect x="24" y="13" width="16" height="2.2" rx="1" fill="#0f131c" opacity="0.65"/>'
+				+ '<circle cx="17" cy="24.5" r="2.5"/><circle cx="25" cy="24.5" r="2.5"/>'
+				+ '<circle cx="39" cy="24.5" r="2.5"/><circle cx="47" cy="24.5" r="2.5"/>'
+				+ '<rect x="4" y="27.4" width="56" height="1.4" rx="0.7" opacity="0.45"/>'
+				+ '</svg>';
+		}
+
+		// Diesellok: flache Dachlinie ohne Pantograph, Lueftergitter & Dachaufbau
+		if (isDiesel) {
+			return '<svg class="rc-loco-picto" viewBox="0 0 64 30" fill="currentColor" aria-hidden="true">'
+				+ '<path d="M11 10h42c2.5 0 4 2 4 4.5V22H7v-7.5C7 12 8.5 10 11 10z"/>'
+				+ '<rect x="10" y="12.5" width="7" height="4" rx="1" fill="#0f131c"/>'
+				+ '<rect x="47" y="12.5" width="7" height="4" rx="1" fill="#0f131c"/>'
+				+ '<rect x="21" y="12.5" width="22" height="1.8" rx="0.8" fill="#0f131c" opacity="0.75"/>'
+				+ '<rect x="21" y="15.8" width="22" height="1.8" rx="0.8" fill="#0f131c" opacity="0.75"/>'
+				+ '<rect x="25" y="8" width="14" height="2.2" rx="1"/>'
+				+ '<circle cx="16" cy="24.5" r="2.5"/><circle cx="24" cy="24.5" r="2.5"/>'
+				+ '<circle cx="40" cy="24.5" r="2.5"/><circle cx="48" cy="24.5" r="2.5"/>'
+				+ '<rect x="4" y="27.4" width="56" height="1.4" rx="0.7" opacity="0.45"/>'
+				+ '</svg>';
+		}
+
+		// Akku / Wasserstoff / Gas: moderne Lok ohne Stromabnehmer mit Energiesymbol
+		if (isHydrogenOrAccu) {
+			return '<svg class="rc-loco-picto" viewBox="0 0 64 30" fill="currentColor" aria-hidden="true">'
+				+ '<path d="M12 10h40l4 4.5V22H8v-7.5z"/>'
+				+ '<path d="M13 12.5h6v4h-8z" fill="#0f131c"/>'
+				+ '<path d="M51 12.5h-6v4h8z" fill="#0f131c"/>'
+				+ '<rect x="25" y="12.5" width="13" height="6" rx="1.2" fill="#0f131c"/>'
+				+ '<rect x="38.5" y="14.2" width="1.8" height="2.6" rx="0.5" fill="#0f131c"/>'
+				+ '<rect x="27" y="14" width="9" height="3" rx="0.6" fill="#4ade80"/>'
+				+ '<circle cx="17" cy="24.5" r="2.5"/><circle cx="25" cy="24.5" r="2.5"/>'
+				+ '<circle cx="39" cy="24.5" r="2.5"/><circle cx="47" cy="24.5" r="2.5"/>'
+				+ '<rect x="4" y="27.4" width="56" height="1.4" rx="0.7" opacity="0.45"/>'
+				+ '</svg>';
+		}
+
+		// Unbekannt / Standard: neutrale Lok-Silhouette ohne Stromabnehmer
+		return '<svg class="rc-loco-picto" viewBox="0 0 64 30" fill="currentColor" aria-hidden="true">'
+			+ '<path d="M12 10h40l4 4.5V22H8v-7.5z"/>'
+			+ '<path d="M13 12.5h6v4h-8z" fill="#0f131c"/>'
+			+ '<path d="M51 12.5h-6v4h8z" fill="#0f131c"/>'
+			+ '<circle cx="17" cy="24.5" r="2.5"/><circle cx="25" cy="24.5" r="2.5"/>'
+			+ '<circle cx="39" cy="24.5" r="2.5"/><circle cx="47" cy="24.5" r="2.5"/>'
+			+ '<rect x="4" y="27.4" width="56" height="1.4" rx="0.7" opacity="0.45"/>'
+			+ '</svg>';
+	}
+
 	function buildLocoPickerCardsHtml(slotName, filterText) {
 		const slot = state.slots[slotName];
 		const isDesk = isDesktopOrTablet();
-		const fallbackSvg = getLegacyMenuIcon('locolist', 'loco');
 		const q = (filterText || '').trim().toLowerCase();
 		const list = state.locos.filter(function (l) {
 			if (!q) return true;
@@ -3153,7 +3265,7 @@
 
 			const mediaHtml = l.hasImage
 				? '<img src="/images/locos/' + l.id + '/" alt="' + escapeHtml(l.name) + '" loading="lazy">'
-				: '<span class="rc-lp-placeholder">' + fallbackSvg + '</span>';
+				: '<span class="rc-lp-placeholder">' + getLocoPictogramSvg(l) + '</span>';
 
 			return [
 				'<button type="button" class="rc-lp-card' + (isCurrent ? ' active' : '') + (remoteCnt > 0 ? ' remote-active' : '') + '" data-pick-loco="' + l.id + '">',
