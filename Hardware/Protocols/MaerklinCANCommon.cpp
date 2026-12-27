@@ -330,6 +330,14 @@ namespace Hardware { namespace Protocols
 				logger->Info("mfx Discovery uebersprungen (Passiv-/Slave-Modus aktiv)");
 				return;
 			}
+			// Neuanmeldezaehler gezielt auf einen frischen Wert springen lassen, damit auch
+			// "haengende" mfx-Decoder (mit alter Session) sich garantiert neu anmelden.
+			// Bereits gespeicherte mfx-Loks werden ueber ihre mfxUid wiedererkannt und behalten Name/Bild/Funktionen.
+			pendingMfxBindings.clear();
+			mfxCounter = static_cast<MfxCounter>(((static_cast<uint32_t>(time(nullptr)) ^ (static_cast<uint32_t>(mfxCounter) + 37u)) & 0x7FFFu) + 1u);
+			IncrementMfxCounter();
+			logger->Info("mfx Neuanmeldezaehler erhoeht ({0}) -> erzwinge mfx-Neuanmeldung", static_cast<unsigned int>(mfxCounter));
+			Utils::Utils::SleepForMilliseconds(250);
 			mfxDiscoveryFoundNew = false;
 			mfxDiscoveryBurstActive = true;
 			SendMfxDiscovery();
