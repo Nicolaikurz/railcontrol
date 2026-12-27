@@ -1355,9 +1355,12 @@ body.rc-modern-ui #infobox .infoboxerror {
 .rc-func-btn .rc-func-head {
 	display: flex;
 	align-items: center;
-	gap: 6px;
+	gap: 5px;
+	min-width: 0;
+	width: 100%;
 	font-size: 13px;
 	font-weight: 700;
+	white-space: nowrap;
 }
 
 .rc-func-icon {
@@ -1806,7 +1809,7 @@ body.rc-modern-ui .rc-layout-host:not(.build-active) .layout_item[id^="r_"] {
 
 .rc-actions-grid {
 	display: grid;
-	grid-template-columns: repeat(2, 1fr);
+	grid-template-columns: repeat(2, minmax(0, 1fr));
 	gap: 8px;
 }
 
@@ -2500,6 +2503,7 @@ body.rc-modern-ui .rc-main {
 	overflow: hidden;
 	display: flex;
 	flex-direction: column;
+	padding-bottom: calc(var(--rc-bottom-bar-h) + env(safe-area-inset-bottom, 0px) + 8px) !important;
 }
 
 body.rc-modern-ui .rc-workspace {
@@ -3152,8 +3156,8 @@ body.rc-modern-ui .rc-workspace {
 }
 
 .rc-legacy-ico {
-	width: 20px;
-	height: 20px;
+	width: 18px;
+	height: 18px;
 	flex-shrink: 0;
 }
 
@@ -3161,6 +3165,7 @@ body.rc-modern-ui .rc-workspace {
 	display: inline-flex;
 	align-items: center;
 	gap: 6px;
+	min-width: 0;
 }
 
 .rc-actions-grid button.rc-btn-secondary,
@@ -3171,12 +3176,33 @@ body.rc-modern-ui .rc-workspace {
 	display: inline-flex;
 	align-items: center;
 	gap: 7px;
+	min-width: 0;
+}
+
+.rc-actions-grid button.rc-btn-secondary {
+	justify-content: flex-start;
+	text-align: left;
+	padding: 10px 10px;
+	font-size: 13px;
+}
+
+.rc-actions-grid button.rc-btn-secondary > span,
+#rc-modern-app button.rc-btn-secondary > span,
+#rc-modern-app button.rc-btn-primary > span {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
 }
 
 #rc-modern-app button.rc-btn-primary,
 #rc-modern-app button.rc-stop-btn,
 #rc-modern-app button.rc-go-btn {
 	justify-content: center;
+}
+
+#rc-modern-app button.rc-go-btn {
+	gap: 2px;
 }
 
 .rc-sb-sig-legacy {
@@ -3247,10 +3273,10 @@ body.rc-modern-ui .rc-workspace {
 	-webkit-overflow-scrolling: touch;
 	overscroll-behavior: contain;
 	align-content: start;
-	padding-right: 4px;
-	padding-bottom: 56px;
+	padding-right: 4px !important;
+	padding-bottom: 12px !important;
 	scrollbar-width: thin;
-	scrollbar-color: rgba(148, 163, 184, 0.45) transparent;
+	scrollbar-color: rgba(148, 163, 184, 0.5) transparent;
 }
 
 .rc-lp-grid-inline::-webkit-scrollbar {
