@@ -224,6 +224,10 @@ namespace Hardware
 			{
 			}
 
+			virtual void DeleteCachedLoco(__attribute__((unused)) const std::string& matchKey)
+			{
+			}
+
 			virtual const std::map<std::string,Hardware::AccessoryCacheEntry>& GetAccessoryDatabase() const
 			{
 				return emptyAccessoryDatabase;

@@ -740,6 +740,15 @@ namespace Hardware
 		return instance->GetLocoByMatchKey(match);
 	}
 
+	void HardwareHandler::DeleteCachedLoco(const std::string& matchKey)
+	{
+		if (!instance)
+		{
+			return;
+		}
+		instance->DeleteCachedLoco(matchKey);
+	}
+
 	void HardwareHandler::AddUnmatchedMultipleUnits(std::map<std::string,DataModel::LocoConfig>& list) const
 	{
 		if (!instance)

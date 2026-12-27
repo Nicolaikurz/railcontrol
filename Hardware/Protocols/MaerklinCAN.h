@@ -174,6 +174,18 @@ namespace Hardware { namespace Protocols
 				locoCache.SetLocoId(locoId, matchKey);
 			}
 
+			void DeleteCachedLoco(const std::string& matchKey) override
+			{
+				if (matchKey.empty())
+				{
+					locoCache.Clear();
+				}
+				else
+				{
+					locoCache.Delete(matchKey);
+				}
+			}
+
 		protected:
 			inline MaerklinCAN(const HardwareParams* params,
 				const std::string& fullName,

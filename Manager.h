@@ -146,6 +146,8 @@ class Manager
 			return LocoDelete(locoId, result);
 		}
 
+		void LocoCacheDelete(const ControlID controlId, const std::string& matchKey);
+
 		bool LocoProtocolAddress(const LocoID locoID, ControlID& controlID, Protocol& protocol, Address& address) const;
 
 		void LocoSpeed(const ControlType controlType,

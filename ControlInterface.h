@@ -420,6 +420,10 @@ class ControlInterface
 		{
 		}
 
+		virtual void DeleteCachedLoco(__attribute__((unused)) const std::string& matchKey)
+		{
+		}
+
 		virtual std::map<std::string,DataModel::LocoConfig> GetUnmatchedLocos(__attribute__((unused)) const std::string& matchKey) const
 		{
 			std::map<std::string,DataModel::LocoConfig> out;

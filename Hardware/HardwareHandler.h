@@ -193,6 +193,7 @@ namespace Hardware
 				const DataModel::LayoutItem::LayoutPosition posz) override;
 
 			void AddUnmatchedLocos(std::map<std::string,DataModel::LocoConfig>& list) const override;
+			void DeleteCachedLoco(const std::string& matchKey) override;
 			std::map<std::string,DataModel::LocoConfig> GetUnmatchedLocos(const std::string& matchKey) const override;
 			DataModel::LocoConfig GetLocoByMatchKey(const std::string& match) const override;
 

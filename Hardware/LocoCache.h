@@ -259,6 +259,11 @@ namespace Hardware
 
 			LocoID Delete(const std::string& matchKey);
 
+			inline void Clear()
+			{
+				entries.clear();
+			}
+
 			inline const LocoCacheEntry Get(const std::string& matchKey) const
 			{
 				return entries.count(matchKey) == 0 ? LocoCacheEntry(controlId) : entries.at(matchKey);

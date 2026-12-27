@@ -74,6 +74,7 @@ namespace Server { namespace Web
 		commands.Add("locolist", [this](const Arguments&) { HandleLocoList(); });
 		commands.Add("locoaskdelete", [this](const Arguments& arguments) { HandleLocoAskDelete(arguments); });
 		commands.Add("locodelete", [this](const Arguments& arguments) { HandleLocoDelete(arguments); });
+		commands.Add("lococachedelete", [this](const Arguments& arguments) { HandleLocoCacheDelete(arguments); });
 		commands.Add("locorelease", [this](const Arguments& arguments) { HandleLocoRelease(arguments); });
 		commands.Add("locoaddtimetable", [this](const Arguments& arguments) { HandleLocoAddTimeTable(arguments); });
 		commands.Add("locoselector", [this](const Arguments& arguments) { HandleLocoSelector(arguments); });
@@ -916,7 +917,7 @@ namespace Server { namespace Web
 				locoArgument["control"] = to_string(locoConfig.GetControlID());
 				locoArgument["matchkey"] = locoConfig.GetMatchKey();
 				row.AddChildTag(HtmlTag("td").AddChildTag(HtmlTagButtonPopupWide(Languages::TextImport, "locoedit_0", locoArgument, "locolist")));
-				row.AddChildTag(HtmlTag("td").AddContent("&nbsp;"));
+				row.AddChildTag(HtmlTag("td").AddChildTag(HtmlTagButtonPopupWide(Languages::TextDelete, "lococachedelete", locoArgument, "locolist")));
 				row.AddChildTag(HtmlTag("td").AddContent("&nbsp;"));
 			}
 			else
@@ -989,6 +990,14 @@ namespace Server { namespace Web
 		}
 
 		client.ReplyResponse(WebClientReply::ResponseInfo, Languages::TextLocoDeleted, name);
+	}
+
+	void WebClientLoco::HandleLocoCacheDelete(const map<string, string>& arguments)
+	{
+		const ControlID controlId = Utils::Utils::GetIntegerMapEntry(arguments, "control", ControlIdNone);
+		const string matchKey = Utils::Utils::GetStringMapEntry(arguments, "matchkey");
+		manager.LocoCacheDelete(controlId, matchKey);
+		HandleLocoList();
 	}
 
 	void WebClientLoco::HandleLocoSelector(const map<string,string>& arguments)

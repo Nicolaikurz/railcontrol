@@ -892,6 +892,27 @@ const LocoConfig Manager::GetLocoOfConfigByMatchKey(const ControlID controlId, c
 	return control->GetLocoByMatchKey(matchKey);
 }
 
+void Manager::LocoCacheDelete(const ControlID controlId, const string& matchKey)
+{
+	std::lock_guard<std::mutex> guard(controlMutex);
+	if (controlId == ControlIdNone)
+	{
+		for (auto& entry : controls)
+		{
+			if (entry.second)
+			{
+				entry.second->DeleteCachedLoco(matchKey);
+			}
+		}
+		return;
+	}
+	auto it = controls.find(controlId);
+	if (it != controls.end() && it->second)
+	{
+		it->second->DeleteCachedLoco(matchKey);
+	}
+}
+
 Loco* Manager::GetLocoByMatchKey(const ControlID controlId, const string& matchKey) const
 {
 	std::lock_guard<std::mutex> guard(locoMutex);
