@@ -483,10 +483,12 @@ namespace Server { namespace Web
 
 	void WebClient::DeliverFile(const string& virtualFile)
 	{
+		const size_t queryPos = virtualFile.find('?');
+		const string cleanFile = (queryPos == string::npos) ? virtualFile : virtualFile.substr(0, queryPos);
 		string realFile;
 		FILE* filePointer = nullptr;
 #ifdef HTML_DATA_PATH
-		realFile = string(HTML_DATA_PATH) + virtualFile;
+		realFile = string(HTML_DATA_PATH) + cleanFile;
 		filePointer = fopen(realFile.c_str(), "r");
 		if (!filePointer)
 #endif
@@ -494,19 +496,19 @@ namespace Server { namespace Web
 			char workingDir[128];
 			if (getcwd(workingDir, sizeof(workingDir)))
 			{
-				realFile = string(workingDir) + "/html" + virtualFile;
+				realFile = string(workingDir) + "/html" + cleanFile;
 				filePointer = fopen(realFile.c_str(), "r");
 			}
 		}
 		if (!filePointer)
 		{
-			ResponseHtmlNotFound response(virtualFile);
+			ResponseHtmlNotFound response(cleanFile);
 			connection->Send(response);
-			logger->Info(Languages::TextFileNotFound, virtualFile);
+			logger->Info(Languages::TextFileNotFound, cleanFile);
 			return;
 		}
 
-		DeliverFileInternal(filePointer, realFile.c_str(), virtualFile);
+		DeliverFileInternal(filePointer, realFile.c_str(), cleanFile);
 		fclose(filePointer);
 	}
 
