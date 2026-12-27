@@ -3131,17 +3131,19 @@
 
 	function getLocoPictogramSvg(loco) {
 		if (!loco) return '';
-		// Mehrfachtraktion: zwei gekuppelte Loks
+		// Mehrfachtraktion: Original RailControl Doppeltraktion (36x36)
 		if (loco.isMultipleUnit) {
-			return '<svg class="rc-loco-picto" viewBox="0 0 64 30" fill="currentColor" aria-hidden="true">'
-				+ '<rect x="3" y="10" width="24" height="12" rx="2.5"/>'
-				+ '<rect x="37" y="10" width="24" height="12" rx="2.5"/>'
-				+ '<rect x="27" y="16" width="10" height="2.5" rx="1"/>'
-				+ '<rect x="7" y="13" width="6" height="4" rx="0.8" fill="#0f131c"/>'
-				+ '<rect x="51" y="13" width="6" height="4" rx="0.8" fill="#0f131c"/>'
-				+ '<circle cx="10" cy="24.5" r="2.3"/><circle cx="20" cy="24.5" r="2.3"/>'
-				+ '<circle cx="44" cy="24.5" r="2.3"/><circle cx="54" cy="24.5" r="2.3"/>'
-				+ '<rect x="2" y="27.2" width="60" height="1.4" rx="0.7" opacity="0.45"/>'
+			return '<svg class="rc-loco-picto" viewBox="0 0 36 36" fill="currentColor" aria-hidden="true">'
+				+ '<polyline points="0,25 35,25" fill="none" stroke="currentColor" stroke-width="1"/>'
+				+ '<polygon points="0,22 0,10 12,10 15,19 14,22" stroke="currentColor" fill="currentColor"/>'
+				+ '<polygon points="10,12 11,15 5,15 5,12" fill="#0b0e14"/>'
+				+ '<polyline points="8,9 4,7 8,5" stroke="currentColor" fill="none" stroke-width="1.2"/>'
+				+ '<circle cx="8" cy="22" r="3"/><circle cx="0" cy="22" r="3"/>'
+				+ '<polygon points="35,22 21,22 20,19 23,10 35,10" stroke="currentColor" fill="currentColor"/>'
+				+ '<polygon points="25,12 30,12 30,15 24,15" fill="#0b0e14"/>'
+				+ '<polyline points="27,9 31,7 27,5" stroke="currentColor" fill="none" stroke-width="1.2"/>'
+				+ '<circle cx="27" cy="22" r="3"/><circle cx="35" cy="22" r="3"/>'
+				+ '<polyline points="0,20 35,20" fill="none" stroke="currentColor" stroke-width="1"/>'
 				+ '</svg>';
 		}
 		const p = loco.propulsion || 0;
@@ -3153,92 +3155,80 @@
 		const isElectric = !isHybrid && ((p & 0x08) !== 0);
 		const isHydrogenOrAccu = !isHybrid && ((p & 0x34) !== 0);
 
-		// Dampflok: Kessel, Schornstein, Dampfdom, Fuehrerhaus, grosse Treibraeder
+		// Dampflok im RailControl-Stil (36x36)
 		if (isSteam) {
-			return '<svg class="rc-loco-picto" viewBox="0 0 64 30" fill="currentColor" aria-hidden="true">'
-				+ '<rect x="12" y="4" width="4" height="7" rx="1"/>'
-				+ '<rect x="11" y="3" width="6" height="2" rx="0.8"/>'
-				+ '<path d="M23 11a4 4 0 0 1 8 0z"/>'
-				+ '<rect x="10" y="11" width="28" height="10" rx="2.5"/>'
-				+ '<path d="M38 6h14a2 2 0 0 1 2 2v13H38z"/>'
-				+ '<rect x="42" y="9" width="7" height="5" rx="1" fill="#0f131c"/>'
-				+ '<path d="M6 21l4-4v4z"/>'
-				+ '<rect x="8" y="20.5" width="48" height="2.2" rx="1"/>'
-				+ '<circle cx="14" cy="24.8" r="2.2"/>'
-				+ '<circle cx="24" cy="24.2" r="3.1"/><circle cx="33" cy="24.2" r="3.1"/><circle cx="42" cy="24.2" r="3.1"/>'
-				+ '<circle cx="50" cy="24.8" r="2.2"/>'
-				+ '<rect x="4" y="27.6" width="56" height="1.3" rx="0.6" opacity="0.45"/>'
+			return '<svg class="rc-loco-picto" viewBox="0 0 36 36" fill="currentColor" aria-hidden="true">'
+				+ '<polyline points="0,25 35,25" fill="none" stroke="currentColor" stroke-width="1"/>'
+				+ '<rect x="9" y="5" width="3.2" height="6.5" rx="0.5"/>'
+				+ '<rect x="8" y="4" width="5.2" height="1.8" rx="0.5"/>'
+				+ '<circle cx="18.5" cy="11.5" r="2.6"/>'
+				+ '<rect x="6" y="11" width="18" height="10" rx="1.2"/>'
+				+ '<polygon points="3,22 6,17 6,22"/>'
+				+ '<polygon points="23,7 35,7 35,22 23,22"/>'
+				+ '<rect x="26.5" y="10" width="5.5" height="4.5" rx="0.6" fill="#0b0e14"/>'
+				+ '<circle cx="10" cy="22.3" r="2.4"/>'
+				+ '<circle cx="17.5" cy="21.8" r="3.1"/>'
+				+ '<circle cx="25.5" cy="21.8" r="3.1"/>'
 				+ '</svg>';
 		}
 
-		// Hybrid / Zweikraft (z. B. BR 248 Dual-Mode): moderner Lokkasten + Stromabnehmer + Blitz-Symbol
+		// Hybrid / Zweikraft im RailControl-Stil (36x36)
 		if (isHybrid) {
-			return '<svg class="rc-loco-picto" viewBox="0 0 64 30" fill="currentColor" aria-hidden="true">'
-				+ '<path d="M22 9l6-5h8l-4 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>'
-				+ '<line x1="25" y1="3.6" x2="39" y2="3.6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>'
-				+ '<path d="M12 9h40l4 5v8H8v-8z"/>'
-				+ '<path d="M13 12h6v4h-8z" fill="#0f131c"/>'
-				+ '<path d="M51 12h-6v4h8z" fill="#0f131c"/>'
-				+ '<path d="M32 11.2l-3.2 4.8h2.5l-1.1 4.2 3.8-5.2h-2.5z" fill="#38bdf8"/>'
-				+ '<circle cx="17" cy="24.5" r="2.5"/><circle cx="25" cy="24.5" r="2.5"/>'
-				+ '<circle cx="39" cy="24.5" r="2.5"/><circle cx="47" cy="24.5" r="2.5"/>'
-				+ '<rect x="4" y="27.4" width="56" height="1.4" rx="0.7" opacity="0.45"/>'
+			return '<svg class="rc-loco-picto" viewBox="0 0 36 36" fill="currentColor" aria-hidden="true">'
+				+ '<polyline points="0,25 35,25" fill="none" stroke="currentColor" stroke-width="1"/>'
+				+ '<polygon points="35,22 6,22 5,19 8,10 35,10" stroke="currentColor" fill="currentColor"/>'
+				+ '<polygon points="10,12 15,12 15,15 9,15" fill="#0b0e14"/>'
+				+ '<polyline points="15,9 19,7 15,5" stroke="currentColor" fill="none" stroke-width="1.2"/>'
+				+ '<rect x="25.5" y="12" width="7" height="1.5" rx="0.4" fill="#0b0e14"/>'
+				+ '<rect x="25.5" y="15" width="7" height="1.5" rx="0.4" fill="#0b0e14"/>'
+				+ '<polygon points="21.2,11.2 18.4,15.8 20.6,15.8 19.6,19.4 23.2,14.4 20.9,14.4" fill="#38bdf8"/>'
+				+ '<circle cx="12" cy="22" r="3"/><circle cx="20" cy="22" r="3"/>'
 				+ '</svg>';
 		}
 
-		// Elektrolok: moderner Lokkasten mit Einholm-Stromabnehmer
+		// Elektrolok: Original RailControl (36x36)
 		if (isElectric) {
-			return '<svg class="rc-loco-picto" viewBox="0 0 64 30" fill="currentColor" aria-hidden="true">'
-				+ '<path d="M24 9l7-5h6l-4 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>'
-				+ '<line x1="26" y1="3.6" x2="38" y2="3.6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>'
-				+ '<path d="M12 9h40l4 5v8H8v-8z"/>'
-				+ '<path d="M13 12h6v4h-8z" fill="#0f131c"/>'
-				+ '<path d="M51 12h-6v4h8z" fill="#0f131c"/>'
-				+ '<rect x="24" y="13" width="16" height="2.2" rx="1" fill="#0f131c" opacity="0.65"/>'
-				+ '<circle cx="17" cy="24.5" r="2.5"/><circle cx="25" cy="24.5" r="2.5"/>'
-				+ '<circle cx="39" cy="24.5" r="2.5"/><circle cx="47" cy="24.5" r="2.5"/>'
-				+ '<rect x="4" y="27.4" width="56" height="1.4" rx="0.7" opacity="0.45"/>'
+			return '<svg class="rc-loco-picto" viewBox="0 0 36 36" fill="currentColor" aria-hidden="true">'
+				+ '<polyline points="0,25 35,25" fill="none" stroke="currentColor" stroke-width="1"/>'
+				+ '<polygon points="35,22 6,22 5,19 8,10 35,10" stroke="currentColor" fill="currentColor"/>'
+				+ '<polygon points="10,12 15,12 15,15 9,15" fill="#0b0e14"/>'
+				+ '<polyline points="16,9 20,7 16,5" stroke="currentColor" fill="none" stroke-width="1.2"/>'
+				+ '<circle cx="12" cy="22" r="3"/><circle cx="20" cy="22" r="3"/>'
 				+ '</svg>';
 		}
 
-		// Diesellok: flache Dachlinie ohne Pantograph, Lueftergitter & Dachaufbau
+		// Diesellok im RailControl-Stil (36x36)
 		if (isDiesel) {
-			return '<svg class="rc-loco-picto" viewBox="0 0 64 30" fill="currentColor" aria-hidden="true">'
-				+ '<path d="M11 10h42c2.5 0 4 2 4 4.5V22H7v-7.5C7 12 8.5 10 11 10z"/>'
-				+ '<rect x="10" y="12.5" width="7" height="4" rx="1" fill="#0f131c"/>'
-				+ '<rect x="47" y="12.5" width="7" height="4" rx="1" fill="#0f131c"/>'
-				+ '<rect x="21" y="12.5" width="22" height="1.8" rx="0.8" fill="#0f131c" opacity="0.75"/>'
-				+ '<rect x="21" y="15.8" width="22" height="1.8" rx="0.8" fill="#0f131c" opacity="0.75"/>'
-				+ '<rect x="25" y="8" width="14" height="2.2" rx="1"/>'
-				+ '<circle cx="16" cy="24.5" r="2.5"/><circle cx="24" cy="24.5" r="2.5"/>'
-				+ '<circle cx="40" cy="24.5" r="2.5"/><circle cx="48" cy="24.5" r="2.5"/>'
-				+ '<rect x="4" y="27.4" width="56" height="1.4" rx="0.7" opacity="0.45"/>'
+			return '<svg class="rc-loco-picto" viewBox="0 0 36 36" fill="currentColor" aria-hidden="true">'
+				+ '<polyline points="0,25 35,25" fill="none" stroke="currentColor" stroke-width="1"/>'
+				+ '<polygon points="35,22 6,22 5,19 7,11 10,10 35,10" stroke="currentColor" fill="currentColor"/>'
+				+ '<rect x="20" y="8.2" width="8" height="1.8" rx="0.6"/>'
+				+ '<polygon points="9,12 14.5,12 14.5,15 8.2,15" fill="#0b0e14"/>'
+				+ '<rect x="18" y="12" width="13.5" height="1.7" rx="0.5" fill="#0b0e14"/>'
+				+ '<rect x="18" y="15.2" width="13.5" height="1.7" rx="0.5" fill="#0b0e14"/>'
+				+ '<circle cx="12" cy="22" r="3"/><circle cx="20" cy="22" r="3"/>'
 				+ '</svg>';
 		}
 
-		// Akku / Wasserstoff / Gas: moderne Lok ohne Stromabnehmer mit Energiesymbol
+		// Akku / Wasserstoff / Gas im RailControl-Stil (36x36)
 		if (isHydrogenOrAccu) {
-			return '<svg class="rc-loco-picto" viewBox="0 0 64 30" fill="currentColor" aria-hidden="true">'
-				+ '<path d="M12 10h40l4 4.5V22H8v-7.5z"/>'
-				+ '<path d="M13 12.5h6v4h-8z" fill="#0f131c"/>'
-				+ '<path d="M51 12.5h-6v4h8z" fill="#0f131c"/>'
-				+ '<rect x="25" y="12.5" width="13" height="6" rx="1.2" fill="#0f131c"/>'
-				+ '<rect x="38.5" y="14.2" width="1.8" height="2.6" rx="0.5" fill="#0f131c"/>'
-				+ '<rect x="27" y="14" width="9" height="3" rx="0.6" fill="#4ade80"/>'
-				+ '<circle cx="17" cy="24.5" r="2.5"/><circle cx="25" cy="24.5" r="2.5"/>'
-				+ '<circle cx="39" cy="24.5" r="2.5"/><circle cx="47" cy="24.5" r="2.5"/>'
-				+ '<rect x="4" y="27.4" width="56" height="1.4" rx="0.7" opacity="0.45"/>'
+			return '<svg class="rc-loco-picto" viewBox="0 0 36 36" fill="currentColor" aria-hidden="true">'
+				+ '<polyline points="0,25 35,25" fill="none" stroke="currentColor" stroke-width="1"/>'
+				+ '<polygon points="35,22 6,22 5,19 8,10 35,10" stroke="currentColor" fill="currentColor"/>'
+				+ '<polygon points="10,12 15,12 15,15 9,15" fill="#0b0e14"/>'
+				+ '<rect x="19" y="12" width="10.5" height="5.5" rx="1" fill="#0b0e14"/>'
+				+ '<rect x="29.8" y="13.6" width="1.4" height="2.3" rx="0.4" fill="#0b0e14"/>'
+				+ '<rect x="20.6" y="13.3" width="7.2" height="2.9" rx="0.5" fill="#4ade80"/>'
+				+ '<circle cx="12" cy="22" r="3"/><circle cx="20" cy="22" r="3"/>'
 				+ '</svg>';
 		}
 
-		// Unbekannt / Standard: neutrale Lok-Silhouette ohne Stromabnehmer
-		return '<svg class="rc-loco-picto" viewBox="0 0 64 30" fill="currentColor" aria-hidden="true">'
-			+ '<path d="M12 10h40l4 4.5V22H8v-7.5z"/>'
-			+ '<path d="M13 12.5h6v4h-8z" fill="#0f131c"/>'
-			+ '<path d="M51 12.5h-6v4h8z" fill="#0f131c"/>'
-			+ '<circle cx="17" cy="24.5" r="2.5"/><circle cx="25" cy="24.5" r="2.5"/>'
-			+ '<circle cx="39" cy="24.5" r="2.5"/><circle cx="47" cy="24.5" r="2.5"/>'
-			+ '<rect x="4" y="27.4" width="56" height="1.4" rx="0.7" opacity="0.45"/>'
+		// Unbekannt / Standard im RailControl-Stil ohne Stromabnehmer (36x36)
+		return '<svg class="rc-loco-picto" viewBox="0 0 36 36" fill="currentColor" aria-hidden="true">'
+			+ '<polyline points="0,25 35,25" fill="none" stroke="currentColor" stroke-width="1"/>'
+			+ '<polygon points="35,22 6,22 5,19 8,10 35,10" stroke="currentColor" fill="currentColor"/>'
+			+ '<polygon points="10,12 15,12 15,15 9,15" fill="#0b0e14"/>'
+			+ '<circle cx="12" cy="22" r="3"/><circle cx="20" cy="22" r="3"/>'
 			+ '</svg>';
 	}
 

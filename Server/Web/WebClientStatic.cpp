@@ -438,15 +438,16 @@ namespace Server { namespace Web
 
 	HtmlTag WebClientStatic::HtmlTagSelectPropulsion(const Propulsion propulsion)
 	{
-		map<Propulsion,Languages::TextSelector> propulsions;
-		propulsions[PropulsionUnknown] = Languages::TextPropulsionUnknown;
-		propulsions[PropulsionSteam] = Languages::TextPropulsionSteam;
-		propulsions[PropulsionDiesel] = Languages::TextPropulsionDiesel;
-		propulsions[PropulsionGas] = Languages::TextPropulsionGas;
-		propulsions[PropulsionElectric] = Languages::TextPropulsionElectric;
-		propulsions[PropulsionHydrogen] = Languages::TextPropulsionHydrogen;
-		propulsions[PropulsionAccu] = Languages::TextPropulsionAccu;
-		propulsions[PropulsionOther] = Languages::TextPropulsionOther;
+		map<Propulsion,string> propulsions;
+		propulsions[PropulsionUnknown] = Languages::GetText(Languages::TextPropulsionUnknown);
+		propulsions[PropulsionSteam] = Languages::GetText(Languages::TextPropulsionSteam);
+		propulsions[PropulsionDiesel] = Languages::GetText(Languages::TextPropulsionDiesel);
+		propulsions[PropulsionGas] = Languages::GetText(Languages::TextPropulsionGas);
+		propulsions[PropulsionElectric] = Languages::GetText(Languages::TextPropulsionElectric);
+		propulsions[static_cast<Propulsion>(PropulsionDiesel | PropulsionElectric)] = string("Hybrid (") + Languages::GetText(Languages::TextPropulsionDiesel) + " + " + Languages::GetText(Languages::TextPropulsionElectric) + ")";
+		propulsions[PropulsionHydrogen] = Languages::GetText(Languages::TextPropulsionHydrogen);
+		propulsions[PropulsionAccu] = Languages::GetText(Languages::TextPropulsionAccu);
+		propulsions[PropulsionOther] = Languages::GetText(Languages::TextPropulsionOther);
 		return HtmlTagSelectWithLabel("propulsion", Languages::TextPropulsion, propulsions, propulsion);
 	}
 
