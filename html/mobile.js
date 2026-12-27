@@ -1016,9 +1016,6 @@
 			'      <button type="button" class="rc-cockpit-seg" data-side="left" data-sidemode="direct"></button>',
 			'    </div>',
 			'    <div class="rc-conn-status">',
-			'      <span id="rc-conn-dot" class="rc-conn-dot"></span>',
-			'      <span id="rc-conn-text" class="rc-conn-text">' + escapeHtml(t('connecting')) + '</span>',
-			'      <span id="rc-power-pill" class="rc-power-pill"></span>',
 			'      <span id="rc-telemetry-pill" class="rc-telemetry-pill"></span>',
 			'    </div>',
 			'    <div class="rc-cockpit-group rc-cockpit-center">',
@@ -1026,7 +1023,7 @@
 			'      <button type="button" class="rc-cockpit-pill" data-pane="switchboard"></button>',
 			'      <button type="button" class="rc-cockpit-pill" data-pane="more"></button>',
 			'    </div>',
-			'    <div class="rc-brand">RailControl</div>',
+			'    <div id="rc-brand" class="rc-brand">RailControl</div>',
 			'    <div class="rc-cockpit-group rc-cockpit-right">',
 			'      <button type="button" class="rc-cockpit-seg" data-side="right" data-sidemode="loco"></button>',
 			'      <button type="button" class="rc-cockpit-seg" data-side="right" data-sidemode="off"></button>',
@@ -2614,18 +2611,16 @@
 	}
 
 	function updateConnectionHeader() {
-		const dot = document.getElementById('rc-conn-dot');
-		const text = document.getElementById('rc-conn-text');
-		if (!dot || !text) return;
+		const brand = document.getElementById('rc-brand');
+		if (!brand) return;
 		if (state.controls.length > 0) {
-			const label = state.controls[0].name + ' (' + t('connected') + ')';
-			dot.classList.remove('offline');
-			dot.title = label;
-			text.textContent = label;
+			brand.classList.add('connected');
+			brand.classList.remove('offline');
+			brand.title = state.controls[0].name + ' (' + t('connected') + ')';
 		} else {
-			dot.classList.add('offline');
-			dot.title = t('noControl');
-			text.textContent = t('noControl');
+			brand.classList.remove('connected');
+			brand.classList.add('offline');
+			brand.title = t('noControl');
 		}
 	}
 

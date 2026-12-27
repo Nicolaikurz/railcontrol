@@ -736,7 +736,17 @@ body.rc-modern-ui #infobox .infoboxerror {
 	font-size: 18px;
 	font-weight: 700;
 	letter-spacing: 0.2px;
-	color: #ffffff;
+	color: #f3f4f6;
+	transition: color 0.2s ease;
+	white-space: nowrap;
+}
+
+.rc-brand.connected {
+	color: #4ade80;
+}
+
+.rc-brand.offline {
+	color: #f87171;
 }
 
 /* Cockpit-Panel-Schalter (nur auf PC/Tablet >= 960px sichtbar) */
