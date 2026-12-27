@@ -1125,9 +1125,9 @@ namespace Server { namespace Web
 			if (locoId == LocoNone)
 			{
 				locoArgument["control"] = to_string(locoConfig.GetControlID());
-				locoArgument["matchkey"] = locoConfig.GetMatchKey();
+				locoArgument["matchkey"] = Utils::Utils::UrlEncode(locoConfig.GetMatchKey());
 				row.AddChildTag(HtmlTag("td").AddChildTag(HtmlTagButtonPopupWide(Languages::TextImport, "locoedit_0", locoArgument, "locolist")));
-				row.AddChildTag(HtmlTag("td").AddChildTag(HtmlTagButtonPopupWide(Languages::TextDelete, "lococachedelete", locoArgument, "locolist")));
+				row.AddChildTag(HtmlTag("td").AddChildTag(HtmlTagButtonPopupWide(Languages::TextDelete, "lococachedelete_0", locoArgument, "locolist")));
 				row.AddChildTag(HtmlTag("td").AddContent("&nbsp;"));
 			}
 			else

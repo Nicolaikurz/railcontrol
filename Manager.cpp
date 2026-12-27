@@ -894,6 +894,29 @@ const LocoConfig Manager::GetLocoOfConfigByMatchKey(const ControlID controlId, c
 
 void Manager::LocoCacheDelete(const ControlID controlId, const string& matchKey)
 {
+	// Auch eventuell vorhandene korrupte Geister-Lok mit ID 0 (LocoNone) aus RAM + SQLite entfernen
+	{
+		Loco* corruptLoco = nullptr;
+		{
+			std::lock_guard<std::mutex> guard(locoMutex);
+			auto it0 = locos.find(LocoNone);
+			if (it0 != locos.end())
+			{
+				corruptLoco = it0->second;
+				locos.erase(it0);
+			}
+		}
+		if (corruptLoco)
+		{
+			if (storage)
+			{
+				TransactionGuard guard(storage);
+				storage->DeleteLoco(LocoNone);
+			}
+			delete corruptLoco;
+		}
+	}
+
 	std::lock_guard<std::mutex> guard(controlMutex);
 	if (controlId == ControlIdNone)
 	{
