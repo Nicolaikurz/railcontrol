@@ -217,10 +217,11 @@ namespace Hardware { namespace Protocols
 					{
 						statusConfigRequested = true;
 						SendStatusDataConfigRequest(1);
-						Utils::Utils::SleepForMilliseconds(80);
+						Utils::Utils::SleepForMilliseconds(350);
 						SendStatusDataConfigRequest(3);
-						Utils::Utils::SleepForMilliseconds(80);
+						Utils::Utils::SleepForMilliseconds(350);
 						SendStatusDataConfigRequest(4);
+						Utils::Utils::SleepForMilliseconds(200);
 					}
 					SendStatusDataRequest(1); // MAIN (Strom)
 					Utils::Utils::SleepForMilliseconds(30);
@@ -1354,9 +1355,11 @@ namespace Hardware { namespace Protocols
 					{
 						const std::lock_guard<std::mutex> lock(statusScaleMutex);
 						auto it = statusChannelScales.find(channel);
-						if (it != statusChannelScales.end() && it->second.valid && it->second.rawMax > 0)
+						if (it != statusChannelScales.end() && it->second.valid && it->second.rawMax > it->second.rawZero)
 						{
-							value = it->second.minVal + (static_cast<double>(raw) / static_cast<double>(it->second.rawMax)) * (it->second.maxVal - it->second.minVal);
+							const double span = static_cast<double>(it->second.rawMax - it->second.rawZero);
+							const double offsetRaw = static_cast<double>(raw) - static_cast<double>(it->second.rawZero);
+							value = it->second.minVal + (offsetRaw / span) * (it->second.maxVal - it->second.minVal);
 							hasScale = true;
 						}
 					}
@@ -1372,10 +1375,10 @@ namespace Hardware { namespace Protocols
 					}
 					else if (channel == 3)
 					{
-						// Fallback Gleisbox 60113/60116: 10.0..27.0 V ueber 0..4095 raw
+						// Fallback Gleisbox 60113/60116: 10.0..27.0 V ueber 0..3200 raw
 						if (!hasScale)
 						{
-							value = 10.0 + (static_cast<double>(raw) * 17.0) / 4095.0;
+							value = 10.0 + (static_cast<double>(raw) * 17.0) / 3200.0;
 						}
 						manager->UpdateTelemetryVoltage(value);
 					}
@@ -2062,11 +2065,13 @@ namespace Hardware { namespace Protocols
 		}
 		if (length == 6 && currentStatusConfigChannel != 0)
 		{
-			// Abschluss-Paket: Skalierung aus Paket 2 (range4 = bytes 14..15) und ASCII-Strings (ab Byte 16) parsen
+			// Abschluss-Paket: Skalierung aus Paket 1/2 (nullpunkt = bytes 6..7, range4 = bytes 14..15) und ASCII-Strings (ab Byte 16) parsen
 			StatusChannelScale& scale = statusChannelScales[currentStatusConfigChannel];
 			if (scale.rawPackets.size() >= 20)
 			{
+				const uint16_t rawZero = Utils::Integer::DataBigEndianToShort(scale.rawPackets.data() + 6);
 				scale.rawMax = Utils::Integer::DataBigEndianToShort(scale.rawPackets.data() + 14);
+				scale.rawZero = (rawZero < scale.rawMax) ? rawZero : 0;
 				// Strings ab Offset 16: Name\0Min\0Max\0Unit\0
 				std::vector<string> parts;
 				string cur;
@@ -2086,13 +2091,16 @@ namespace Hardware { namespace Protocols
 						cur += ch;
 					}
 				}
-				if (parts.size() >= 3 && scale.rawMax > 0)
+				if (parts.size() >= 3 && scale.rawMax > scale.rawZero)
 				{
 					try
 					{
 						scale.minVal = std::stod(parts[1]);
 						scale.maxVal = std::stod(parts[2]);
 						scale.valid = true;
+						logger->Info("Gleisbox Telemetrie-Kalibrierung Kanal {0} ({1}): {2}..{3} (raw {4}..{5})",
+							static_cast<int>(currentStatusConfigChannel), parts[0], parts[1], parts[2],
+							static_cast<int>(scale.rawZero), static_cast<int>(scale.rawMax));
 					}
 					catch (...)
 					{

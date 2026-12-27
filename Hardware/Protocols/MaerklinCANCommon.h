@@ -501,6 +501,7 @@ namespace Hardware { namespace Protocols
 			{
 				double minVal = 0.0;
 				double maxVal = 0.0;
+				uint16_t rawZero = 0;
 				uint16_t rawMax = 0;
 				bool valid = false;
 				std::vector<unsigned char> rawPackets;
