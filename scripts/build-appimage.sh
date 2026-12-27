@@ -81,7 +81,7 @@ if [ "${SKIP_BUILD}" -eq 0 ]; then
 	echo "==> Kompiliere RailControl (CMake Release -Os -flto -DNOUPDATECHECK, ${JOBS} Jobs)..."
 	cmake -S "${ROOT_DIR}" -B "${BUILD_DIR}/cmake" \
 		-DCMAKE_BUILD_TYPE=Release \
-		-DCMAKE_CXX_FLAGS_RELEASE="-Os -DNDEBUG -DNOUPDATECHECK -flto" \
+		-DCMAKE_CXX_FLAGS_RELEASE="-Os -DNDEBUG -DNOUPDATECHECK -flto -Wno-psabi" \
 		-DCMAKE_EXE_LINKER_FLAGS="-static-libstdc++ -static-libgcc" \
 		-DINSTALL_IN_PLACE=ON
 	cmake --build "${BUILD_DIR}/cmake" --target railcontrol -j "${JOBS}"
