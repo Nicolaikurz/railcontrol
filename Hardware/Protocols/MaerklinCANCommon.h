@@ -477,10 +477,7 @@ namespace Hardware { namespace Protocols
 			void AdoptMfxAddressFromBus(const MfxUid mfxUid, const Address mfxSid);
 			static inline bool IsMs2DeviceType(const uint16_t deviceType)
 			{
-				return (deviceType == CanDeviceMs2)
-					|| (deviceType == CanDeviceMs2_2)
-					|| (deviceType == CanDeviceMs2_3)
-					|| (deviceType == CanDeviceMs2_4);
+				return (deviceType & 0xFFF0) == 0x0030;
 			}
 			Address RegisterMfxDiscovery(const MfxUid mfxUid);
 			bool IsPendingMfxBinding(const MfxUid mfxUid, const Address sid) const;
@@ -514,6 +511,7 @@ namespace Hardware { namespace Protocols
 			MfxCounter mfxCounter;
 			std::atomic<CanUid> gleisboxUid;
 			std::atomic<uint32_t> lastCanRxEpochSec;
+			std::atomic<uint32_t> lastProbePingSec{0};
 			uint8_t lastSentTrackProtocols;
 			bool statusConfigRequested;
 			std::atomic_bool hasCs2Main; // true if a CS2 main station is detected on the CAN bus

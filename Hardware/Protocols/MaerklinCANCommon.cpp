@@ -1474,12 +1474,20 @@ namespace Hardware { namespace Protocols
 		sendBuffer[9] = EmulateCS2VersionMajor;
 		sendBuffer[10] = EmulateCS2VersionMinor;
 
-		// CS2 device type: Main = 0xffff (only when active mfx-Master), Secondary = 0xfff0
-		const bool respondAsMain = IsMfxMasterActive();
+		// Immer als Secondary (0xFFF0) auf Pings antworten, damit eine frisch angesteckte MS2
+		// nicht in den Slave-Modus gedraengt wird (Stand-alone Gleisbox braucht kein 0xFFFF).
 		sendBuffer[11] = 0xff;
-		sendBuffer[12] = respondAsMain ? 0xff : 0xf0;
+		sendBuffer[12] = 0xf0;
 		SendInternal(sendBuffer);
-		logger->Debug(Languages::TextSendingPingResponse, Utils::Integer::IntegerToHex(uid, 8), Languages::GetText(respondAsMain ? Languages::TextCS2MainDevice : Languages::TextCS2SecondaryDevice));
+		logger->Debug(Languages::TextSendingPingResponse, Utils::Integer::IntegerToHex(uid, 8), Languages::GetText(Languages::TextCS2SecondaryDevice));
+
+		// Sofort selbst pingen (max. alle 2s), um neu angesteckte MS2/CS2 in <100ms statt erst nach 20s zu erkennen
+		const uint32_t nowSec = static_cast<uint32_t>(time(nullptr));
+		uint32_t prev = lastProbePingSec.load();
+		if (nowSec >= prev + 2 && lastProbePingSec.compare_exchange_strong(prev, nowSec))
+		{
+			SendPing();
+		}
 	}
 
 	void MaerklinCANCommon::ParseCommandBootloaderCan(const unsigned char* const buffer)
@@ -2004,10 +2012,19 @@ namespace Hardware { namespace Protocols
 		{
 			gleisboxUid.store(participantUid);
 		}
+		bool isNewParticipant = false;
 		if (participantUid != uid)
 		{
 			const std::lock_guard<std::mutex> lock(canParticipantsMutex);
+			isNewParticipant = (canParticipants.find(participantUid) == canParticipants.end());
 			canParticipants[participantUid] = { deviceType, std::chrono::steady_clock::now() };
+		}
+		if (isNewParticipant)
+		{
+			logger->Info("CAN-Bus Teilnehmer erkannt: {0} (Typ 0x{1}, UID 0x{2})",
+				DeviceTypeAsString(deviceType),
+				Utils::Integer::IntegerToHex(deviceType, 4),
+				Utils::Integer::IntegerToHex(participantUid, 8));
 		}
 		UpdateCanParticipants();
 		const string hash = Utils::Integer::IntegerToHex(Utils::Integer::DataBigEndianToShort(buffer + 2));
