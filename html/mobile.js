@@ -78,8 +78,18 @@
 			mfxDesc: 'AN: RailControl ist mfx-Master, MS2 läuft als Slave mit RailControl-Lokliste. AUS: MS2 ist Master.',
 			trackProtoTitle: 'Gleisprotokolle (Gleisbox)',
 			trackProtoDesc: 'Aktive Digitalprotokolle am Gleis (z. B. nur mfx + DCC ohne MM2)',
-			manageTitle: 'Einstellungen & Verwaltung',
-			btnSettings: 'Einstellungen',
+			manageTitle: 'Anlage & Objekte',
+			moreTabOverview: 'Übersicht',
+			moreTabSettings: 'Einstellungen',
+			moreTabCv: 'CV',
+			qrTitle: 'Smartphone / Tablet verbinden',
+			qrDesc: 'QR-Code mit der Handykamera scannen, um RailControl im WLAN zu öffnen',
+			qrEnlarge: 'Vergrößern',
+			qrClose: 'Schließen',
+			qrHint: 'Gleiches WLAN erforderlich',
+			settingsUiTitle: 'Oberfläche & Anzeige',
+			settingsControlTitle: 'Zentrale & System',
+			btnSettings: 'RailControl-Einstellungen',
 			btnControls: 'Zentralen',
 			btnLocos: 'Loks verwalten',
 			btnMultipleUnits: 'Mehrfachtraktionen',
@@ -275,8 +285,18 @@
 			mfxDesc: 'ON: RailControl is mfx Master; MS2 runs as Slave using RailControl loco list. OFF: MS2 is Master.',
 			trackProtoTitle: 'Track Protocols (Gleisbox)',
 			trackProtoDesc: 'Active digital protocols on the track (e.g. mfx + DCC only, without MM2)',
-			manageTitle: 'Settings & Management',
-			btnSettings: 'Settings',
+			manageTitle: 'Layout & Objects',
+			moreTabOverview: 'Overview',
+			moreTabSettings: 'Settings',
+			moreTabCv: 'CV',
+			qrTitle: 'Connect Smartphone / Tablet',
+			qrDesc: 'Scan this QR code with your phone camera to open RailControl on Wi-Fi',
+			qrEnlarge: 'Enlarge',
+			qrClose: 'Close',
+			qrHint: 'Same Wi-Fi network required',
+			settingsUiTitle: 'Interface & Display',
+			settingsControlTitle: 'Control Station & System',
+			btnSettings: 'RailControl Settings',
 			btnControls: 'Controls',
 			btnLocos: 'Locomotives',
 			btnMultipleUnits: 'Multiple Units',
@@ -472,8 +492,18 @@
 			mfxDesc: 'ON: RailControl es maestro mfx y la MS2 usa la lista de RailControl. OFF: La MS2 es maestra.',
 			trackProtoTitle: 'Protocolos de vía (Gleisbox)',
 			trackProtoDesc: 'Protocolos digitales activos en la vía (p. ej. solo mfx + DCC sin MM2)',
-			manageTitle: 'Ajustes y administración',
-			btnSettings: 'Ajustes',
+			manageTitle: 'Maqueta y objetos',
+			moreTabOverview: 'Resumen',
+			moreTabSettings: 'Ajustes',
+			moreTabCv: 'CV',
+			qrTitle: 'Conectar móvil / tablet',
+			qrDesc: 'Escanea este código QR con la cámara para abrir RailControl en tu Wi-Fi',
+			qrEnlarge: 'Ampliar',
+			qrClose: 'Cerrar',
+			qrHint: 'Requiere la misma red Wi-Fi',
+			settingsUiTitle: 'Interfaz y pantalla',
+			settingsControlTitle: 'Central y sistema',
+			btnSettings: 'Ajustes de RailControl',
 			btnControls: 'Centrales',
 			btnLocos: 'Locomotoras',
 			btnMultipleUnits: 'Tracción múltiple',
@@ -883,6 +913,8 @@
 		activeTab: localStorage.getItem(STORAGE_TAB) || 'control',
 		cockpit: loadCockpitPanels(),
 		cockpitMoreOpen: false,
+		moreTab: 'overview',
+		lanIp: '',
 		centerView: localStorage.getItem('rc_center_view') || 'layout',
 		sbFilter: 'all',
 		sbAddOpen: false,
@@ -3486,16 +3518,12 @@
 		if (gotoCvBtn) {
 			gotoCvBtn.addEventListener('click', function () {
 				state.cv.address = slot.address;
+				state.moreTab = 'cv';
 				if (isDesktopOrTablet()) {
 					state.cockpitMoreOpen = true;
 					applyLayout();
 				} else {
 					setActiveTab('more');
-				}
-				const cvDetails = document.getElementById('rc-cv-details');
-				if (cvDetails) {
-					cvDetails.open = true;
-					cvDetails.scrollIntoView({ behavior: 'smooth', block: 'start' });
 				}
 			});
 		}
@@ -3525,128 +3553,484 @@
 		sendCmd('/?cmd=programwrite&control=' + cid + '&mode=' + state.cv.mode + '&address=' + state.cv.address + '&cv=' + cvNum + '&value=' + val);
 	}
 
+	// Kompakter Offline-QR-Code-Generator (Byte-Mode, ECC-Level M, Version 1–6)
+	function buildQrSvg(text) {
+		const bytes = [];
+		const utf8 = unescape(encodeURIComponent(String(text || '')));
+		for (let i = 0; i < utf8.length; i++) bytes.push(utf8.charCodeAt(i));
+
+		// [version, size, totalDataCodewords, ecCodewordsPerBlock, numBlocks, alignmentCoords]
+		const SPECS = [
+			[1, 21, 16, 10, 1, []],
+			[2, 25, 28, 16, 1, [6, 18]],
+			[3, 29, 44, 26, 1, [6, 22]],
+			[4, 33, 64, 18, 2, [6, 26]],
+			[5, 37, 86, 24, 2, [6, 30]],
+			[6, 41, 108, 16, 4, [6, 34]]
+		];
+		let spec = null;
+		for (let i = 0; i < SPECS.length; i++) {
+			// 4-bit mode + 8-bit length + bytes + 4-bit terminator
+			if (bytes.length + 2 <= SPECS[i][2]) { spec = SPECS[i]; break; }
+		}
+		if (!spec) return '';
+
+		const size = spec[1];
+		const totalData = spec[2];
+		const ecPerBlock = spec[3];
+		const numBlocks = spec[4];
+		const alignCoords = spec[5];
+
+		// Bitstream erzeugen (Byte-Mode 0100)
+		const bits = [];
+		function pushBits(val, len) {
+			for (let b = len - 1; b >= 0; b--) bits.push((val >>> b) & 1);
+		}
+		pushBits(0x4, 4);
+		pushBits(bytes.length, 8);
+		for (let i = 0; i < bytes.length; i++) pushBits(bytes[i], 8);
+		for (let i = 0; i < 4 && bits.length < totalData * 8; i++) bits.push(0);
+		while (bits.length % 8 !== 0) bits.push(0);
+		const data = [];
+		for (let i = 0; i < bits.length; i += 8) {
+			let v = 0;
+			for (let j = 0; j < 8; j++) v = (v << 1) | bits[i + j];
+			data.push(v);
+		}
+		let padIdx = 0;
+		while (data.length < totalData) {
+			data.push((padIdx++ & 1) ? 0x11 : 0xEC);
+		}
+
+		// GF(256) Tabellen (Polynom 0x11D)
+		const gfExp = new Array(512);
+		const gfLog = new Array(256);
+		let x = 1;
+		for (let i = 0; i < 255; i++) {
+			gfExp[i] = x;
+			gfLog[x] = i;
+			x <<= 1;
+			if (x & 0x100) x ^= 0x11D;
+		}
+		for (let i = 255; i < 512; i++) gfExp[i] = gfExp[i - 255];
+		function gfMul(a, b) {
+			return (a === 0 || b === 0) ? 0 : gfExp[gfLog[a] + gfLog[b]];
+		}
+		function rsGenerator(deg) {
+			let poly = [1];
+			for (let i = 0; i < deg; i++) {
+				const next = new Array(poly.length + 1).fill(0);
+				for (let j = 0; j < poly.length; j++) {
+					next[j] ^= poly[j];
+					next[j + 1] ^= gfMul(poly[j], gfExp[i]);
+				}
+				poly = next;
+			}
+			return poly;
+		}
+		function rsEncode(block, ecLen) {
+			const gen = rsGenerator(ecLen);
+			const rem = new Array(ecLen).fill(0);
+			for (let i = 0; i < block.length; i++) {
+				const factor = block[i] ^ rem[0];
+				rem.shift();
+				rem.push(0);
+				for (let j = 0; j < ecLen; j++) {
+					rem[j] ^= gfMul(gen[j + 1], factor);
+				}
+			}
+			return rem;
+		}
+
+		// Bloecke aufteilen & Interleaving (alle V1–V6 Level M haben gleich grosse Bloecke)
+		const blockLen = Math.floor(totalData / numBlocks);
+		const dataBlocks = [];
+		const ecBlocks = [];
+		for (let b = 0; b < numBlocks; b++) {
+			const blk = data.slice(b * blockLen, (b + 1) * blockLen);
+			dataBlocks.push(blk);
+			ecBlocks.push(rsEncode(blk, ecPerBlock));
+		}
+		const codewords = [];
+		for (let i = 0; i < blockLen; i++) {
+			for (let b = 0; b < numBlocks; b++) codewords.push(dataBlocks[b][i]);
+		}
+		for (let i = 0; i < ecPerBlock; i++) {
+			for (let b = 0; b < numBlocks; b++) codewords.push(ecBlocks[b][i]);
+		}
+
+		// Matrix & Funktionsmuster
+		const modules = Array.from({ length: size }, function () { return new Array(size).fill(0); });
+		const isFunc = Array.from({ length: size }, function () { return new Array(size).fill(false); });
+
+		function setFunc(r, c, val) {
+			if (r < 0 || r >= size || c < 0 || c >= size) return;
+			modules[r][c] = val ? 1 : 0;
+			isFunc[r][c] = true;
+		}
+		function drawFinder(top, left) {
+			for (let dr = -1; dr <= 7; dr++) {
+				for (let dc = -1; dc <= 7; dc++) {
+					const r = top + dr, c = left + dc;
+					if (r < 0 || r >= size || c < 0 || c >= size) continue;
+					const on = (dr >= 0 && dr <= 6 && dc >= 0 && dc <= 6)
+						&& (dr === 0 || dr === 6 || dc === 0 || dc === 6 || (dr >= 2 && dr <= 4 && dc >= 2 && dc <= 4));
+					setFunc(r, c, on);
+				}
+			}
+		}
+		drawFinder(0, 0);
+		drawFinder(0, size - 7);
+		drawFinder(size - 7, 0);
+
+		// Timing Patterns
+		for (let i = 8; i < size - 8; i++) {
+			setFunc(6, i, (i & 1) === 0);
+			setFunc(i, 6, (i & 1) === 0);
+		}
+		// Alignment Patterns
+		for (let i = 0; i < alignCoords.length; i++) {
+			for (let j = 0; j < alignCoords.length; j++) {
+				const cr = alignCoords[i], cc = alignCoords[j];
+				if (isFunc[cr][cc]) continue;
+				for (let dr = -2; dr <= 2; dr++) {
+					for (let dc = -2; dc <= 2; dc++) {
+						const dist = Math.max(Math.abs(dr), Math.abs(dc));
+						setFunc(cr + dr, cc + dc, dist !== 1);
+					}
+				}
+			}
+		}
+		// Format-Info-Bereich reservieren + Dark Module
+		for (let i = 0; i < 9; i++) {
+			if (!isFunc[8][i]) setFunc(8, i, false);
+			if (!isFunc[i][8]) setFunc(i, 8, false);
+		}
+		for (let i = 0; i < 8; i++) {
+			setFunc(8, size - 1 - i, false);
+			setFunc(size - 1 - i, 8, false);
+		}
+		setFunc(size - 8, 8, true);
+
+		// Datenbits im Zickzack eintragen
+		let bitIdx = 0;
+		const totalBits = codewords.length * 8;
+		for (let right = size - 1; right >= 1; right -= 2) {
+			if (right === 6) right = 5;
+			for (let vert = 0; vert < size; vert++) {
+				const up = (((right + 1) & 2) === 0);
+				const r = up ? (size - 1 - vert) : vert;
+				for (let j = 0; j < 2; j++) {
+					const c = right - j;
+					if (isFunc[r][c]) continue;
+					let bit = 0;
+					if (bitIdx < totalBits) {
+						bit = (codewords[bitIdx >>> 3] >>> (7 - (bitIdx & 7))) & 1;
+						bitIdx++;
+					}
+					modules[r][c] = bit;
+				}
+			}
+		}
+
+		// Beste Maske waehlen (Penalty nach ISO/IEC 18004)
+		function applyMask(maskId, grid) {
+			for (let r = 0; r < size; r++) {
+				for (let c = 0; c < size; c++) {
+					if (isFunc[r][c]) continue;
+					let inv = false;
+					if (maskId === 0) inv = ((r + c) % 2) === 0;
+					else if (maskId === 1) inv = (r % 2) === 0;
+					else if (maskId === 2) inv = (c % 3) === 0;
+					else if (maskId === 3) inv = ((r + c) % 3) === 0;
+					else if (maskId === 4) inv = ((Math.floor(r / 2) + Math.floor(c / 3)) % 2) === 0;
+					else if (maskId === 5) inv = ((r * c) % 2 + (r * c) % 3) === 0;
+					else if (maskId === 6) inv = (((r * c) % 2 + (r * c) % 3) % 2) === 0;
+					else if (maskId === 7) inv = (((r + c) % 2 + (r * c) % 3) % 2) === 0;
+					if (inv) grid[r][c] ^= 1;
+				}
+			}
+		}
+		function writeFormat(maskId, grid) {
+			// EC Level M = 00
+			const data5 = (0x0 << 3) | maskId;
+			let rem = data5;
+			for (let i = 0; i < 10; i++) rem = (rem << 1) ^ (((rem >>> 9) & 1) * 0x537);
+			const fmt = ((data5 << 10) | rem) ^ 0x5412;
+			for (let i = 0; i <= 5; i++) grid[i][8] = (fmt >>> i) & 1;
+			grid[7][8] = (fmt >>> 6) & 1;
+			grid[8][8] = (fmt >>> 7) & 1;
+			grid[8][7] = (fmt >>> 8) & 1;
+			for (let i = 9; i < 15; i++) grid[8][14 - i] = (fmt >>> i) & 1;
+			for (let i = 0; i < 8; i++) grid[8][size - 1 - i] = (fmt >>> i) & 1;
+			for (let i = 8; i < 15; i++) grid[size - 15 + i][8] = (fmt >>> i) & 1;
+			grid[size - 8][8] = 1;
+		}
+		function calcPenalty(grid) {
+			let pen = 0;
+			for (let r = 0; r < size; r++) {
+				let run = 1;
+				for (let c = 1; c < size; c++) {
+					if (grid[r][c] === grid[r][c - 1]) { run++; if (run === 5) pen += 3; else if (run > 5) pen += 1; }
+					else run = 1;
+				}
+			}
+			for (let c = 0; c < size; c++) {
+				let run = 1;
+				for (let r = 1; r < size; r++) {
+					if (grid[r][c] === grid[r - 1][c]) { run++; if (run === 5) pen += 3; else if (run > 5) pen += 1; }
+					else run = 1;
+				}
+			}
+			for (let r = 0; r < size - 1; r++) {
+				for (let c = 0; c < size - 1; c++) {
+					const s = grid[r][c] + grid[r][c + 1] + grid[r + 1][c] + grid[r + 1][c + 1];
+					if (s === 0 || s === 4) pen += 3;
+				}
+			}
+			return pen;
+		}
+
+		let bestGrid = null;
+		let bestPen = 1e9;
+		for (let m = 0; m < 8; m++) {
+			const g = modules.map(function (row) { return row.slice(); });
+			applyMask(m, g);
+			writeFormat(m, g);
+			const p = calcPenalty(g);
+			if (p < bestPen) { bestPen = p; bestGrid = g; }
+		}
+
+		const quiet = 2;
+		const vb = size + quiet * 2;
+		let path = '';
+		for (let r = 0; r < size; r++) {
+			for (let c = 0; c < size; c++) {
+				if (bestGrid[r][c]) {
+					path += 'M' + (c + quiet) + ',' + (r + quiet) + 'h1v1h-1z';
+				}
+			}
+		}
+		return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + vb + ' ' + vb + '" shape-rendering="crispEdges">'
+			+ '<rect width="' + vb + '" height="' + vb + '" fill="#ffffff"/>'
+			+ '<path d="' + path + '" fill="#000000"/>'
+			+ '</svg>';
+	}
+
+	function getConnectUrl() {
+		const host = window.location.hostname || '';
+		const isLocal = (host === 'localhost' || host === '127.0.0.1' || host === '::1' || host === '[::1]');
+		if (isLocal && state.lanIp) {
+			const port = window.location.port ? (':' + window.location.port) : '';
+			return window.location.protocol + '//' + state.lanIp + port + '/';
+		}
+		return window.location.origin + '/';
+	}
+
+	function openQrModal() {
+		const old = document.getElementById('rc-qr-modal');
+		if (old) old.remove();
+		const url = getConnectUrl();
+		const svg = buildQrSvg(url);
+		const overlay = document.createElement('div');
+		overlay.id = 'rc-qr-modal';
+		overlay.className = 'rc-modal-overlay';
+		overlay.innerHTML = [
+			'<div class="rc-modal-box rc-qr-modal-box">',
+			'  <div class="rc-modal-title">' + escapeHtml(t('qrTitle')) + '</div>',
+			'  <div class="rc-qr-modal-svg">' + svg + '</div>',
+			'  <div class="rc-qr-url">' + escapeHtml(url) + '</div>',
+			'  <div style="font-size:12px;color:var(--rc-text-muted);margin-bottom:14px;">' + escapeHtml(t('qrHint')) + '</div>',
+			'  <button type="button" id="rc-qr-close" class="rc-btn-primary">' + escapeHtml(t('qrClose')) + '</button>',
+			'</div>'
+		].join('\n');
+		document.body.appendChild(overlay);
+		function close() { overlay.remove(); }
+		overlay.addEventListener('click', function (ev) { if (ev.target === overlay) close(); });
+		const closeBtn = document.getElementById('rc-qr-close');
+		if (closeBtn) closeBtn.addEventListener('click', close);
+	}
+
 	function renderMorePane() {
 		const panel = document.getElementById('rc-pane-more');
 		if (!panel) return;
+		if (document.activeElement && panel.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') {
+			return;
+		}
+		const prevLogDetails = document.getElementById('rc-log-details');
+		const wasLogOpen = !!(prevLogDetails && prevLogDetails.open);
 		const statusEl = document.getElementById('status');
 		const logText = statusEl ? statusEl.innerText : '';
 		const cvNames = t('cvNames');
+		const activeSub = state.moreTab || 'overview';
+		const connectUrl = getConnectUrl();
+		const qrSvg = buildQrSvg(connectUrl);
 
-		const cockpitCardHtml = isDesktopOrTablet()
-			? [
-				'<div class="rc-card">',
-				'  <div class="rc-toggle-row">',
-				'    <div>',
-				'      <div style="font-weight:700;font-size:15px;">' + escapeHtml(t('cockpitTitle')) + '</div>',
-				'      <div style="font-size:12px;color:var(--rc-text-muted);margin-top:2px;">' + escapeHtml(t('cockpitDesc')) + '</div>',
-				'    </div>',
-				'    <button type="button" id="rc-cockpit-auto-btn" class="rc-cv-btn write">' + escapeHtml(t('autoLayout')) + '</button>',
-				'  </div>',
-				'</div>'
-			].join('\n')
-			: '';
-
-		panel.innerHTML = [
-			cockpitCardHtml,
-			'<div class="rc-card">',
-			'  <div style="margin-bottom:14px;padding-bottom:12px;border-bottom:1px solid var(--rc-border);">',
-			'    <div style="font-weight:700;font-size:15px;margin-bottom:2px;">' + escapeHtml(t('languageTitle')) + '</div>',
-			'    <div style="font-size:12px;color:var(--rc-text-muted);margin-bottom:8px;">' + escapeHtml(t('languageDesc')) + '</div>',
-			'    <div class="rc-proto-grid" style="margin-bottom:0;">',
-			'      <button type="button" class="rc-proto-btn' + (state.lang === 'de' ? ' active' : '') + '" data-uilang="de">Deutsch</button>',
-			'      <button type="button" class="rc-proto-btn' + (state.lang === 'en' ? ' active' : '') + '" data-uilang="en">English</button>',
-			'      <button type="button" class="rc-proto-btn' + (state.lang === 'es' ? ' active' : '') + '" data-uilang="es">Espa&ntilde;ol</button>',
-			'    </div>',
-			'  </div>',
-			'  <div class="rc-toggle-row">',
-			'    <div>',
-			'      <div style="font-weight:700;font-size:15px;">' + escapeHtml(t('legacyTitle')) + '</div>',
-			'      <div style="font-size:12px;color:var(--rc-text-muted);margin-top:2px;">' + escapeHtml(t('legacyDesc')) + '</div>',
-			'    </div>',
-			'    <label class="rc-switch">',
-			'      <input type="checkbox" id="rc-legacy-toggle"' + (state.uiMode === 'legacy' ? ' checked' : '') + '>',
-			'      <span class="rc-switch-slider"></span>',
-			'    </label>',
-			'  </div>',
-			'  <div class="rc-toggle-row" style="margin-top:14px;padding-top:12px;border-top:1px solid var(--rc-border);">',
-			'    <div>',
-			'      <div style="font-weight:700;font-size:15px;">' + escapeHtml(t('showLocoImgTitle')) + '</div>',
-			'      <div style="font-size:12px;color:var(--rc-text-muted);margin-top:2px;">' + escapeHtml(t('showLocoImgDesc')) + '</div>',
-			'    </div>',
-			'    <label class="rc-switch">',
-			'      <input type="checkbox" id="rc-show-loco-img-toggle"' + (state.showLocoImage ? ' checked' : '') + '>',
-			'      <span class="rc-switch-slider"></span>',
-			'    </label>',
-			'  </div>',
-			'  <div class="rc-toggle-row" style="margin-top:14px;padding-top:12px;border-top:1px solid var(--rc-border);">',
-			'    <div>',
-			'      <div style="font-weight:700;font-size:15px;">' + escapeHtml(t('mfxTitle')) + '</div>',
-			'      <div style="font-size:12px;color:var(--rc-text-muted);margin-top:2px;">' + escapeHtml(t('mfxDesc')) + '</div>',
-			'    </div>',
-			'    <label class="rc-switch">',
-			'      <input type="checkbox" id="rc-mfx-master-toggle"' + (state.mfxMasterEnabled ? ' checked' : '') + '>',
-			'      <span class="rc-switch-slider"></span>',
-			'    </label>',
-			'  </div>',
-			'</div>',
-			'<div class="rc-card">',
-			'  <h2 class="rc-card-title">' + escapeHtml(t('manageTitle')) + '</h2>',
-			'  <div class="rc-actions-grid">',
-			'    <button type="button" class="rc-btn-secondary" data-popup="settingsedit">' + getLegacyMenuIcon('settingsedit', 'gear') + '<span>' + escapeHtml(t('btnSettings')) + '</span></button>',
-			'    <button type="button" class="rc-btn-secondary" data-popup="controllist">' + getLegacyMenuIcon('controllist', 'gear') + '<span>' + escapeHtml(t('btnControls')) + '</span></button>',
-			'    <button type="button" class="rc-btn-secondary" data-popup="locolist">' + getLegacyMenuIcon('locolist', 'loco') + '<span>' + escapeHtml(t('btnLocos')) + '</span></button>',
-			'    <button type="button" class="rc-btn-secondary" data-popup="multipleunitlist">' + getLegacyMenuIcon('multipleunitlist', 'link') + '<span>' + escapeHtml(t('btnMultipleUnits')) + '</span></button>',
-			'    <button type="button" class="rc-btn-secondary" data-popup="program">' + getLegacyMenuIcon('program', 'wrench') + '<span>' + escapeHtml(t('btnNativeProg')) + '</span></button>',
-			'    <button type="button" class="rc-btn-secondary" data-popup="switchlist">' + getLegacyMenuIcon('switchlist', 'route') + '<span>' + escapeHtml(t('btnSwitches')) + '</span></button>',
-			'    <button type="button" class="rc-btn-secondary" data-popup="signallist">' + getLegacyMenuIcon('signallist', 'alert') + '<span>' + escapeHtml(t('btnSignals')) + '</span></button>',
-			'    <button type="button" class="rc-btn-secondary" data-popup="routelist">' + getLegacyMenuIcon('routelist', 'route') + '<span>' + escapeHtml(t('btnRoutes')) + '</span></button>',
-			'    <button type="button" class="rc-btn-secondary" data-popup="askshutdown">' + getLegacyMenuIcon('askshutdown', 'power') + '<span>' + escapeHtml(t('btnShutdown')) + '</span></button>',
-			'  </div>',
-			'</div>',
-			'<div class="rc-card">',
-			'  <details class="rc-log-details" id="rc-cv-details">',
-			'    <summary><span class="rc-inline-flex">' + rcIcon('wrench') + ' ' + escapeHtml(t('cvTitle')) + '</span><span style="color:var(--rc-text-muted);">&#9662;</span></summary>',
-			'    <div style="margin-top:12px;">',
-			'      <div class="rc-section-label">' + escapeHtml(t('cvModeLabel')) + '</div>',
-			'      <div class="rc-proto-grid">',
-			'        <button type="button" class="rc-proto-btn' + (state.cv.mode === 1 ? ' active' : '') + '" data-cvmode="1">' + escapeHtml(t('cvModeDcc')) + '</button>',
-			'        <button type="button" class="rc-proto-btn' + (state.cv.mode === 2 ? ' active' : '') + '" data-cvmode="2">' + escapeHtml(t('cvModePom')) + '</button>',
-			'        <button type="button" class="rc-proto-btn' + (state.cv.mode === 4 ? ' active' : '') + '" data-cvmode="4">' + escapeHtml(t('cvModeMm')) + '</button>',
-			'      </div>',
-			(state.cv.mode === 2
-				? '      <div style="margin-bottom:12px;"><div class="rc-section-label">' + escapeHtml(t('cvPomAddr')) + '</div><input type="number" id="rc-cv-pom-addr" class="rc-input" inputmode="numeric" min="1" max="10239" value="' + state.cv.address + '"></div>'
-				: ''),
-			'      <div class="rc-section-label">' + escapeHtml(t('cvQuickLabel')) + '</div>',
-			'      <div id="rc-cv-quick-list">' + STANDARD_CVS.map(function (item) {
-				const v = (state.cv.values[item.cv] !== undefined) ? state.cv.values[item.cv] : '';
-				const canRead = state.cv.mode === 1;
-				return '<div class="rc-cv-row">'
-					+ '<div class="rc-cv-info"><div class="rc-cv-num">CV ' + item.cv + '</div><div class="rc-cv-desc">' + escapeHtml(cvNames[item.cv] || '') + '</div></div>'
-					+ '<input type="number" class="rc-cv-input" id="rc-cv-val-' + item.cv + '" inputmode="numeric" min="' + item.min + '" max="' + item.max + '" placeholder="—" value="' + v + '">'
-					+ '<button type="button" class="rc-cv-btn" data-cv-read="' + item.cv + '"' + (canRead ? '' : ' disabled') + '>' + escapeHtml(t('cvRead')) + '</button>'
-					+ '<button type="button" class="rc-cv-btn write" data-cv-write="' + item.cv + '">' + escapeHtml(t('cvWrite')) + '</button>'
-					+ '</div>';
-			}).join('') + '</div>',
-			'      <div class="rc-section-label" style="margin-top:14px;">' + escapeHtml(t('cvManualLabel')) + '</div>',
-			'      <div class="rc-cv-manual-grid">',
-			'        <div><div class="rc-cv-desc" style="margin-bottom:4px;">' + escapeHtml(t('cvNumber')) + '</div><input type="number" id="rc-cv-manual-num" class="rc-input" inputmode="numeric" min="1" max="1024" value="' + state.cv.manualCv + '"></div>',
-			'        <div><div class="rc-cv-desc" style="margin-bottom:4px;">' + escapeHtml(t('cvValue')) + '</div><input type="number" id="rc-cv-manual-val" class="rc-input" inputmode="numeric" min="0" max="255" value="' + state.cv.manualVal + '"></div>',
-			'      </div>',
-			'      <div class="rc-dir-grid" style="margin-bottom:4px;">',
-			'        <button type="button" id="rc-cv-manual-read" class="rc-btn-secondary" style="text-align:center;"' + (state.cv.mode === 1 ? '' : ' disabled') + '>' + escapeHtml(t('cvReadBtn')) + '</button>',
-			'        <button type="button" id="rc-cv-manual-write" class="rc-btn-primary">' + escapeHtml(t('cvWriteBtn')) + '</button>',
-			'      </div>',
-			'      <div id="rc-cv-status" class="rc-cv-status">' + escapeHtml(state.cv.status || t('cvReady')) + '</div>',
-			'    </div>',
-			'  </details>',
-			'</div>',
-			'<div class="rc-card">',
-			'  <details class="rc-log-details" id="rc-log-details">',
-			'    <summary><span>' + escapeHtml(t('logTitle')) + '</span><span style="color:var(--rc-text-muted);">&#9662;</span></summary>',
-			'    <div id="rc-log-box" class="rc-log-box">' + escapeHtml(logText || t('logEmpty')) + '</div>',
-			'  </details>',
+		const subTabsHtml = [
+			'<div class="rc-more-tabs" role="tablist">',
+			'  <button type="button" class="rc-more-tab' + (activeSub === 'overview' ? ' active' : '') + '" data-moretab="overview">' + rcIcon('route') + '<span>' + escapeHtml(t('moreTabOverview')) + '</span></button>',
+			'  <button type="button" class="rc-more-tab' + (activeSub === 'settings' ? ' active' : '') + '" data-moretab="settings">' + rcIcon('gear') + '<span>' + escapeHtml(t('moreTabSettings')) + '</span></button>',
+			'  <button type="button" class="rc-more-tab' + (activeSub === 'cv' ? ' active' : '') + '" data-moretab="cv">' + rcIcon('wrench') + '<span>' + escapeHtml(t('moreTabCv')) + '</span></button>',
 			'</div>'
 		].join('\n');
+
+		let bodyHtml = '';
+
+		if (activeSub === 'overview') {
+			bodyHtml = [
+				'<div class="rc-card">',
+				'  <h2 class="rc-card-title">' + escapeHtml(t('manageTitle')) + '</h2>',
+				'  <div class="rc-actions-grid">',
+				'    <button type="button" class="rc-btn-secondary" data-popup="locolist">' + getLegacyMenuIcon('locolist', 'loco') + '<span>' + escapeHtml(t('btnLocos')) + '</span></button>',
+				'    <button type="button" class="rc-btn-secondary" data-popup="multipleunitlist">' + getLegacyMenuIcon('multipleunitlist', 'link') + '<span>' + escapeHtml(t('btnMultipleUnits')) + '</span></button>',
+				'    <button type="button" class="rc-btn-secondary" data-popup="switchlist">' + getLegacyMenuIcon('switchlist', 'route') + '<span>' + escapeHtml(t('btnSwitches')) + '</span></button>',
+				'    <button type="button" class="rc-btn-secondary" data-popup="signallist">' + getLegacyMenuIcon('signallist', 'alert') + '<span>' + escapeHtml(t('btnSignals')) + '</span></button>',
+				'    <button type="button" class="rc-btn-secondary" data-popup="routelist">' + getLegacyMenuIcon('routelist', 'route') + '<span>' + escapeHtml(t('btnRoutes')) + '</span></button>',
+				'    <button type="button" class="rc-btn-secondary" data-popup="controllist">' + getLegacyMenuIcon('controllist', 'gear') + '<span>' + escapeHtml(t('btnControls')) + '</span></button>',
+				'  </div>',
+				'</div>',
+				'<div class="rc-card">',
+				'  <h2 class="rc-card-title">' + escapeHtml(t('qrTitle')) + '</h2>',
+				'  <div class="rc-qr-row">',
+				'    <div class="rc-qr-thumb" id="rc-qr-thumb" title="' + escapeHtml(t('qrEnlarge')) + '">' + qrSvg + '</div>',
+				'    <div class="rc-qr-info">',
+				'      <div style="font-size:12px;color:var(--rc-text-muted);">' + escapeHtml(t('qrDesc')) + '</div>',
+				'      <div class="rc-qr-url">' + escapeHtml(connectUrl) + '</div>',
+				'      <button type="button" id="rc-qr-open-btn" class="rc-cv-btn write">' + escapeHtml(t('qrEnlarge')) + '</button>',
+				'    </div>',
+				'  </div>',
+				'</div>',
+				'<div class="rc-card">',
+				'  <details class="rc-log-details" id="rc-log-details">',
+				'    <summary><span>' + escapeHtml(t('logTitle')) + '</span><span style="color:var(--rc-text-muted);">&#9662;</span></summary>',
+				'    <div id="rc-log-box" class="rc-log-box">' + escapeHtml(logText || t('logEmpty')) + '</div>',
+				'  </details>',
+				'  <button type="button" class="rc-btn-danger-outline" data-popup="askshutdown">' + rcIcon('power') + '<span>' + escapeHtml(t('btnShutdown')) + '</span></button>',
+				'</div>'
+			].join('\n');
+		} else if (activeSub === 'settings') {
+			const cockpitRowHtml = isDesktopOrTablet()
+				? [
+					'  <div class="rc-toggle-row" style="margin-top:14px;padding-top:12px;border-top:1px solid var(--rc-border);">',
+					'    <div>',
+					'      <div style="font-weight:700;font-size:15px;">' + escapeHtml(t('cockpitTitle')) + '</div>',
+					'      <div style="font-size:12px;color:var(--rc-text-muted);margin-top:2px;">' + escapeHtml(t('cockpitDesc')) + '</div>',
+					'    </div>',
+					'    <button type="button" id="rc-cockpit-auto-btn" class="rc-cv-btn write">' + escapeHtml(t('autoLayout')) + '</button>',
+					'  </div>'
+				].join('\n')
+				: '';
+
+			bodyHtml = [
+				'<div class="rc-card">',
+				'  <h2 class="rc-card-title">' + escapeHtml(t('settingsUiTitle')) + '</h2>',
+				'  <div style="margin-bottom:14px;padding-bottom:12px;border-bottom:1px solid var(--rc-border);">',
+				'    <div style="font-weight:700;font-size:15px;margin-bottom:2px;">' + escapeHtml(t('languageTitle')) + '</div>',
+				'    <div style="font-size:12px;color:var(--rc-text-muted);margin-bottom:8px;">' + escapeHtml(t('languageDesc')) + '</div>',
+				'    <div class="rc-proto-grid" style="margin-bottom:0;">',
+				'      <button type="button" class="rc-proto-btn' + (state.lang === 'de' ? ' active' : '') + '" data-uilang="de">Deutsch</button>',
+				'      <button type="button" class="rc-proto-btn' + (state.lang === 'en' ? ' active' : '') + '" data-uilang="en">English</button>',
+				'      <button type="button" class="rc-proto-btn' + (state.lang === 'es' ? ' active' : '') + '" data-uilang="es">Espa&ntilde;ol</button>',
+				'    </div>',
+				'  </div>',
+				'  <div class="rc-toggle-row">',
+				'    <div>',
+				'      <div style="font-weight:700;font-size:15px;">' + escapeHtml(t('showLocoImgTitle')) + '</div>',
+				'      <div style="font-size:12px;color:var(--rc-text-muted);margin-top:2px;">' + escapeHtml(t('showLocoImgDesc')) + '</div>',
+				'    </div>',
+				'    <label class="rc-switch">',
+				'      <input type="checkbox" id="rc-show-loco-img-toggle"' + (state.showLocoImage ? ' checked' : '') + '>',
+				'      <span class="rc-switch-slider"></span>',
+				'    </label>',
+				'  </div>',
+				'  <div class="rc-toggle-row" style="margin-top:14px;padding-top:12px;border-top:1px solid var(--rc-border);">',
+				'    <div>',
+				'      <div style="font-weight:700;font-size:15px;">' + escapeHtml(t('legacyTitle')) + '</div>',
+				'      <div style="font-size:12px;color:var(--rc-text-muted);margin-top:2px;">' + escapeHtml(t('legacyDesc')) + '</div>',
+				'    </div>',
+				'    <label class="rc-switch">',
+				'      <input type="checkbox" id="rc-legacy-toggle"' + (state.uiMode === 'legacy' ? ' checked' : '') + '>',
+				'      <span class="rc-switch-slider"></span>',
+				'    </label>',
+				'  </div>',
+				cockpitRowHtml,
+				'</div>',
+				'<div class="rc-card">',
+				'  <h2 class="rc-card-title">' + escapeHtml(t('settingsControlTitle')) + '</h2>',
+				'  <div class="rc-toggle-row" style="margin-bottom:14px;padding-bottom:12px;border-bottom:1px solid var(--rc-border);">',
+				'    <div>',
+				'      <div style="font-weight:700;font-size:15px;">' + escapeHtml(t('mfxTitle')) + '</div>',
+				'      <div style="font-size:12px;color:var(--rc-text-muted);margin-top:2px;">' + escapeHtml(t('mfxDesc')) + '</div>',
+				'    </div>',
+				'    <label class="rc-switch">',
+				'      <input type="checkbox" id="rc-mfx-master-toggle"' + (state.mfxMasterEnabled ? ' checked' : '') + '>',
+				'      <span class="rc-switch-slider"></span>',
+				'    </label>',
+				'  </div>',
+				'  <div class="rc-actions-grid">',
+				'    <button type="button" class="rc-btn-secondary" data-popup="settingsedit">' + getLegacyMenuIcon('settingsedit', 'gear') + '<span>' + escapeHtml(t('btnSettings')) + '</span></button>',
+				'    <button type="button" class="rc-btn-secondary" data-popup="controllist">' + getLegacyMenuIcon('controllist', 'gear') + '<span>' + escapeHtml(t('btnControls')) + '</span></button>',
+				'  </div>',
+				'</div>'
+			].join('\n');
+		} else {
+			bodyHtml = [
+				'<div class="rc-card">',
+				'  <div class="rc-card-head-row">',
+				'    <h2 class="rc-card-title">' + escapeHtml(t('cvTitle')) + '</h2>',
+				'    <button type="button" class="rc-cv-btn" data-popup="program">' + escapeHtml(t('btnNativeProg')) + '</button>',
+				'  </div>',
+				'  <div class="rc-section-label">' + escapeHtml(t('cvModeLabel')) + '</div>',
+				'  <div class="rc-proto-grid">',
+				'    <button type="button" class="rc-proto-btn' + (state.cv.mode === 1 ? ' active' : '') + '" data-cvmode="1">' + escapeHtml(t('cvModeDcc')) + '</button>',
+				'    <button type="button" class="rc-proto-btn' + (state.cv.mode === 2 ? ' active' : '') + '" data-cvmode="2">' + escapeHtml(t('cvModePom')) + '</button>',
+				'    <button type="button" class="rc-proto-btn' + (state.cv.mode === 4 ? ' active' : '') + '" data-cvmode="4">' + escapeHtml(t('cvModeMm')) + '</button>',
+				'  </div>',
+				(state.cv.mode === 2
+					? '  <div style="margin-bottom:12px;"><div class="rc-section-label">' + escapeHtml(t('cvPomAddr')) + '</div><input type="number" id="rc-cv-pom-addr" class="rc-input" inputmode="numeric" min="1" max="10239" value="' + state.cv.address + '"></div>'
+					: ''),
+				'  <div class="rc-section-label">' + escapeHtml(t('cvQuickLabel')) + '</div>',
+				'  <div id="rc-cv-quick-list">' + STANDARD_CVS.map(function (item) {
+					const v = (state.cv.values[item.cv] !== undefined) ? state.cv.values[item.cv] : '';
+					const canRead = state.cv.mode === 1;
+					return '<div class="rc-cv-row">'
+						+ '<div class="rc-cv-info"><div class="rc-cv-num">CV ' + item.cv + '</div><div class="rc-cv-desc">' + escapeHtml(cvNames[item.cv] || '') + '</div></div>'
+						+ '<input type="number" class="rc-cv-input" id="rc-cv-val-' + item.cv + '" inputmode="numeric" min="' + item.min + '" max="' + item.max + '" placeholder="—" value="' + v + '">'
+						+ '<button type="button" class="rc-cv-btn" data-cv-read="' + item.cv + '"' + (canRead ? '' : ' disabled') + '>' + escapeHtml(t('cvRead')) + '</button>'
+						+ '<button type="button" class="rc-cv-btn write" data-cv-write="' + item.cv + '">' + escapeHtml(t('cvWrite')) + '</button>'
+						+ '</div>';
+				}).join('') + '</div>',
+				'  <div class="rc-section-label" style="margin-top:14px;">' + escapeHtml(t('cvManualLabel')) + '</div>',
+				'  <div class="rc-cv-manual-grid">',
+				'    <div><div class="rc-cv-desc" style="margin-bottom:4px;">' + escapeHtml(t('cvNumber')) + '</div><input type="number" id="rc-cv-manual-num" class="rc-input" inputmode="numeric" min="1" max="1024" value="' + state.cv.manualCv + '"></div>',
+				'    <div><div class="rc-cv-desc" style="margin-bottom:4px;">' + escapeHtml(t('cvValue')) + '</div><input type="number" id="rc-cv-manual-val" class="rc-input" inputmode="numeric" min="0" max="255" value="' + state.cv.manualVal + '"></div>',
+				'  </div>',
+				'  <div class="rc-dir-grid" style="margin-bottom:4px;">',
+				'    <button type="button" id="rc-cv-manual-read" class="rc-btn-secondary" style="text-align:center;"' + (state.cv.mode === 1 ? '' : ' disabled') + '>' + escapeHtml(t('cvReadBtn')) + '</button>',
+				'    <button type="button" id="rc-cv-manual-write" class="rc-btn-primary">' + escapeHtml(t('cvWriteBtn')) + '</button>',
+				'  </div>',
+				'  <div id="rc-cv-status" class="rc-cv-status">' + escapeHtml(state.cv.status || t('cvReady')) + '</div>',
+				'</div>'
+			].join('\n');
+		}
+
+		panel.innerHTML = subTabsHtml + '\n' + bodyHtml;
+		if (wasLogOpen) {
+			const nextLogDetails = document.getElementById('rc-log-details');
+			if (nextLogDetails) nextLogDetails.open = true;
+		}
+
+		panel.querySelectorAll('[data-moretab]').forEach(function (btn) {
+			btn.addEventListener('click', function () {
+				state.moreTab = btn.getAttribute('data-moretab') || 'overview';
+				renderMorePane();
+			});
+		});
+
+		const qrThumb = document.getElementById('rc-qr-thumb');
+		const qrOpenBtn = document.getElementById('rc-qr-open-btn');
+		if (qrThumb) qrThumb.addEventListener('click', openQrModal);
+		if (qrOpenBtn) qrOpenBtn.addEventListener('click', openQrModal);
 
 		const autoBtn = document.getElementById('rc-cockpit-auto-btn');
 		if (autoBtn) {
@@ -3669,9 +4053,12 @@
 			});
 		});
 
-		document.getElementById('rc-legacy-toggle').addEventListener('change', function (e) {
-			setUiMode(e.target.checked ? 'legacy' : 'modern');
-		});
+		const legacyToggle = document.getElementById('rc-legacy-toggle');
+		if (legacyToggle) {
+			legacyToggle.addEventListener('change', function (e) {
+				setUiMode(e.target.checked ? 'legacy' : 'modern');
+			});
+		}
 
 		const showImgToggle = document.getElementById('rc-show-loco-img-toggle');
 		if (showImgToggle) {
@@ -3700,9 +4087,7 @@
 		panel.querySelectorAll('[data-cvmode]').forEach(function (btn) {
 			btn.addEventListener('click', function () {
 				state.cv.mode = parseInt(btn.getAttribute('data-cvmode'), 10) || 1;
-				const wasOpen = document.getElementById('rc-cv-details') && document.getElementById('rc-cv-details').open;
 				renderMorePane();
-				if (wasOpen && document.getElementById('rc-cv-details')) document.getElementById('rc-cv-details').open = true;
 			});
 		});
 
@@ -3844,6 +4229,9 @@
 				if (data.language && I18N[data.language]) {
 					state.lang = data.language;
 					updateChromeTexts();
+				}
+				if (typeof data.lanIp === 'string' && data.lanIp !== state.lanIp) {
+					state.lanIp = data.lanIp;
 				}
 				if (typeof data.mfxMasterEnabled === 'boolean') {
 					state.mfxMasterEnabled = data.mfxMasterEnabled;

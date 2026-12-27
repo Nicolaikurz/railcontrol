@@ -21,6 +21,7 @@ along with RailControl; see the file LICENCE. If not see
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <fstream>
 #include <locale>
 #include <map>
@@ -30,6 +31,11 @@ along with RailControl; see the file LICENCE. If not see
 #include <string>
 #include <unistd.h>
 #include <vector>
+#ifdef __linux__
+#include <arpa/inet.h>
+#include <ifaddrs.h>
+#include <net/if.h>
+#endif
 
 #include "DataModel/DataModel.h"
 #include "DataModel/LocoConfig.h"
@@ -279,6 +285,63 @@ namespace Server { namespace Web
 
 		std::mutex activeClientsMutex;
 		std::map<std::string, ActiveClientSelection> activeClients;
+
+		std::string GetPrimaryLanIp()
+		{
+#ifdef __linux__
+			struct ifaddrs* ifaddr = nullptr;
+			if (getifaddrs(&ifaddr) != 0 || ifaddr == nullptr)
+			{
+				return "";
+			}
+			std::string bestIp;
+			int bestScore = -1;
+			for (struct ifaddrs* ifa = ifaddr; ifa != nullptr; ifa = ifa->ifa_next)
+			{
+				if (ifa->ifa_addr == nullptr || ifa->ifa_addr->sa_family != AF_INET)
+				{
+					continue;
+				}
+				if ((ifa->ifa_flags & IFF_UP) == 0 || (ifa->ifa_flags & IFF_LOOPBACK) != 0)
+				{
+					continue;
+				}
+				char buf[INET_ADDRSTRLEN] = {0};
+				const struct sockaddr_in* sa = reinterpret_cast<const struct sockaddr_in*>(ifa->ifa_addr);
+				if (inet_ntop(AF_INET, &(sa->sin_addr), buf, sizeof(buf)) == nullptr)
+				{
+					continue;
+				}
+				const std::string ip(buf);
+				if (ip.rfind("127.", 0) == 0 || ip.rfind("169.254.", 0) == 0)
+				{
+					continue;
+				}
+				const std::string name = ifa->ifa_name ? std::string(ifa->ifa_name) : "";
+				const bool isVirtual = (name.rfind("docker", 0) == 0 || name.rfind("br-", 0) == 0
+					|| name.rfind("veth", 0) == 0 || name.rfind("virbr", 0) == 0 || name.rfind("tun", 0) == 0);
+				const bool isPrivate = (ip.rfind("192.168.", 0) == 0 || ip.rfind("10.", 0) == 0 || ip.rfind("172.", 0) == 0);
+				int score = 1;
+				if (isPrivate)
+				{
+					score += 2;
+				}
+				if (!isVirtual)
+				{
+					score += 4;
+				}
+				if (score > bestScore)
+				{
+					bestScore = score;
+					bestIp = ip;
+				}
+			}
+			freeifaddrs(ifaddr);
+			return bestIp;
+#else
+			return "";
+#endif
+		}
 	}
 
 	void WebClientLoco::HandleUiStatus(const map<string, string>& arguments)
@@ -288,10 +351,12 @@ namespace Server { namespace Web
 		const Manager::TelemetryData telemetry = manager.GetTelemetry();
 		const Manager::DiscoveredLocoData discovered = manager.GetDiscoveredLoco();
 		const string discoveredProto = (discovered.protocol == ProtocolDCC ? "DCC" : (discovered.protocol == ProtocolMM ? "MM" : (discovered.protocol == ProtocolMFX ? "mfx" : "")));
+		const string lanIp = GetPrimaryLanIp();
 		std::ostringstream json;
 		json.imbue(std::locale::classic());
 		json << "{\"booster\":" << (manager.Booster() == BoosterStateGo ? "true" : "false")
 			<< ",\"language\":\"" << langCode << "\""
+			<< ",\"lanIp\":\"" << EscapeJsonString(lanIp) << "\""
 			<< ",\"mfxMasterEnabled\":" << (manager.GetMfxMasterEnabled() ? "true" : "false")
 			<< ",\"trackProtocols\":" << static_cast<unsigned int>(manager.GetTrackProtocols())
 			<< ",\"telemetry\":{"
