@@ -3266,6 +3266,7 @@ body.rc-modern-ui .rc-workspace {
 .rc-lp-grid-inline {
 	display: grid;
 	grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+	grid-auto-rows: max-content;
 	gap: 8px !important;
 	flex: 1 1 0;
 	min-height: 0;
@@ -3421,7 +3422,8 @@ body.rc-modern-ui .rc-workspace {
 .rc-lp-media {
 	position: relative;
 	width: 100%;
-	height: 68px;
+	height: 54px;
+	flex: 0 0 54px;
 	border-radius: 7px;
 	background: #090a0d;
 	border: 1px solid rgba(255, 255, 255, 0.07);
@@ -3501,8 +3503,11 @@ body.rc-modern-ui .rc-workspace {
 }
 
 .rc-lp-name {
+	flex: 0 0 auto;
 	font-size: 13px;
 	font-weight: 700;
+	line-height: 1.35;
+	min-height: 18px;
 	color: #ffffff;
 	white-space: nowrap;
 	overflow: hidden;
@@ -3511,7 +3516,10 @@ body.rc-modern-ui .rc-workspace {
 }
 
 .rc-lp-meta {
+	flex: 0 0 auto;
 	font-size: 11px;
+	line-height: 1.35;
+	min-height: 15px;
 	color: var(--rc-text-muted);
 	white-space: nowrap;
 	overflow: hidden;
