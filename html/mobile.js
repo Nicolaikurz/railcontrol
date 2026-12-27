@@ -206,7 +206,9 @@
 			layoutRotate90: '90°',
 			pickLocoTitle: 'Lokomotive wählen',
 			pickLocoSearch: 'Lok suchen (Name oder Adresse)…',
-			remoteActiveTip: 'Auf anderem Gerät ausgewählt'
+			remoteActiveTip: 'Auf anderem Gerät ausgewählt',
+			showLocoImgTitle: 'Lokbild beim Fahren anzeigen',
+			showLocoImgDesc: 'Zeigt im Fahrregler das Lokbild statt des Namens (falls ein Bild hinterlegt ist)'
 		},
 		en: {
 			modernView: 'Modern View',
@@ -397,7 +399,9 @@
 			layoutRotate90: '90°',
 			pickLocoTitle: 'Select Locomotive',
 			pickLocoSearch: 'Search loco (name or address)…',
-			remoteActiveTip: 'Selected on another device'
+			remoteActiveTip: 'Selected on another device',
+			showLocoImgTitle: 'Show loco image while driving',
+			showLocoImgDesc: 'Shows the locomotive image instead of its name in the throttle bar (if available)'
 		},
 		es: {
 			modernView: 'Vista moderna',
@@ -588,7 +592,9 @@
 			layoutRotate90: '90°',
 			pickLocoTitle: 'Elegir locomotora',
 			pickLocoSearch: 'Buscar locomotora (nombre o dirección)…',
-			remoteActiveTip: 'Seleccionada en otro dispositivo'
+			remoteActiveTip: 'Seleccionada en otro dispositivo',
+			showLocoImgTitle: 'Mostrar imagen al conducir',
+			showLocoImgDesc: 'Muestra la imagen de la locomotora en lugar del nombre en el regulador'
 		}
 	};
 
@@ -905,6 +911,7 @@
 		},
 		layoutZoom: parseFloat(localStorage.getItem('rc_layout_zoom') || '1') || 1,
 		layoutRotate90: localStorage.getItem('rc_layout_rotate90') === '1',
+		showLocoImage: localStorage.getItem('rc_show_loco_img') !== '0',
 		buildMode: false,
 		buildTool: 'place',      // 'place' | 'rotate' | 'type' | 'move' | 'edit'
 		buildPosX: 0,
@@ -2882,14 +2889,13 @@
 
 		const shortcutHtml = '';
 
-		const showHero = loco.hasImage || linkedPartners.length > 0;
+		const showHero = linkedPartners.length > 0;
 		const heroHtml = showHero
 			? [
 				'  <div class="rc-loco-hero rc-loco-hero-compact">',
 				'    <div>',
 				'      ' + coupledBadgesHtml,
 				'    </div>',
-				(loco.hasImage ? '    ' + thumbHtml : ''),
 				'  </div>'
 			].join('\n')
 			: '';
@@ -2901,9 +2907,10 @@
 		const remotePillHtml = remoteCount > 0
 			? '<span class="rc-remote-pill" title="' + escapeHtml(t('remoteActiveTip')) + '">' + rcIcon('user', 'rc-ico-xs') + (remoteCount > 1 ? (' ' + remoteCount) : '') + '</span>'
 			: '';
-		const pickerMiniImg = loco.hasImage
-			? '<img class="rc-picker-mini-img" src="/images/locos/' + loco.id + '/" alt="">'
-			: '';
+		const useDriveImg = !!(state.showLocoImage && loco.hasImage);
+		const pickerLeadHtml = useDriveImg
+			? '<img class="rc-picker-only-img" src="/images/locos/' + loco.id + '/" alt="' + escapeHtml(loco.name) + '" title="' + escapeHtml(loco.name) + '">'
+			: '<span class="rc-picker-name">' + escapeHtml(loco.name) + '</span>';
 
 		const inlinePickerHtml = showPicker
 			? [
@@ -2919,9 +2926,8 @@
 		container.innerHTML = paneHeaderHtml + [
 			'<div class="rc-loco-bar">',
 			'  <button type="button" id="' + prefix + 'loco-picker-btn" class="rc-loco-picker-btn' + (showPicker ? ' open' : '') + '">',
-			'    ' + pickerMiniImg,
 			'    <span class="rc-picker-text">',
-			'      <span class="rc-picker-name">' + escapeHtml(loco.name) + '</span>',
+			'      ' + pickerLeadHtml,
 			'      <span class="rc-picker-tag">' + escapeHtml(locoTag) + '</span>',
 			'    </span>',
 			'    ' + remotePillHtml,
@@ -3557,6 +3563,16 @@
 			'  </div>',
 			'  <div class="rc-toggle-row" style="margin-top:14px;padding-top:12px;border-top:1px solid var(--rc-border);">',
 			'    <div>',
+			'      <div style="font-weight:700;font-size:15px;">' + escapeHtml(t('showLocoImgTitle')) + '</div>',
+			'      <div style="font-size:12px;color:var(--rc-text-muted);margin-top:2px;">' + escapeHtml(t('showLocoImgDesc')) + '</div>',
+			'    </div>',
+			'    <label class="rc-switch">',
+			'      <input type="checkbox" id="rc-show-loco-img-toggle"' + (state.showLocoImage ? ' checked' : '') + '>',
+			'      <span class="rc-switch-slider"></span>',
+			'    </label>',
+			'  </div>',
+			'  <div class="rc-toggle-row" style="margin-top:14px;padding-top:12px;border-top:1px solid var(--rc-border);">',
+			'    <div>',
 			'      <div style="font-weight:700;font-size:15px;">' + escapeHtml(t('mfxTitle')) + '</div>',
 			'      <div style="font-size:12px;color:var(--rc-text-muted);margin-top:2px;">' + escapeHtml(t('mfxDesc')) + '</div>',
 			'    </div>',
@@ -3649,6 +3665,15 @@
 		document.getElementById('rc-legacy-toggle').addEventListener('change', function (e) {
 			setUiMode(e.target.checked ? 'legacy' : 'modern');
 		});
+
+		const showImgToggle = document.getElementById('rc-show-loco-img-toggle');
+		if (showImgToggle) {
+			showImgToggle.addEventListener('change', function (e) {
+				state.showLocoImage = !!e.target.checked;
+				try { localStorage.setItem('rc_show_loco_img', state.showLocoImage ? '1' : '0'); } catch (err) { /* ignore */ }
+				applyLayout();
+			});
+		}
 
 		const mfxToggle = document.getElementById('rc-mfx-master-toggle');
 		if (mfxToggle) {
