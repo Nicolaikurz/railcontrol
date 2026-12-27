@@ -3752,7 +3752,7 @@
 	}
 
 	function renderDirectSlot(container, slotName, slot, prefix, paneHeaderHtml) {
-		if (slot.protocol !== 'MM' && slot.protocol !== 'DCC') {
+		if (slot.protocol !== 'MM' && slot.protocol !== 'DCC' && slot.protocol !== 'mfx') {
 			slot.protocol = 'DCC';
 		}
 		const cid = getDefaultControlId(slot);
