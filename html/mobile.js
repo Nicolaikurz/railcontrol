@@ -246,6 +246,8 @@
 			remoteActiveTip: 'Auf anderem Gerät ausgewählt',
 			showLocoImgTitle: 'Lokbild beim Fahren anzeigen',
 			showLocoImgDesc: 'Zeigt im Fahrregler das Lokbild statt des Namens (falls ein Bild hinterlegt ist)',
+			showTelemetryTitle: 'Basis-Metrik im Header anzeigen',
+			showTelemetryDesc: 'Zeigt Spannung, Strom & Temperatur der Basis/Gleisbox oben links (pro Gerät)',
 			cropTitle: 'Lokbild zuschneiden',
 			cropHint: 'Ziehen zum Verschieben · Regler zum Zoomen',
 			cropZoom: 'Zoom',
@@ -480,6 +482,8 @@
 			remoteActiveTip: 'Selected on another device',
 			showLocoImgTitle: 'Show loco image while driving',
 			showLocoImgDesc: 'Shows the locomotive image instead of its name in the throttle bar (if available)',
+			showTelemetryTitle: 'Show booster metrics in header',
+			showTelemetryDesc: 'Shows voltage, current & temperature of the base/booster at the top left (per device)',
 			cropTitle: 'Crop Locomotive Image',
 			cropHint: 'Drag to position · Slider to zoom',
 			cropZoom: 'Zoom',
@@ -714,6 +718,8 @@
 			remoteActiveTip: 'Seleccionada en otro dispositivo',
 			showLocoImgTitle: 'Mostrar imagen al conducir',
 			showLocoImgDesc: 'Muestra la imagen de la locomotora en lugar del nombre en el regulador',
+			showTelemetryTitle: 'Mostrar métricas del booster en la cabecera',
+			showTelemetryDesc: 'Muestra voltaje, corriente y temperatura de la central arriba a la izquierda (por dispositivo)',
 			cropTitle: 'Recortar imagen',
 			cropHint: 'Arrastra para mover · Control para zoom',
 			cropZoom: 'Zoom',
@@ -1043,6 +1049,7 @@
 		layoutZoom: parseFloat(localStorage.getItem('rc_layout_zoom') || '1') || 1,
 		layoutRotate90: localStorage.getItem('rc_layout_rotate90') === '1',
 		showLocoImage: localStorage.getItem('rc_show_loco_img') !== '0',
+		showTelemetry: localStorage.getItem('rc_show_telemetry') !== '0',
 		buildMode: false,
 		buildTool: 'place',      // 'place' | 'rotate' | 'type' | 'move' | 'edit'
 		buildPosX: 0,
@@ -3063,7 +3070,7 @@
 		const statusWrap = el ? el.closest('.rc-conn-status') : null;
 		if (!el) return;
 		const tm = state.telemetry;
-		if (!tm || (!tm.hasVoltage && !tm.hasCurrent && !tm.hasTemp)) {
+		if (!state.showTelemetry || !tm || (!tm.hasVoltage && !tm.hasCurrent && !tm.hasTemp)) {
 			el.classList.remove('has-data');
 			if (statusWrap) statusWrap.classList.remove('has-telemetry');
 			el.textContent = '';
@@ -4566,6 +4573,16 @@
 				'  </div>',
 				'  <div class="rc-toggle-row" style="margin-top:14px;padding-top:12px;border-top:1px solid var(--rc-border);">',
 				'    <div>',
+				'      <div style="font-weight:700;font-size:15px;">' + escapeHtml(t('showTelemetryTitle')) + '</div>',
+				'      <div style="font-size:12px;color:var(--rc-text-muted);margin-top:2px;">' + escapeHtml(t('showTelemetryDesc')) + '</div>',
+				'    </div>',
+				'    <label class="rc-switch">',
+				'      <input type="checkbox" id="rc-show-telemetry-toggle"' + (state.showTelemetry ? ' checked' : '') + '>',
+				'      <span class="rc-switch-slider"></span>',
+				'    </label>',
+				'  </div>',
+				'  <div class="rc-toggle-row" style="margin-top:14px;padding-top:12px;border-top:1px solid var(--rc-border);">',
+				'    <div>',
 				'      <div style="font-weight:700;font-size:15px;">' + escapeHtml(t('legacyTitle')) + '</div>',
 				'      <div style="font-size:12px;color:var(--rc-text-muted);margin-top:2px;">' + escapeHtml(t('legacyDesc')) + '</div>',
 				'    </div>',
@@ -4709,6 +4726,15 @@
 				state.showLocoImage = !!e.target.checked;
 				try { localStorage.setItem('rc_show_loco_img', state.showLocoImage ? '1' : '0'); } catch (err) { /* ignore */ }
 				applyLayout();
+			});
+		}
+
+		const showTelemetryToggle = document.getElementById('rc-show-telemetry-toggle');
+		if (showTelemetryToggle) {
+			showTelemetryToggle.addEventListener('change', function (e) {
+				state.showTelemetry = !!e.target.checked;
+				try { localStorage.setItem('rc_show_telemetry', state.showTelemetry ? '1' : '0'); } catch (err) { /* ignore */ }
+				updateTelemetryHeader();
 			});
 		}
 
