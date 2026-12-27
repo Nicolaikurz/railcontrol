@@ -52,7 +52,7 @@ namespace Server { namespace Web
 		head.AddChildTag(HtmlTag("script").AddAttribute("type", "application/javascript").AddAttribute("src", "/nosleep.js"));
 		head.AddChildTag(HtmlTag("script").AddAttribute("type", "application/javascript").AddAttribute("src", "/javascript.js" + assetVer));
 		head.AddChildTag(HtmlTag("script").AddAttribute("type", "application/javascript").AddAttribute("src", "/mobile.js" + assetVer));
-		head.AddChildTag(HtmlTag("meta").AddAttribute("name", "viewport").AddAttribute("content", "width=device-width, initial-scale=1.0, viewport-fit=cover"));
+		head.AddChildTag(HtmlTag("meta").AddAttribute("name", "viewport").AddAttribute("content", "width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"));
 		head.AddChildTag(HtmlTag("meta").AddAttribute("name", "theme-color").AddAttribute("content", "#0d1117"));
 		head.AddChildTag(HtmlTag("meta").AddAttribute("name", "apple-mobile-web-app-capable").AddAttribute("content", "yes"));
 		head.AddChildTag(HtmlTag("meta").AddAttribute("name", "robots").AddAttribute("content", "noindex,nofollow"));

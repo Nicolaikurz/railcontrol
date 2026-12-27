@@ -4142,3 +4142,23 @@ body.rc-modern-ui .rc-workspace {
 	gap: 6px;
 	flex-shrink: 0;
 }
+
+/* Smartphone: versehentliches Double-Tap- & Input-Auto-Zoom (iOS Safari / Android) verhindern */
+body.rc-modern-ui,
+#rc-modern-app,
+#rc-modern-app button,
+.rc-modal-box,
+.rc-modal-box button {
+	touch-action: manipulation;
+}
+
+@media (max-width: 959px) {
+	#rc-modern-app input,
+	#rc-modern-app select,
+	#rc-modern-app textarea,
+	.rc-modal-box input,
+	.rc-modal-box select,
+	.rc-modal-box textarea {
+		font-size: 16px !important;
+	}
+}

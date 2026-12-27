@@ -5403,6 +5403,14 @@
 		observeNativeUpdates();
 		setUiMode(state.uiMode);
 
+		// iOS Safari Pinch-to-Zoom in der Modern UI unterbinden (Legacy UI bleibt unveraendert)
+		document.addEventListener('gesturestart', function (ev) {
+			if (state.uiMode === 'modern') ev.preventDefault();
+		}, { passive: false });
+		document.addEventListener('gesturechange', function (ev) {
+			if (state.uiMode === 'modern') ev.preventDefault();
+		}, { passive: false });
+
 		window.addEventListener('pagehide', sendPresenceLeave);
 		document.addEventListener('visibilitychange', function () {
 			if (document.hidden) sendPresenceLeave();
