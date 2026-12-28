@@ -44,6 +44,9 @@ endif()
 
 # Version starts with v
 string(REGEX REPLACE "^v" "" RAILCONTROL_VERSION "${RAILCONTROL_VERSION}")
+if(NOT RAILCONTROL_VERSION)
+	set(RAILCONTROL_VERSION "0.26")
+endif()
 
 project(railcontrol VERSION ${RAILCONTROL_VERSION})
 include(GNUInstallDirs)

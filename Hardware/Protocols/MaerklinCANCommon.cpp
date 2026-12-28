@@ -131,6 +131,16 @@ namespace Hardware { namespace Protocols
 					{
 						VerifyAllMfxLocos();
 					}
+					MfxUid singleUid = 0;
+					Address singleSid = AddressNone;
+					if (boosterGo && DecoderHandlerMfx::ConsumeMfxVerifySingle(singleUid, singleSid))
+					{
+						{
+							const std::lock_guard<std::mutex> lock(pendingMfxVerificationsMutex);
+							pendingMfxVerifications[singleUid] = singleSid;
+						}
+						SendMfxVerify(singleUid, singleSid);
+					}
 					if (boosterGo && !wasBoosterGo)
 					{
 						// Anlage wurde gerade eingeschaltet -> mfx-Discovery-Burst starten
@@ -1187,6 +1197,7 @@ namespace Hardware { namespace Protocols
 		Utils::Integer::IntToDataBigEndian(mfxUid, sendBuffer + 5);
 		Utils::Integer::ShortToDataBigEndian(mfxSid, sendBuffer + 9);
 		SendInternal(sendBuffer);
+		logger->Info("mfx Bind gesendet: UID=0x{0} -> Adresse {1}", Utils::Integer::IntegerToHex(mfxUid, 8), mfxSid);
 		logger->Debug(Languages::TextMfxBindSent, Utils::Integer::IntegerToHex(mfxUid, 8), mfxSid);
 	}
 
@@ -1278,8 +1289,14 @@ namespace Hardware { namespace Protocols
 
 		const MfxUid mfxUid = ParseUid(buffer);
 		const Address mfxSid = Utils::Integer::DataBigEndianToShort(buffer + 9);
-		// WICHTIG: mfx Bind wird von der Gleisbox IMMER bestaetigt, auch wenn die Lok nicht auf dem Gleis steht!
-		// Deshalb NICHT hier auf online setzen — erst ein positives mfx Verify bestaetigt echte Erreichbarkeit.
+		if (mfxUid != 0)
+		{
+			DecoderHandlerMfx::SetMfxOnline(mfxUid, mfxSid != AddressNone);
+			logger->Info("mfx Verify Antwort: UID=0x{0}, Adresse={1} -> {2}",
+				Utils::Integer::IntegerToHex(mfxUid, 8),
+				mfxSid,
+				(mfxSid != AddressNone ? "ONLINE" : "OFFLINE"));
+		}
 		if (!IsMfxMasterActive())
 		{
 			if (mfxUid != 0 && mfxSid != AddressNone)

@@ -599,8 +599,20 @@ namespace Hardware
 					break;
 
 				case Z21Enums::HeaderRailComtData:
-					logger->Warning(Languages::TextNotImplemented, __FILE__, __LINE__);
+				{
+					// LAN_RAILCOM_DATACHANGED: 4-byte header + N * 13-byte records
+					// Record layout: uint16 LE locoAddress, uint32 LE receiveCounter, uint32 LE errorCounter, ...
+					for (unsigned int pos = 4; pos + 13 <= dataLength; pos += 13)
+					{
+						const Address addr = Utils::Integer::DataLittleEndianToShort(buffer + pos);
+						const uint32_t rxCount = Utils::Integer::DataLittleEndianToInt(buffer + pos + 2);
+						if (addr != AddressNone)
+						{
+							manager->RailComLocoSeen(controlID, addr, rxCount > 0);
+						}
+					}
 					break;
+				}
 
 				case Z21Enums::HeaderLocoNetRx:
 				case Z21Enums::HeaderLocoNetTx:

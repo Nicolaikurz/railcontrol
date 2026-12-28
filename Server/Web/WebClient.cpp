@@ -600,6 +600,7 @@ namespace Server { namespace Web
 		commands.Add("exportdatabase", [this](const Arguments&) { HandleExportDatabase(); });
 		commands.Add("booster", [this](const Arguments& arguments) { HandleBooster(arguments); });
 		commands.Add("globalmute", [this](const Arguments& arguments) { HandleGlobalMute(arguments); });
+		commands.Add("getlog", [this](const Arguments& arguments) { HandleGetLog(arguments); });
 		commands.Add("stopallimmediately", [this](const Arguments&) { manager.LocoBaseStopAllImmediately(ControlTypeWebServer); });
 		commands.Add("startall", [this](const Arguments&) { manager.LocoBaseStartAll(); });
 		commands.Add("stopall", [this](const Arguments&) { manager.LocoBaseStopAll(); });
@@ -702,6 +703,15 @@ namespace Server { namespace Web
 		}
 		manager.GlobalMute(ControlTypeWebServer, on);
 		ReplyHtmlWithHeaderAndParagraph(Languages::TextLocoFunctionIconNoSound);
+	}
+
+	void WebClient::HandleGetLog(const map<string, string>& arguments)
+	{
+		if (Utils::Utils::GetBoolMapEntry(arguments, "clear", false))
+		{
+			Logger::LoggerServer::Instance().ClearRecentLogs();
+		}
+		connection->Send(ResponseCsv(Logger::LoggerServer::Instance().GetRecentLogs()));
 	}
 
 	void WebClient::HandleSlaveAdd(const map<string, string>& arguments)

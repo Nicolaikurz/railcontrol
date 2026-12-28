@@ -18,6 +18,7 @@ along with RailControl; see the file LICENCE. If not see
 <http://www.gnu.org/licenses/>.
 */
 
+#include <algorithm>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -33,6 +34,8 @@ along with RailControl; see the file LICENCE. If not see
 #include <vector>
 #ifdef __linux__
 #include <arpa/inet.h>
+#include <dirent.h>
+#include <limits.h>
 #include <ifaddrs.h>
 #include <net/if.h>
 #endif
@@ -91,7 +94,7 @@ namespace Server { namespace Web
 		commands.Add("locodirectfunction", [this](const Arguments& arguments) { HandleLocoDirectFunction(arguments); });
 		commands.Add("mfxmaster", [this](const Arguments& arguments) { HandleMfxMaster(arguments); });
 		commands.Add("mfxrenumber", [this](const Arguments&) { HandleMfxRenumber(); });
-		commands.Add("mfxverify", [this](const Arguments&) { HandleMfxVerify(); });
+		commands.Add("mfxverify", [this](const Arguments& arguments) { HandleMfxVerify(arguments); });
 		commands.Add("trackprotocols", [this](const Arguments& arguments) { HandleTrackProtocols(arguments); });
 		commands.Add("uilanguage", [this](const Arguments& arguments) { HandleUiLanguage(arguments); });
 		commands.Add("camerasettings", [this](const Arguments& arguments) { HandleCameraSettings(arguments); });
@@ -234,12 +237,25 @@ namespace Server { namespace Web
 		client.ReplyHtmlWithHeaderAndParagraph(msg);
 	}
 
-	void WebClientLoco::HandleMfxVerify()
+	void WebClientLoco::HandleMfxVerify(const map<string, string>& arguments)
 	{
 		if (manager.Booster() != BoosterStateGo)
 		{
 			Hardware::Protocols::DecoderHandlerMfx::SetMfxLiveStatus("mfx-Pruefung nicht moeglich: Gleisspannung ist AUS", -1, false);
 			client.ReplyHtmlWithHeaderAndParagraph("Booster is off");
+			return;
+		}
+		const LocoID locoId = static_cast<LocoID>(Utils::Utils::GetIntegerMapEntry(arguments, "loco", LocoNone));
+		if (locoId != LocoNone)
+		{
+			const DataModel::LocoConfig loco = manager.GetLoco(locoId);
+			if (loco.GetType() == LocoTypeLoco && loco.GetProtocol() == ProtocolMFX && loco.GetMfxUid() != 0 && loco.GetAddress() != AddressNone)
+			{
+				Hardware::Protocols::DecoderHandlerMfx::RequestMfxVerifySingle(loco.GetMfxUid(), loco.GetAddress());
+				client.ReplyHtmlWithHeaderAndParagraph("mfx single verify requested");
+				return;
+			}
+			client.ReplyHtmlWithHeaderAndParagraph("not an mfx loco");
 			return;
 		}
 		Hardware::Protocols::DecoderHandlerMfx::RequestMfxVerifyAll();
@@ -336,6 +352,86 @@ namespace Server { namespace Web
 				return std::string(home) + "/.config/railcontrol/camera.conf";
 			}
 			return "camera.conf";
+		}
+
+		std::string SanitizeCameraName(const std::string& raw, const size_t fallbackIndex);
+
+		struct DetectedUsbCamera
+		{
+			std::string device;
+			std::string name;
+			unsigned int index;
+		};
+
+		std::vector<DetectedUsbCamera> ScanDetectedUsbCameras()
+		{
+			std::vector<DetectedUsbCamera> result;
+#ifdef __linux__
+			DIR* dir = opendir("/sys/class/video4linux");
+			if (!dir)
+			{
+				return result;
+			}
+			std::vector<std::pair<int, DetectedUsbCamera>> found;
+			struct dirent* ent = nullptr;
+			while ((ent = readdir(dir)) != nullptr)
+			{
+				const std::string dname(ent->d_name);
+				if (dname.rfind("video", 0) != 0 || dname.size() <= 5)
+				{
+					continue;
+				}
+				const int devNum = std::atoi(dname.c_str() + 5);
+				const std::string base = "/sys/class/video4linux/" + dname;
+				std::ifstream idxFile(base + "/index");
+				std::string idxStr;
+				if (!idxFile.is_open() || !std::getline(idxFile, idxStr) || idxStr != "0")
+				{
+					continue;
+				}
+				char resolved[PATH_MAX];
+				const std::string devLink = base + "/device";
+				if (realpath(devLink.c_str(), resolved) == nullptr)
+				{
+					continue;
+				}
+				const std::string realPath(resolved);
+				if (realPath.find("/usb") == std::string::npos)
+				{
+					continue;
+				}
+				std::string camName = dname;
+				std::ifstream nameFile(base + "/name");
+				if (nameFile.is_open())
+				{
+					std::string rawName;
+					if (std::getline(nameFile, rawName) && !rawName.empty())
+					{
+						const size_t colonPos = rawName.find(": ");
+						if (colonPos != std::string::npos && rawName.substr(0, colonPos) == rawName.substr(colonPos + 2))
+						{
+							rawName = rawName.substr(0, colonPos);
+						}
+						camName = SanitizeCameraName(rawName, found.size() + 1);
+					}
+				}
+				DetectedUsbCamera cam;
+				cam.device = "/dev/" + dname;
+				cam.name = camName;
+				cam.index = 0;
+				found.emplace_back(devNum, cam);
+			}
+			closedir(dir);
+			std::sort(found.begin(), found.end(), [](const std::pair<int, DetectedUsbCamera>& a, const std::pair<int, DetectedUsbCamera>& b) {
+				return a.first < b.first;
+			});
+			for (size_t i = 0; i < found.size(); ++i)
+			{
+				found[i].second.index = static_cast<unsigned int>(i + 1);
+				result.push_back(found[i].second);
+			}
+#endif
+			return result;
 		}
 
 		bool IsSafeCameraUrl(const std::string& url)
@@ -526,6 +622,18 @@ namespace Server { namespace Web
 				<< ",\"url\":\"" << EscapeJsonString(curCameras[i].url) << "\""
 				<< ",\"rot\":" << curCameras[i].rot << "}";
 		}
+		const std::vector<DetectedUsbCamera> detectedCams = ScanDetectedUsbCameras();
+		json << "],\"detectedCameras\":[";
+		for (size_t i = 0; i < detectedCams.size(); ++i)
+		{
+			if (i > 0) json << ",";
+			const unsigned int camIdx = detectedCams[i].index;
+			const std::string suggestedUrl = "/cam" + std::to_string(camIdx) + "/stream";
+			json << "{\"device\":\"" << EscapeJsonString(detectedCams[i].device) << "\""
+				<< ",\"name\":\"" << EscapeJsonString(detectedCams[i].name) << "\""
+				<< ",\"port\":" << (8090 + camIdx)
+				<< ",\"suggestedUrl\":\"" << suggestedUrl << "\"}";
+		}
 		json << "]"
 			<< ",\"mfxMasterEnabled\":" << (manager.GetMfxMasterEnabled() ? "true" : "false")
 			<< ",\"trackProtocols\":" << static_cast<unsigned int>(manager.GetTrackProtocols())
@@ -587,6 +695,18 @@ namespace Server { namespace Web
 			const unsigned int combinedId = isMultipleUnit
 				? static_cast<unsigned int>(MultipleUnitIdPrefix | loco.GetLocoID())
 				: static_cast<unsigned int>(loco.GetLocoID());
+			int onlineState = -1;
+			if (!isMultipleUnit)
+			{
+				if (proto == ProtocolMFX)
+				{
+					onlineState = Hardware::Protocols::DecoderHandlerMfx::GetMfxOnlineState(loco.GetMfxUid());
+				}
+				else if (proto == ProtocolDCC || proto == ProtocolDCC14 || proto == ProtocolDCC28 || proto == ProtocolDCC128)
+				{
+					onlineState = manager.GetRailComOnlineState(loco.GetControlID(), loco.GetAddress());
+				}
+			}
 			json << "{\"id\":" << combinedId
 				<< ",\"isMultipleUnit\":" << (isMultipleUnit ? "true" : "false")
 				<< ",\"rawId\":" << static_cast<unsigned int>(loco.GetLocoID())
@@ -602,7 +722,7 @@ namespace Server { namespace Web
 				<< ",\"creepingSpeed\":" << loco.GetCreepingSpeed()
 				<< ",\"orientation\":" << (loco.GetOrientation() == OrientationRight ? 1 : 0)
 				<< ",\"propulsion\":" << static_cast<unsigned int>(loco.GetPropulsion())
-				<< ",\"mfxOnline\":" << ((!isMultipleUnit && proto == ProtocolMFX) ? Hardware::Protocols::DecoderHandlerMfx::GetMfxOnlineState(loco.GetMfxUid()) : -1)
+				<< ",\"mfxOnline\":" << onlineState
 				<< ",\"hasImage\":" << (!isMultipleUnit && !loco.GetImage().empty() ? "true" : "false")
 				<< ",\"functions\":[";
 			const vector<DataModel::LocoFunctionEntry> funcs = loco.GetFunctionStates();

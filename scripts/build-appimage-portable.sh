@@ -63,6 +63,7 @@ build_one() {
 		-v "${ROOT_DIR}:/src" \
 		-w /src \
 		-e ARCH="${arch}" \
+		-e CONTAINER_ENGINE="${ENGINE}" \
 		-e HOST_UID="$(id -u)" \
 		-e HOST_GID="$(id -g)" \
 		"${IMAGE}" \
@@ -85,7 +86,9 @@ APT
 				zlib1g-dev
 			git config --global --add safe.directory /src
 			./scripts/build-appimage.sh --appdir-only
-			chown -R "${HOST_UID}:${HOST_GID}" "/src/build/appimage-${ARCH}"
+			if [ "${CONTAINER_ENGINE}" = "docker" ]; then
+				chown -R "${HOST_UID}:${HOST_GID}" "/src/build/appimage-${ARCH}"
+			fi
 		'
 
 	# AppImage-Verpackung nativ auf dem Host (vermeidet QEMU Exec-Format-Error bei appimagetool-AppImages)

@@ -87,10 +87,11 @@ jobs:
           - **RailControl-x86_64.AppImage**: Linux PC / Laptop (Ubuntu 22.04/24.04+, Fedora 38+, Debian 12+, Linux Mint, Arch)
           - **RailControl-aarch64.AppImage**: Raspberry Pi 3 / 4 / 5 (64-Bit Raspberry Pi OS, GLIBC 2.31+)
           - **RailControl-armhf.AppImage**: Raspberry Pi 2 / 3 / 4 (32-Bit Raspberry Pi OS, GLIBC 2.31+)"
-          if gh release view "${TAG}" >/dev/null 2>&1; then
-            gh release upload "${TAG}" release-assets/*.AppImage --clobber
+          if gh release view "${TAG}" --repo "${GITHUB_REPOSITORY}" >/dev/null 2>&1; then
+            gh release upload "${TAG}" release-assets/*.AppImage --repo "${GITHUB_REPOSITORY}" --clobber
           else
             gh release create "${TAG}" release-assets/*.AppImage \
+              --repo "${GITHUB_REPOSITORY}" \
               --title "RailControl (${TAG})" \
               --notes "${NOTES}"
           fi

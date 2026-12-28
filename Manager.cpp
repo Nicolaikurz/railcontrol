@@ -1174,6 +1174,7 @@ const vector<std::pair<MfxUid,Address>> Manager::LocoMfxUidsSids(const ControlID
 			Loco* loco = l.second;
 			if ((loco->GetProtocol() == ProtocolMFX)
 				&& (loco->GetAddress() != AddressNone)
+				&& (loco->GetMfxUid() != 0)
 				&& (loco->GetControlID() == controlID))
 			{
 				out.emplace_back(loco->GetMfxUid(), loco->GetAddress());
@@ -2571,6 +2572,10 @@ void Manager::FeedbackState(const ControlID controlID,
 	const DataModel::Feedback::FeedbackState state,
 	const Address locoAddress)
 {
+	if (locoAddress != AddressNone)
+	{
+		RailComLocoSeen(controlID, locoAddress, state == DataModel::Feedback::FeedbackStateOccupied);
+	}
 	Feedback* feedback = GetFeedback(controlID, pin, device, bus);
 	if (feedback)
 	{
@@ -5520,6 +5525,45 @@ void Manager::GlobalMute(const ControlType controlType, const bool mute)
 			control.second->GlobalMute(controlType, mute);
 		}
 	}
+}
+
+void Manager::RailComLocoSeen(const ControlID controlID, const Address address, const bool online)
+{
+	if (controlID == ControlIdNone || address == AddressNone)
+	{
+		return;
+	}
+	std::lock_guard<std::mutex> guard(railComMutex);
+	railComControls.insert(controlID);
+	const std::pair<ControlID, Address> key(controlID, address);
+	if (online)
+	{
+		railComLastSeen[key] = std::time(nullptr);
+	}
+	else
+	{
+		railComLastSeen[key] = 0;
+	}
+}
+
+int Manager::GetRailComOnlineState(const ControlID controlID, const Address address) const
+{
+	if (controlID == ControlIdNone || address == AddressNone)
+	{
+		return -1;
+	}
+	std::lock_guard<std::mutex> guard(railComMutex);
+	if (railComControls.count(controlID) == 0)
+	{
+		return -1;
+	}
+	const auto it = railComLastSeen.find(std::make_pair(controlID, address));
+	if (it == railComLastSeen.end() || it->second == 0)
+	{
+		return 0;
+	}
+	const std::time_t now = std::time(nullptr);
+	return (now >= it->second && (now - it->second) <= 45) ? 1 : 0;
 }
 
 bool Manager::IsAnyLocoBaseInAutoMode(string& locoBaseName) const

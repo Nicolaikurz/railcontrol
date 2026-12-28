@@ -50,6 +50,8 @@ namespace Hardware { namespace Protocols
 			static void ClearMfxOnlineStates();
 			static void RequestMfxVerifyAll();
 			static bool ConsumeMfxVerifyRequest();
+			static void RequestMfxVerifySingle(const MfxUid uid, const Address sid);
+			static bool ConsumeMfxVerifySingle(MfxUid& uid, Address& sid);
 
 		protected:
 			DecoderHandlerMfx(Manager* manager, const ControlID controlID, Logger::Logger* logger);

@@ -22,6 +22,8 @@ along with RailControl; see the file LICENCE. If not see
 
 #include <condition_variable>
 #include <map>
+#include <ctime>
+#include <set>
 #include <mutex>
 #include <sstream>
 #include <string>
@@ -721,6 +723,9 @@ class Manager
 		bool GlobalMute() const;
 		void GlobalMute(const ControlType controlType, const bool mute);
 
+		void RailComLocoSeen(const ControlID controlID, const Address address, const bool online = true);
+		int GetRailComOnlineState(const ControlID controlID, const Address address) const;
+
 		// Saves all objects and exports the database as SQL dump.
 		// Only possible if no loco and no multiple unit is in automode.
 		bool ExportDatabase(std::string& dump, std::string& result);
@@ -1404,6 +1409,10 @@ class Manager
 		mutable std::mutex globalMuteMutex;
 		bool globalMuteActive = false;
 		std::vector<MutedLocoFunction> globalMutedFunctions;
+
+		mutable std::mutex railComMutex;
+		std::set<ControlID> railComControls;
+		std::map<std::pair<ControlID, Address>, std::time_t> railComLastSeen;
 
 		const std::string unknownControl;
 		const std::string unknownLoco;

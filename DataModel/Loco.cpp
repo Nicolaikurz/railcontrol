@@ -19,6 +19,7 @@ along with RailControl; see the file LICENCE. If not see
 */
 
 #include <algorithm>
+#include <cstdlib>
 #include <map>
 #include <string>
 
@@ -52,7 +53,15 @@ namespace DataModel
 			return;
 		}
 		LocoBase::Deserialize(arguments);
-		mfxUid = static_cast<uint32_t>(Utils::Utils::GetIntegerMapEntry(arguments, "mfxuid", 0));
+		const auto mfxIt = arguments.find("mfxuid");
+		if (mfxIt != arguments.end() && !mfxIt->second.empty())
+		{
+			mfxUid = static_cast<uint32_t>(std::strtoul(mfxIt->second.c_str(), nullptr, 10));
+		}
+		else
+		{
+			mfxUid = 0;
+		}
 	}
 
 	Loco& Loco::operator=(const Hardware::LocoCacheEntry& loco)

@@ -38,6 +38,8 @@ namespace Hardware { namespace Protocols
 		std::mutex mfxOnlineMutex;
 		std::map<MfxUid, bool> mfxOnlineStates;
 		std::atomic<bool> mfxVerifyRequested(false);
+		MfxUid mfxVerifySingleUid = 0;
+		Address mfxVerifySingleSid = AddressNone;
 	}
 
 	DecoderHandlerMfx::MfxLiveStatus DecoderHandlerMfx::GetMfxLiveStatus()
@@ -85,6 +87,28 @@ namespace Hardware { namespace Protocols
 	bool DecoderHandlerMfx::ConsumeMfxVerifyRequest()
 	{
 		return mfxVerifyRequested.exchange(false);
+	}
+
+	void DecoderHandlerMfx::RequestMfxVerifySingle(const MfxUid uid, const Address sid)
+	{
+		if (uid == 0 || sid == AddressNone) return;
+		std::lock_guard<std::mutex> lock(mfxOnlineMutex);
+		mfxVerifySingleUid = uid;
+		mfxVerifySingleSid = sid;
+	}
+
+	bool DecoderHandlerMfx::ConsumeMfxVerifySingle(MfxUid& uid, Address& sid)
+	{
+		std::lock_guard<std::mutex> lock(mfxOnlineMutex);
+		if (mfxVerifySingleUid == 0 || mfxVerifySingleSid == AddressNone)
+		{
+			return false;
+		}
+		uid = mfxVerifySingleUid;
+		sid = mfxVerifySingleSid;
+		mfxVerifySingleUid = 0;
+		mfxVerifySingleSid = AddressNone;
+		return true;
 	}
 
 	DecoderHandlerMfx::DecoderHandlerMfx(Manager* manager, const ControlID controlID, Logger::Logger* logger)
