@@ -141,11 +141,12 @@ namespace Hardware { namespace Protocols
 							{
 								mfxCounter = static_cast<MfxCounter>((time(nullptr) & 0x7FFF) + 1);
 								IncrementMfxCounter();
-								Utils::Utils::SleepForMilliseconds(200);
+								Utils::Utils::SleepForMilliseconds(1500);
 							}
 							else
 							{
 								VerifyAllMfxLocos();
+								Utils::Utils::SleepForMilliseconds(1000);
 							}
 							verifySent = true;
 						}
@@ -339,12 +340,18 @@ namespace Hardware { namespace Protocols
 			// "haengende" mfx-Decoder (mit alter Session) sich garantiert neu anmelden.
 			// Bereits gespeicherte mfx-Loks werden ueber ihre mfxUid wiedererkannt und behalten Name/Bild/Funktionen.
 			pendingMfxBindings.clear();
+			{
+				const std::lock_guard<std::mutex> lock(pendingMfxVerificationsMutex);
+				pendingMfxVerifications.clear();
+			}
 			mfxCounter = static_cast<MfxCounter>(((static_cast<uint32_t>(time(nullptr)) ^ (static_cast<uint32_t>(mfxCounter) + 37u)) & 0x7FFFu) + 1u);
 			IncrementMfxCounter();
 			logger->Info("mfx Neuanmeldezaehler erhoeht ({0}) -> erzwinge mfx-Neuanmeldung", static_cast<unsigned int>(mfxCounter));
 			DecoderHandlerMfx::SetMfxLiveStatus("mfx-Scan gestartet (Zaehler " + std::to_string(static_cast<unsigned int>(mfxCounter)) + ") — warte auf mfx-Decoder...", 15, true);
-			Utils::Utils::SleepForMilliseconds(250);
-			mfxDiscoveryFoundNew = false;
+			// Decoder brauchen ~1.5s Gleissignal mit neuem Zaehler, bevor sie ihre alte SID verwerfen
+			Utils::Utils::SleepForMilliseconds(1500);
+			// Mindestens eine weitere Nachlauf-Runde erzwingen, damit auch langsame mfx-Decoder sicher gefunden werden
+			mfxDiscoveryFoundNew = true;
 			mfxDiscoveryBurstActive = true;
 			SendMfxDiscovery();
 			return;
@@ -854,19 +861,37 @@ namespace Hardware { namespace Protocols
 		}
 		DecoderHandlerMfx::ClearMfxOnlineStates();
 		DecoderHandlerMfx::SetMfxLiveStatus("Pruefe " + std::to_string(mfxLocos.size()) + " mfx-Loks auf dem Gleis...", 25, true);
-		for (size_t i = 0; i < mfxLocos.size(); ++i)
+		for (size_t i = 0; i < mfxLocos.size() && run; ++i)
 		{
 			const std::pair<MfxUid,Address>& mfxLoco = mfxLocos[i];
-			// Zunaechst als nicht-bestaetigt (offline) markieren; positives Verify setzt sofort auf online
+			// Zunaechst als nicht-bestaetigt (offline) markieren; nur ein positives mfx Verify setzt auf online
 			DecoderHandlerMfx::SetMfxOnline(mfxLoco.first, false);
 			{
 				const std::lock_guard<std::mutex> lock(pendingMfxVerificationsMutex);
 				pendingMfxVerifications[mfxLoco.first] = mfxLoco.second;
 			}
 			SendMfxVerify(mfxLoco.first, mfxLoco.second);
-			Utils::Utils::SleepForMilliseconds(350);
+			// Auf Antwort (inkl. ggf. Re-Bind + 2. Verify) warten, damit Gleisbox keine Frames verwirft (max 1.2s pro Lok)
+			for (int w = 0; w < 24 && run; ++w)
+			{
+				Utils::Utils::SleepForMilliseconds(50);
+				if (DecoderHandlerMfx::GetMfxOnlineState(mfxLoco.first) == 1)
+				{
+					break;
+				}
+				bool stillPending = false;
+				{
+					const std::lock_guard<std::mutex> lock(pendingMfxVerificationsMutex);
+					stillPending = (pendingMfxVerifications.count(mfxLoco.first) > 0);
+				}
+				if (!stillPending && pendingMfxBindings.count(mfxLoco.first) == 0)
+				{
+					break;
+				}
+			}
+			Utils::Utils::SleepForMilliseconds(150);
 		}
-		DecoderHandlerMfx::SetMfxLiveStatus("mfx-Pruefung abgeschlossen (" + std::to_string(mfxLocos.size()) + " Loks angefragt)", 100, false);
+		DecoderHandlerMfx::SetMfxLiveStatus("mfx-Pruefung abgeschlossen (" + std::to_string(mfxLocos.size()) + " Loks geprueft)", 100, false);
 	}
 
 	void MaerklinCANCommon::RequestLoks()
@@ -1192,10 +1217,8 @@ namespace Hardware { namespace Protocols
 
 		const MfxUid mfxUid = ParseUid(buffer);
 		const Address mfxSid = Utils::Integer::DataBigEndianToShort(buffer + 9);
-		if (mfxUid != 0)
-		{
-			DecoderHandlerMfx::SetMfxOnline(mfxUid, mfxSid != AddressNone);
-		}
+		// WICHTIG: mfx Bind wird von der Gleisbox IMMER bestaetigt, auch wenn die Lok nicht auf dem Gleis steht!
+		// Deshalb NICHT hier auf online setzen — erst ein positives mfx Verify bestaetigt echte Erreichbarkeit.
 		if (!IsMfxMasterActive())
 		{
 			if (mfxUid != 0 && mfxSid != AddressNone)
@@ -1255,10 +1278,8 @@ namespace Hardware { namespace Protocols
 
 		const MfxUid mfxUid = ParseUid(buffer);
 		const Address mfxSid = Utils::Integer::DataBigEndianToShort(buffer + 9);
-		if (mfxUid != 0)
-		{
-			DecoderHandlerMfx::SetMfxOnline(mfxUid, mfxSid != AddressNone);
-		}
+		// WICHTIG: mfx Bind wird von der Gleisbox IMMER bestaetigt, auch wenn die Lok nicht auf dem Gleis steht!
+		// Deshalb NICHT hier auf online setzen — erst ein positives mfx Verify bestaetigt echte Erreichbarkeit.
 		if (!IsMfxMasterActive())
 		{
 			if (mfxUid != 0 && mfxSid != AddressNone)
