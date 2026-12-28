@@ -2,7 +2,7 @@
 En la pantalla principal se puede ir a la configuración de los desvíos con el icono ![](../menu_switch.png).
 
 ## Datos básicos
-![](switches_basics_es.png)
+![](switchedit_main_es.png)
 
 ### Nombre
 Cada desvío necesita un nombre inequívoco. Si el nombre no está indicado, RailControl crea un nombre. Si el nombre ya existe, RailControl añade un número al nombre para hacerlo inequívoco.
@@ -44,7 +44,7 @@ Cuando las conexiones del accesorio están conectadas al revés, RailControl pue
 Este campo solamente está visible si el servidor Z21 está activado en railcontrol.conf (`z21server = true`). Con esta dirección los clientes Z21, como la app Z21 o la WLANmaus, conmutan el desvío. Puede ser distinta de la dirección digital. Si se introduce 0, se usa la dirección digital.
 
 ## Posición
-![](switches_position_es.png)
+![](switchedit_position_es.png)
 
 ### Posición X
 La posición del elemento en cuadros desde la izquierda en el diagrama de vías. Se empieza a contar con cero. Si un elemento es más grande que un cuadrado, el cuadrado superior izquierdo es importante para contar.

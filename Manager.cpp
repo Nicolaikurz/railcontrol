@@ -1022,6 +1022,27 @@ Loco* Manager::GetLocoByMatchKey(const ControlID controlId, const string& matchK
 	return nullptr;
 }
 
+std::string Manager::GetLocoNameUsingAddress(const ControlID controlID,
+	const Protocol protocol,
+	const Address address,
+	const LocoID exclude) const
+{
+	std::lock_guard<std::mutex> guard(locoMutex);
+	for (const std::pair<const LocoID,Loco*>& l : locos)
+	{
+		if (l.first == exclude)
+		{
+			continue;
+		}
+		const Loco* loco = l.second;
+		if ((loco->GetControlID() == controlID) && (loco->GetProtocol() == protocol) && (loco->GetAddress() == address))
+		{
+			return loco->GetName();
+		}
+	}
+	return std::string();
+}
+
 void Manager::LocoRemoveMatchKey(const LocoID locoId)
 {
 	std::lock_guard<std::mutex> guard(locoMutex);
@@ -2223,6 +2244,80 @@ Accessory* Manager::GetAccessory(const ControlID controlID,
 	return nullptr;
 }
 
+std::string Manager::GetAccessoryBaseNameUsingAddresses(const ControlID controlID,
+	const Protocol protocol,
+	const std::vector<Address>& addresses,
+	const DataModel::ObjectIdentifier& exclude) const
+{
+	{
+		std::lock_guard<std::mutex> guard(accessoryMutex);
+		for (const std::pair<const AccessoryID,Accessory*>& a : accessories)
+		{
+			const Accessory* accessory = a.second;
+			if ((exclude.GetObjectType() == ObjectTypeAccessory) && (exclude.GetObjectID() == a.first))
+			{
+				continue;
+			}
+			if ((accessory->GetControlID() != controlID) || (accessory->GetProtocol() != protocol))
+			{
+				continue;
+			}
+			for (const Address address : addresses)
+			{
+				if (accessory->GetAddress() == address)
+				{
+					return accessory->GetName();
+				}
+			}
+		}
+	}
+	{
+		std::lock_guard<std::mutex> guard(switchMutex);
+		for (const std::pair<const SwitchID,Switch*>& s : switches)
+		{
+			const Switch* mySwitch = s.second;
+			if ((exclude.GetObjectType() == ObjectTypeSwitch) && (exclude.GetObjectID() == s.first))
+			{
+				continue;
+			}
+			if ((mySwitch->GetControlID() != controlID) || (mySwitch->GetProtocol() != protocol))
+			{
+				continue;
+			}
+			for (const Address address : addresses)
+			{
+				if (mySwitch->UsesAddress(address))
+				{
+					return mySwitch->GetName();
+				}
+			}
+		}
+	}
+	{
+		std::lock_guard<std::mutex> guard(signalMutex);
+		for (const std::pair<const SignalID,Signal*>& s : signals)
+		{
+			const Signal* signal = s.second;
+			if ((exclude.GetObjectType() == ObjectTypeSignal) && (exclude.GetObjectID() == s.first))
+			{
+				continue;
+			}
+			if ((signal->GetControlID() != controlID) || (signal->GetProtocol() != protocol))
+			{
+				continue;
+			}
+			for (const Address address : addresses)
+			{
+				if (signal->UsesAddress(address))
+				{
+					return signal->GetName();
+				}
+			}
+		}
+	}
+	return std::string();
+}
+
 const std::string& Manager::GetAccessoryName(const AccessoryID accessoryID) const
 {
 	std::lock_guard<std::mutex> guard(accessoryMutex);
@@ -3007,12 +3102,34 @@ bool Manager::TrackSave(TrackID trackID,
 		track->SetName(newMain->GetName() + "_ext_" + to_string(trackID));
 	}
 	track->AssignFeedbacks(newFeedbacks);
+
+	// collect old and new signals, their track highlighting has to be updated
+	std::set<SignalID> changedSignals;
+	for (const Relation* const signalRelation : track->GetSignals())
+	{
+		changedSignals.insert(signalRelation->ObjectID2());
+	}
+	for (const Relation* const signalRelation : newSignals)
+	{
+		changedSignals.insert(signalRelation->ObjectID2());
+	}
+
 	track->AssignSignals(newSignals);
 	track->SetSelectRouteApproach(selectRouteApproach);
 	track->SetAllowLocoTurn(allowLocoTurn);
 	track->SetReleaseWhenFree(releaseWhenFree);
 
 	TrackSaveAndPublishSettings(track);
+
+	for (const SignalID signalID : changedSignals)
+	{
+		const Signal* const signal = GetSignal(signalID);
+		if (signal)
+		{
+			// the track assignment is stored with the track, so the signal itself must not be saved
+			SignalPublishSettings(signal);
+		}
+	}
 	return true;
 }
 
@@ -3610,7 +3727,7 @@ bool Manager::RouteSave(RouteID routeID,
 	}
 
 	// if we have a new object we have to update routeID
-	if (routeID == 0)
+	if (routeID == RouteNone)
 	{
 		routeID = route->GetID();
 		for (auto atLock : relationsAtLock)
@@ -3620,6 +3737,10 @@ bool Manager::RouteSave(RouteID routeID,
 		for (auto atUnlock : relationsAtUnlock)
 		{
 			atUnlock->ObjectID1(routeID);
+		}
+		for (DataModel::Relation* condition : conditions)
+		{
+			condition->ObjectID1(routeID);
 		}
 	}
 
@@ -4235,6 +4356,11 @@ void Manager::SignalSaveAndPublishSettings(const Signal* const signal)
 		storage->Save(*signal);
 	}
 
+	SignalPublishSettings(signal);
+}
+
+void Manager::SignalPublishSettings(const Signal* const signal)
+{
 	std::lock_guard<std::mutex> guard(controlMutex);
 	for (auto& control : controls)
 	{

@@ -2,7 +2,7 @@
 On the main screen one can open the configuration of the signals with the icon ![](../menu_signal.png).
 
 ## Basic data
-![](signals_basics_en.png)
+![](signaledit_main_en.png)
 
 ### Name
 Every signal requires a unique name. If there is no name RailControl chooses a name for you and if the name is not unique it will be prefixed with a number to make it unique.
@@ -60,12 +60,12 @@ If a signal is connected inverted to the decoder, RailControl can invert this vi
 This field is only visible if the Z21 server is enabled in railcontrol.conf (`z21server = true`). Z21 clients like the Z21 app or the WLANmaus switch the signal with this address. It can differ from the baseaddress. If 0 is entered, the baseaddress is used.
 
 ## Addresses
-![](signals_addresses_en.png)
+![](signaledit_addresses_en.png)
 
 Dependent of the signal type chosen in "Basic data" the possible aspects of the signals will be shown here. For each aspect an address can be chosen, based on the baseaddress in "Basic data". The default is to use ascending addresses starting with the baseaddress.
 
 ## Position
-![](signals_position_en.png)
+![](signaledit_position_en.png)
 
 ### Position X
 The position of the element in squares from the left of the track diagram. Counting starts at zero. If an element is bigger then one square the square at the top left is relevant for the counting.
@@ -82,14 +82,3 @@ The layer the element should be visible on.
 The elements can be rotated in steps of 90 degrees.
 
 Elements can be rotated in the layout by clicking on them while the Shift key is pressed.
-
-## Feedbacks
-Obsolete. Is only shown if there is already a feedback configured. Will be removed in future versions.
-
-Please replace this signal in the route by a track and associate this signal to this track. Then remove all configured feedbacks here.
-
-## Automode
-Obsolete. Is only shown if this Signal is configured as start or target in a route. Will be removed in future versions.
-
-Please replace this signal in the route by a track and associate this signal to this track.
-

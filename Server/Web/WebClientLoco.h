@@ -67,6 +67,7 @@ namespace Server { namespace Web
 			void HandleCameraSettings(const std::map<std::string,std::string>& arguments);
 			void HandleLocoDiscover(const std::map<std::string,std::string>& arguments);
 			void HandleUiStatus(const std::map<std::string, std::string>& arguments);
+			void HandleCheckLocoAddress(const std::map<std::string,std::string>& arguments);
 
 		private:
 			static Protocol ParseProtocolArgument(const std::string& raw);

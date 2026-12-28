@@ -2,7 +2,7 @@
 En la pantalla principal se puede ir a la configuración de los semáforos con el icono ![](../menu_signal.png).
 
 ## Datos básicos
-![](signals_basics_es.png)
+![](signaledit_main_es.png)
 
 ### Nombre
 Cada semáforo necesita un nombre inequívoco. Si el nombre no está indicado, RailControl crea un nombre. Si el nombre ya existe, RailControl añade un número al nombre para hacerlo inequívoco.
@@ -60,12 +60,12 @@ Cuando las conexiones del accesorio están conectadas al revés, RailControl pue
 Este campo solamente está visible si el servidor Z21 está activado en railcontrol.conf (`z21server = true`). Con esta dirección los clientes Z21, como la app Z21 o la WLANmaus, conmutan el semáforo. Puede ser distinta de la dirección básica. Si se introduce 0, se usa la dirección básica.
 
 ## Direcciones
-![](signals_addresses_es.png)
+![](signaledit_addresses_es.png)
 
 Según el tipo de semáforo elegido en "Datos básicos", los aspectos posibles se muestran aquí. Para cada aspecto se puede elegir una dirección. La dirección más baja es la dirección básica elegida en "Datos básicos". Por defecto, las direcciones se eligen en orden ascendente empezando con la dirección básica.
 
 ## Posición
-![](signals_position_es.png)
+![](signaledit_position_es.png)
  
 ### Posición X
 La posición del elemento en cuadros desde la izquierda en el diagrama de vías. Se empieza a contar con cero. Si un elemento es más grande que un cuadrado, el cuadrado superior izquierdo es importante para contar.
@@ -82,14 +82,3 @@ La capa en que el elemento está visible.
 Se puede rotar los elementos en pasos de 90 grados.
 
 Los elementos se pueden rotar en la capa con un clic mientras se mantiene pulsada la tecla de mayúsculas.
-
-## Retroseñales
-Obsoleto. Solamente se muestra si ya hay retroseñales configuradas. Se eliminará en versiones futuras.
-
-Por favor, elimina las retroseñales configuradas.
-
-## Modo automático
-Obsoleto. Solamente se muestra si ya hay semáforos configurados como inicio o destino en una ruta. Se eliminará en versiones futuras.
-
-Por favor, reemplaza este semáforo con una vía en la ruta y asocia este semáforo con la vía.
-

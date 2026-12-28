@@ -2,7 +2,7 @@
 On the main screen one can open the configuration of the switches with the icon ![](../menu_switch.png).
 
 ## Basic data
-![](switches_basics_en.png)
+![](switchedit_main_en.png)
 
 ### Name
 Every switch requires a unique name. If there is no name RailControl chooses a name for you and if the name is not unique it will be prefixed with a number to make it unique.
@@ -44,7 +44,7 @@ If an accessory is connected inverted to the decoder, RailControl can invert the
 This field is only visible if the Z21 server is enabled in railcontrol.conf (`z21server = true`). Z21 clients like the Z21 app or the WLANmaus switch the switch with this address. It can differ from the digital address. If 0 is entered, the digital address is used.
 
 ## Position
-![](switches_position_en.png)
+![](switchedit_position_en.png)
 
 ### Position X
 The position of the element in squares from the left of the track diagram. Counting starts at zero. If an element is bigger then one square the square at the top left is relevant for the counting.

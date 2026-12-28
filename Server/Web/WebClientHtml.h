@@ -81,8 +81,27 @@ namespace Server { namespace Web
 
 			HtmlTag HtmlTagControlFeedback(ControlID& controlId) const;
 
-			HtmlTag HtmlTagProtocolAccessory(const ControlID controlID,
-				const Protocol selectedProtocol) const;
+			// Addresses used by an accessory, switch or signal with the given base address:
+			// the base address and the additional addresses of three way switches and signals.
+			// The address offsets of an existing signal are used, if its type is not changed.
+			std::vector<Address> AccessoryBaseAddresses(const DataModel::ObjectIdentifier& identifier,
+				const Address address,
+				const DataModel::AccessoryType accessoryType) const;
+
+			// Content of the element address_used of the accessory, switch and signal dialogs:
+			// the name of an other object that already uses one of the addresses or nothing.
+			HtmlTag HtmlTagAddressUsed(const ControlID controlID,
+				const Protocol protocol,
+				const Address address,
+				const DataModel::ObjectIdentifier& identifier,
+				const DataModel::AccessoryType accessoryType) const;
+
+			// Content of the element address_used of the loco dialog:
+			// the name of an other loco that already uses the address or nothing.
+			HtmlTag HtmlTagLocoAddressUsed(const ControlID controlID,
+				const Protocol protocol,
+				const Address address,
+				const LocoID locoID) const;
 
 			HtmlTag HtmlTagSelectFeedbackForTrack(const unsigned int counter,
 				const TrackID trackID,
@@ -116,6 +135,10 @@ namespace Server { namespace Web
 				const std::vector<LocoID>& slaveIDs) const;
 
 		private:
+			// The protocol that the protocol selector shows: the given one or the first one, if the given one is not available.
+			static Protocol SelectedProtocol(const std::map<std::string,Protocol>& protocolMap,
+				const Protocol protocol);
+
 			HtmlTag HtmlTagPosition(const DataModel::LayoutItem::LayoutPosition posx,
 				const DataModel::LayoutItem::LayoutPosition posy,
 				const DataModel::LayoutItem::LayoutPosition posz) const;

@@ -2,7 +2,7 @@
 Im Hauptbildschirm kann man über das Icon ![](../menu_accessory.png) zur Konfiguration des Zubehörartikels gelangen.
 
 ## Basisdaten
-TODO FEHLENDES BILD (Auf railcontrol.org ist die Weichenkonfig, was falsch scheint)
+![](accessoryedit_main_de.png)
 
 ### Name
 Jeder Zubehörartikel benötigt einen eindeutigen Namen. Wird kein eindeutiger Name vergeben, so wird ein eindeutiger Name gewählt oder der Name wird mit einer Nummer ergänzt um ihn eindeutig zu machen.
@@ -23,6 +23,14 @@ Licht: Eine Lampe.
 Licht in Haus: Ein Haus mit einer Lampe.
 
 Strassenlaterne: Eine Strassenlaterne.
+
+Raute: Ein auf der Spitze stehendes Quadrat.
+
+Raute gerade: Ein auf der Spitze stehendes Quadrat auf einem geraden Gleis.
+
+Raute gebogen: Ein auf der Spitze stehendes Quadrat auf einem gebogenen Gleis.
+
+Dreieck gerade: Ein gleichseitiges Dreieck auf einem geraden Gleis.
 
 ### Anschluss
 ein-ein: Jeder Decoder hat einen roten und einen grünen Anschluss. Beim Anklicken des Zubehörartikels wird der eine oder der andere Anschluss aktiviert und nach der Schaltzeit wieder deaktiviert.
@@ -55,7 +63,7 @@ Wenn die Weichenanschlüsse am Decoder vertauscht angeschlossen sind können die
 Dieses Feld wird nur angezeigt, wenn der Z21 Server in railcontrol.conf aktiviert ist (`z21server = true`). Mit dieser Adresse schalten Z21 Clients wie die Z21 App oder die WLANmaus den Zubehörartikel. Sie kann von der Digital-Adresse abweichen. Wird 0 eingegeben, so wird die Digital-Adresse verwendet.
 
 ## Position
-TODO FEHLENDES BILD (Auf railcontrol.org ist die Weichenpositionierung, was falsch scheint)
+![](accessoryedit_position_de.png)
 
 ### Position X
 Die Position des Elements in Quadraten ab dem linken Rand des Gleisbildes. Es wird bei null angefangen zu zählen. Ist ein Element grösser als ein Quadrat ist das Quadrat oben links relevant für die Zählung.

@@ -2,7 +2,7 @@
 Im Hauptbildschirm kann man über das Icon ![](../menu_switch.png) zur Konfiguration der Weichen gelangen.
 
 ## Basisdaten
-![](switches_basics_de.png)
+![](switchedit_main_de.png)
 
 ### Name
 Jede Weiche benötigt einen eindeutigen Namen. Wird kein eindeutiger Name vergeben, so wird ein eindeutiger Name gewählt oder der Name wird mit einer Nummer ergänzt um ihn eindeutig zu machen.
@@ -44,7 +44,7 @@ Wenn die Weichenanschlüsse am Decoder vertauscht angeschlossen sind können die
 Dieses Feld wird nur angezeigt, wenn der Z21 Server in railcontrol.conf aktiviert ist (`z21server = true`). Mit dieser Adresse schalten Z21 Clients wie die Z21 App oder die WLANmaus die Weiche. Sie kann von der Digital-Adresse abweichen. Wird 0 eingegeben, so wird die Digital-Adresse verwendet.
 
 ## Position
-![](switches_position_de.png)
+![](switchedit_position_de.png)
 
 ### Position X
 Die Position des Elements in Quadraten ab dem linken Rand des Gleisbildes. Es wird bei null angefangen zu zählen. Ist ein Element grösser als ein Quadrat ist das Quadrat oben links relevant für die Zählung.

@@ -116,6 +116,14 @@ class Manager
 
 		DataModel::Loco* GetLocoByMatchKey(const ControlID controlId, const std::string& matchKey) const;
 
+		// Returns the name of the first loco of the given control and protocol that uses the given address.
+		// The loco exclude (e.g. the edited loco) is ignored.
+		// Returns an empty string if no loco uses the address.
+		std::string GetLocoNameUsingAddress(const ControlID controlID,
+			const Protocol protocol,
+			const Address address,
+			const LocoID exclude) const;
+
 		void LocoRemoveMatchKey(const LocoID locoId);
 
 		void LocoReplaceMatchKey(const LocoID locoId, const std::string& newMatchKey);
@@ -283,6 +291,15 @@ class Manager
 					return nullptr;
 			}
 		}
+
+		// Returns the name of the first accessory, switch or signal of the given control and protocol
+		// that uses at least one of the given addresses (including the additional addresses of
+		// three way switches and signals). The object exclude (e.g. the edited object) is ignored.
+		// Returns an empty string if no object uses one of the addresses.
+		std::string GetAccessoryBaseNameUsingAddresses(const ControlID controlID,
+			const Protocol protocol,
+			const std::vector<Address>& addresses,
+			const DataModel::ObjectIdentifier& exclude) const;
 
 		void AccessoryBaseState(const ControlType controlType,
 			const ControlID controlID,
@@ -1056,6 +1073,7 @@ class Manager
 		void FeedbackSaveAndPublishSettings(const DataModel::Feedback* const feedback);
 		void RouteSaveAndPublishSettings(const DataModel::Route* const route);
 		void SignalSaveAndPublishSettings(const DataModel::Signal* const signal);
+		void SignalPublishSettings(const DataModel::Signal* const signal);
 		void SwitchSaveAndPublishSettings(const DataModel::Switch* const mySwitch);
 		void TextSaveAndPublishSettings(const DataModel::Text* const text);
 		void TrackSaveAndPublishSettings(const DataModel::Track* const track);

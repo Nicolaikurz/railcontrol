@@ -2,8 +2,7 @@
 En la pantalla principal se puede ir a la configuración de los accesorios con el icono ![](../menu_accessory.png).
 
 ## Datos básicos
-TODO FALTA IMAGEN CORRECTA (la imagen parece ser de la configuración de desvíos)
-![](switches_basics_es.png)
+![](accessoryedit_main_es.png)
 
 ### Nombre
 Cada accesorio necesita un nombre inequívoco. Si el nombre no está indicado, RailControl crea un nombre. Si el nombre ya existe, RailControl añade un número al nombre para hacerlo inequívoco.
@@ -24,6 +23,14 @@ luz: Una lámpara.
 luz en casa: Una casa con una lámpara.
 
 farola: Una farola.
+
+rombo: Un cuadrado apoyado sobre un vértice.
+
+rombo recto: Un cuadrado apoyado sobre un vértice sobre una vía recta.
+
+rombo curvo: Un cuadrado apoyado sobre un vértice sobre una vía curvada.
+
+triángulo recto: Un triángulo equilátero sobre una vía recta.
 
 ### Conexión
 on-on: Cada decodificador tiene un puerto rojo y otro verde. Al hacer clic en el accesorio, se activa uno u otro de los puertos y se desactiva de nuevo después de la duración de conmutación.
@@ -56,8 +63,7 @@ Cuando las conexiones del accesorio están conectadas al revés en el decodifica
 Este campo solamente está visible si el servidor Z21 está activado en railcontrol.conf (`z21server = true`). Con esta dirección los clientes Z21, como la app Z21 o la WLANmaus, conmutan el accesorio. Puede ser distinta de la dirección digital. Si se introduce 0, se usa la dirección digital.
 
 ## Posición
-TODO FALTA IMAGEN CORRECTA (la imagen parece ser de la posición de desvíos)
-![](switches_position_es.png)
+![](accessoryedit_position_es.png)
 
 ### Posición X
 La posición del elemento en cuadros desde la izquierda en el diagrama de vías. Se empieza a contar con cero. Si un elemento es más grande que un cuadrado, el cuadrado superior izquierdo es importante para contar.

@@ -80,7 +80,7 @@ namespace Hardware
 			ssize_t datalen = serialLine.ReceiveExact(buffer, CANCommandBufferLength);
 			if (!run)
 			{
-				break;
+				return;
 			}
 			if (datalen == 0)
 			{
