@@ -26,6 +26,7 @@ esac
 
 SKIP_BUILD=0
 BUNDLE_LIBS=1
+APPDIR_ONLY=0
 OUTPUT_DIR="${ROOT_DIR}/dist"
 JOBS="${JOBS:-$(nproc 2>/dev/null || echo 2)}"
 
@@ -36,6 +37,9 @@ for arg in "$@"; do
 			;;
 		--no-bundle-libs)
 			BUNDLE_LIBS=0
+			;;
+		--appdir-only)
+			APPDIR_ONLY=1
 			;;
 		--output-dir=*)
 			OUTPUT_DIR="${arg#--output-dir=}"
@@ -147,6 +151,11 @@ if [ "${BUNDLE_LIBS}" -eq 1 ] && command -v ldd >/dev/null 2>&1; then
 				;;
 		esac
 	done < <(ldd "${APPDIR}/usr/bin/railcontrol" | awk '/=> \// {print $3}')
+fi
+
+if [ "${APPDIR_ONLY}" -eq 1 ]; then
+	echo "==> AppDir erstellt (--appdir-only): ${APPDIR}"
+	exit 0
 fi
 
 # 4. appimagetool suchen oder herunterladen

@@ -80,8 +80,26 @@ APT
 				libsqlite3-dev \
 				zlib1g-dev
 			git config --global --add safe.directory /src
-			./scripts/build-appimage.sh
+			./scripts/build-appimage.sh --appdir-only
 		'
+
+	# AppImage-Verpackung nativ auf dem Host (vermeidet QEMU Exec-Format-Error bei appimagetool-AppImages)
+	local host_arch
+	host_arch="$(uname -m)"
+	local tools_dir="${ROOT_DIR}/build/tools"
+	mkdir -p "${tools_dir}" "${ROOT_DIR}/dist"
+	local tool="${tools_dir}/appimagetool-${host_arch}.AppImage"
+	if [ ! -x "${tool}" ]; then
+		curl -fsSL -o "${tool}" "https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-${host_arch}.AppImage"
+		chmod +x "${tool}"
+	fi
+	local appdir="${ROOT_DIR}/build/appimage-${arch}/AppDir"
+	local out_file="${ROOT_DIR}/dist/RailControl-${arch}.AppImage"
+	local tmp_file="${out_file}.tmp.$$"
+	echo "==> Verpacke AppImage nativ auf Host (${host_arch} -> ${arch}): ${out_file}"
+	ARCH="${arch}" APPIMAGE_EXTRACT_AND_RUN=1 "${tool}" "${appdir}" "${tmp_file}"
+	chmod +x "${tmp_file}"
+	mv -f "${tmp_file}" "${out_file}"
 }
 
 if [ "${TARGET}" = "all" ]; then
