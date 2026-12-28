@@ -514,6 +514,7 @@ namespace Server { namespace Web
 		std::ostringstream json;
 		json.imbue(std::locale::classic());
 		json << "{\"booster\":" << (manager.Booster() == BoosterStateGo ? "true" : "false")
+			<< ",\"globalMute\":" << (manager.GlobalMute() ? "true" : "false")
 			<< ",\"language\":\"" << langCode << "\""
 			<< ",\"lanIp\":\"" << EscapeJsonString(lanIp) << "\""
 			<< ",\"canPowerOff\":" << (isHostPowerOffAllowed() ? "true" : "false")

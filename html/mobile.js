@@ -37,6 +37,8 @@
 			modeAddress: 'Adresse',
 			stopAll: 'STOP (AUS)',
 			powerOn: 'EIN',
+			muteBtn: 'MUTE',
+			muteTip: 'Alle Loks stummschalten (Taste M)',
 			trackPowerOn: 'GLEIS EIN',
 			trackPowerOff: 'GLEIS AUS',
 			noLocoTitle: 'Keine Lok angelegt',
@@ -71,46 +73,46 @@
 			cockpitTitle: 'Cockpit-Ansicht (PC & Tablet)',
 			cockpitDesc: 'Spalten oben in der Leiste einzeln an-/abschaltbar',
 			autoLayout: 'Auto-Layout',
-			languageTitle: 'Sprache / Language / Idioma',
-			languageDesc: 'Gilt für RailControl und diese Oberfläche',
-			legacyTitle: 'Alte Ansicht (Legacy UI)',
-			legacyDesc: 'Wird pro Gerät im Browser gespeichert',
-			mfxTitle: 'RailControl als Master (CS2-Emulation)',
-			mfxDesc: 'AN: RailControl ist mfx-Master, MS2 läuft als Slave mit RailControl-Lokliste. AUS: MS2 ist Master.',
-			mfxRenumberTitle: 'mfx-Adressen neu nummerieren (ab #1)',
-			mfxRenumberDesc: 'Vergibt alle gespeicherten mfx-Loks ab #1, #2, #3… neu (Bilder & Funktionen bleiben erhalten) und startet den mfx-Scan.',
+			languageTitle: 'Sprache',
+			languageDesc: '',
+			legacyTitle: 'Legacy UI',
+			legacyDesc: 'Alte Ansicht (pro Gerät)',
+			mfxTitle: 'Master-Modus (CS2)',
+			mfxDesc: 'AN: RailControl · AUS: MS2',
+			mfxRenumberTitle: 'mfx-Adressen ab #1',
+			mfxRenumberDesc: 'Neu ordnen & scannen',
 			mfxRenumberBtn: 'Ab #1 ordnen',
-			mfxRenumberDone: 'Gestartet…',
-			mfxVerifyTitle: 'mfx-Loks auf Gleis prüfen',
-			mfxVerifyDesc: 'Prüft per mfx-Verify, welche mfx-Loks aktuell auf dem Gleis erreichbar sind (grün = online, rot = keine Antwort).',
-			mfxVerifyBtn: 'mfx prüfen',
+			mfxRenumberDone: 'Läuft…',
+			mfxVerifyTitle: 'mfx-Loks prüfen',
+			mfxVerifyDesc: 'Online-Status am Gleis',
+			mfxVerifyBtn: 'Prüfen',
 			mfxOnlineTip: 'Auf dem Gleis (erreichbar)',
 			mfxOfflineTip: 'Nicht auf dem Gleis / keine Antwort',
-			trackProtoTitle: 'Gleisprotokolle (Gleisbox)',
-			trackProtoDesc: 'Aktive Digitalprotokolle am Gleis (z. B. nur mfx + DCC ohne MM2)',
-			manageTitle: 'Anlage & Objekte',
+			trackProtoTitle: 'Gleisprotokolle',
+			trackProtoDesc: 'Aktive Protokolle (Gleisbox)',
+			manageTitle: 'Anlage',
 			moreTabOverview: 'Übersicht',
-			moreTabSettings: 'Einstellungen',
+			moreTabSettings: 'Optionen',
 			moreTabCv: 'CV',
 			moreTabLog: 'Log',
 			logCardTitle: 'System-Log',
 			logCopy: 'Kopieren',
 			logCopied: 'Kopiert!',
 			logClear: 'Leeren',
-			qrTitle: 'Smartphone / Tablet verbinden',
-			qrDesc: 'QR-Code mit der Handykamera scannen, um RailControl im WLAN zu öffnen',
-			qrEnlarge: 'Vergrößern',
+			qrTitle: 'Handy verbinden',
+			qrDesc: 'QR-Code im WLAN scannen',
+			qrEnlarge: 'Groß',
 			qrClose: 'Schließen',
 			qrHint: 'Gleiches WLAN erforderlich',
-			settingsUiTitle: 'Oberfläche & Anzeige',
-			settingsControlTitle: 'Zentrale & System',
-			cameraTitle: 'Kamera-Überwachung (optional)',
-			cameraDesc: 'Einzelne oder mehrere MJPEG-Streams (USB-Kamera am Pi, IP-Kamera, ESP32-CAM). Gilt für alle Geräte.',
+			settingsUiTitle: 'Anzeige',
+			settingsControlTitle: 'Zentrale',
+			cameraTitle: 'Kameras',
+			cameraDesc: 'MJPEG-Streams (z. B. /camera/stream)',
 			cameraNamePlaceholder: 'Name (z. B. Schattenbahnhof)',
 			cameraUrlPlaceholder: '/camera/stream oder http://...',
-			cameraUsePiDefault: 'Pi-Standard (/camera/stream)',
-			cameraRotate: 'Bilddrehung',
-			cameraAdd: '+ Kamera hinzufügen',
+			cameraUsePiDefault: 'Pi-Standard',
+			cameraRotate: 'Drehung',
+			cameraAdd: '+ Kamera',
 			cameraAllGrid: 'Alle',
 			cameraFullscreen: 'Vollbild',
 			cameraReconnect: 'Neu verbinden',
@@ -119,16 +121,16 @@
 			twLeft: 'Links',
 			twStraight: 'Gerade',
 			twRight: 'Rechts',
-			btnSettings: 'RailControl-Einstellungen',
+			btnSettings: 'RailControl',
 			btnControls: 'Zentralen',
-			btnLocos: 'Loks verwalten',
-			btnMultipleUnits: 'Mehrfachtraktionen',
-			btnNativeProg: 'Nativer Programmierer',
+			btnLocos: 'Loks',
+			btnMultipleUnits: 'Traktion',
+			btnNativeProg: 'Nativer Prog.',
 			btnSwitches: 'Weichen',
 			btnSignals: 'Signale',
 			btnRoutes: 'Fahrstraßen',
-			btnRestart: 'RailControl neu starten',
-			btnShutdown: 'RailControl beenden',
+			btnRestart: 'Neustart',
+			btnShutdown: 'Beenden',
 			shutdownModalTitle: 'Beenden',
 			shutdownModalDesc: 'Möchtest du nur das Programm RailControl beenden?',
 			shutdownModalDescHost: 'Möchtest du nur RailControl beenden oder den gesamten Rechner / Raspberry Pi sauber herunterfahren?',
@@ -260,12 +262,12 @@
 			pickLocoTitle: 'Lokomotive wählen',
 			pickLocoSearch: 'Lok suchen (Name oder Adresse)…',
 			remoteActiveTip: 'Auf anderem Gerät ausgewählt',
-			showLocoImgTitle: 'Lokbild beim Fahren anzeigen',
-			showLocoImgDesc: 'Zeigt im Fahrregler das Lokbild statt des Namens (falls ein Bild hinterlegt ist)',
-			showTelemetryTitle: 'Basis-Metrik im Header anzeigen',
-			showTelemetryDesc: 'Zeigt Spannung, Strom & Temperatur der Basis/Gleisbox oben links (pro Gerät)',
-			noSleepVideoTitle: 'Display wachhalten (Video-Fallback)',
-			noSleepVideoDesc: 'Nutzt auf älteren/HTTP-Geräten den alten Video-Trick (Standard AUS: nutzt natives WakeLock ohne Sperrbildschirm-Player)',
+			showLocoImgTitle: 'Lokbild beim Fahren',
+			showLocoImgDesc: 'Bild statt Name im Regler',
+			showTelemetryTitle: 'Basis-Metrik im Header',
+			showTelemetryDesc: 'Spannung, Strom & Temp',
+			noSleepVideoTitle: 'NoSleep (Video-Fallback)',
+			noSleepVideoDesc: 'Alter Video-Trick für HTTP',
 			cropTitle: 'Lokbild zuschneiden',
 			cropHint: 'Ziehen zum Verschieben · Regler zum Zoomen',
 			cropZoom: 'Zoom',
@@ -291,6 +293,8 @@
 			modeAddress: 'Address',
 			stopAll: 'STOP (OFF)',
 			powerOn: 'ON',
+			muteBtn: 'MUTE',
+			muteTip: 'Mute all locomotives (Key M)',
 			trackPowerOn: 'TRACK ON',
 			trackPowerOff: 'TRACK OFF',
 			noLocoTitle: 'No locomotive configured',
@@ -325,46 +329,46 @@
 			cockpitTitle: 'Cockpit View (PC & Tablet)',
 			cockpitDesc: 'Toggle individual columns in the top bar',
 			autoLayout: 'Auto Layout',
-			languageTitle: 'Language / Sprache / Idioma',
-			languageDesc: 'Applies to RailControl and this interface',
-			legacyTitle: 'Legacy View (Old UI)',
-			legacyDesc: 'Stored per device in this browser',
-			mfxTitle: 'RailControl as Master (CS2 Emulation)',
-			mfxDesc: 'ON: RailControl is mfx Master; MS2 runs as Slave using RailControl loco list. OFF: MS2 is Master.',
-			mfxRenumberTitle: 'Renumber mfx addresses (from #1)',
-			mfxRenumberDesc: 'Reassigns all saved mfx locomotives starting at #1, #2, #3… (keeps images & functions) and triggers an mfx scan.',
-			mfxRenumberBtn: 'Reset to #1',
-			mfxRenumberDone: 'Started…',
-			mfxVerifyTitle: 'Check mfx locos on track',
-			mfxVerifyDesc: 'Uses mfx Verify to check which mfx locomotives are currently reachable on track (green = online, red = no response).',
-			mfxVerifyBtn: 'Check mfx',
+			languageTitle: 'Language',
+			languageDesc: '',
+			legacyTitle: 'Legacy UI',
+			legacyDesc: 'Classic view (per device)',
+			mfxTitle: 'Master Mode (CS2)',
+			mfxDesc: 'ON: RailControl · OFF: MS2',
+			mfxRenumberTitle: 'mfx Addresses from #1',
+			mfxRenumberDesc: 'Reorder & scan',
+			mfxRenumberBtn: 'Reset #1',
+			mfxRenumberDone: 'Running…',
+			mfxVerifyTitle: 'Check mfx locos',
+			mfxVerifyDesc: 'Online status on track',
+			mfxVerifyBtn: 'Check',
 			mfxOnlineTip: 'On track (reachable)',
 			mfxOfflineTip: 'Not on track / no response',
-			trackProtoTitle: 'Track Protocols (Gleisbox)',
-			trackProtoDesc: 'Active digital protocols on the track (e.g. mfx + DCC only, without MM2)',
-			manageTitle: 'Layout & Objects',
+			trackProtoTitle: 'Track Protocols',
+			trackProtoDesc: 'Active protocols (Gleisbox)',
+			manageTitle: 'Layout',
 			moreTabOverview: 'Overview',
-			moreTabSettings: 'Settings',
+			moreTabSettings: 'Options',
 			moreTabCv: 'CV',
 			moreTabLog: 'Log',
 			logCardTitle: 'System Log',
 			logCopy: 'Copy',
 			logCopied: 'Copied!',
 			logClear: 'Clear',
-			qrTitle: 'Connect Smartphone / Tablet',
-			qrDesc: 'Scan this QR code with your phone camera to open RailControl on Wi-Fi',
+			qrTitle: 'Connect Phone',
+			qrDesc: 'Scan QR code on Wi-Fi',
 			qrEnlarge: 'Enlarge',
 			qrClose: 'Close',
 			qrHint: 'Same Wi-Fi network required',
-			settingsUiTitle: 'Interface & Display',
-			settingsControlTitle: 'Control Station & System',
-			cameraTitle: 'Camera Monitor (optional)',
-			cameraDesc: 'One or more MJPEG streams (Pi USB camera, IP camera, ESP32-CAM). Shared across all devices.',
+			settingsUiTitle: 'Display',
+			settingsControlTitle: 'Control',
+			cameraTitle: 'Cameras',
+			cameraDesc: 'MJPEG streams (e.g. /camera/stream)',
 			cameraNamePlaceholder: 'Name (e.g. Staging Yard)',
 			cameraUrlPlaceholder: '/camera/stream or http://...',
-			cameraUsePiDefault: 'Pi default (/camera/stream)',
-			cameraRotate: 'Image rotation',
-			cameraAdd: '+ Add Camera',
+			cameraUsePiDefault: 'Pi default',
+			cameraRotate: 'Rotation',
+			cameraAdd: '+ Camera',
 			cameraAllGrid: 'All',
 			cameraFullscreen: 'Fullscreen',
 			cameraReconnect: 'Reconnect',
@@ -373,16 +377,16 @@
 			twLeft: 'Left',
 			twStraight: 'Straight',
 			twRight: 'Right',
-			btnSettings: 'RailControl Settings',
+			btnSettings: 'RailControl',
 			btnControls: 'Controls',
-			btnLocos: 'Locomotives',
-			btnMultipleUnits: 'Multiple Units',
-			btnNativeProg: 'Native Programmer',
+			btnLocos: 'Locos',
+			btnMultipleUnits: 'Consists',
+			btnNativeProg: 'Native Prog.',
 			btnSwitches: 'Switches',
 			btnSignals: 'Signals',
 			btnRoutes: 'Routes',
-			btnRestart: 'Restart RailControl',
-			btnShutdown: 'Shut down RailControl',
+			btnRestart: 'Restart',
+			btnShutdown: 'Shut down',
 			shutdownModalTitle: 'Shut down',
 			shutdownModalDesc: 'Do you want to stop the RailControl program?',
 			shutdownModalDescHost: 'Do you want to stop RailControl only or cleanly power off the host / Raspberry Pi?',
@@ -514,12 +518,12 @@
 			pickLocoTitle: 'Select Locomotive',
 			pickLocoSearch: 'Search loco (name or address)…',
 			remoteActiveTip: 'Selected on another device',
-			showLocoImgTitle: 'Show loco image while driving',
-			showLocoImgDesc: 'Shows the locomotive image instead of its name in the throttle bar (if available)',
-			showTelemetryTitle: 'Show booster metrics in header',
-			showTelemetryDesc: 'Shows voltage, current & temperature of the base/booster at the top left (per device)',
-			noSleepVideoTitle: 'Keep screen awake (video fallback)',
-			noSleepVideoDesc: 'Uses the legacy hidden video hack on older/HTTP devices (default OFF: uses native Wake Lock without lockscreen player)',
+			showLocoImgTitle: 'Loco image while driving',
+			showLocoImgDesc: 'Image instead of name',
+			showTelemetryTitle: 'Booster metrics in header',
+			showTelemetryDesc: 'Voltage, current & temp',
+			noSleepVideoTitle: 'NoSleep (video fallback)',
+			noSleepVideoDesc: 'Legacy video hack for HTTP',
 			cropTitle: 'Crop Locomotive Image',
 			cropHint: 'Drag to position · Slider to zoom',
 			cropZoom: 'Zoom',
@@ -545,6 +549,8 @@
 			modeAddress: 'Dirección',
 			stopAll: 'STOP (PARO)',
 			powerOn: 'ON',
+			muteBtn: 'MUTE',
+			muteTip: 'Silenciar todas las locomotoras (Tecla M)',
 			trackPowerOn: 'VÍA ON',
 			trackPowerOff: 'VÍA OFF',
 			noLocoTitle: 'Sin locomotora configurada',
@@ -1072,6 +1078,7 @@
 		accessories: [],
 		routes: [],
 		booster: false,
+		globalMute: false,
 		mfxMasterEnabled: true,
 		trackProtocols: 7,
 		telemetry: null,
@@ -1179,6 +1186,8 @@
 		if (stopBtn) stopBtn.innerHTML = rcIcon('alert') + '<span>' + escapeHtml(t('stopAll')) + '</span>';
 		const goBtn = document.getElementById('rc-btn-go');
 		if (goBtn) goBtn.innerHTML = getLegacyMenuIcon('booster', 'power') + '<span>' + escapeHtml(t('powerOn')) + '</span>';
+		const muteBtn = document.getElementById('rc-btn-mute');
+		if (muteBtn) muteBtn.title = t('muteTip');
 
 		renderLayoutControls();
 		updateConnectionHeader();
@@ -1271,6 +1280,7 @@
 			'</main>',
 			'<footer class="rc-bottom-bar"><div class="rc-bottom-inner">',
 			'  <button type="button" id="rc-btn-stop" class="rc-stop-btn"></button>',
+			'  <button type="button" id="rc-btn-mute" class="rc-mute-btn"></button>',
 			'  <button type="button" id="rc-btn-go" class="rc-go-btn"></button>',
 			'</div></footer>'
 		].join('\n');
@@ -1364,6 +1374,14 @@
 			sendCmd('/?cmd=booster&on=1');
 			state.booster = true;
 			updateBoosterButtons();
+		});
+
+		document.getElementById('rc-btn-mute').addEventListener('click', function () {
+			const next = !state.globalMute;
+			state.globalMute = next;
+			updateBoosterButtons();
+			sendCmd('/?cmd=globalmute&on=' + (next ? '1' : '0'));
+			setTimeout(function () { fetchUiStatus(); }, 250);
 		});
 
 		let resizeTimer = null;
@@ -2084,6 +2102,8 @@
 		route: '<circle cx="6" cy="6" r="2"/><circle cx="18" cy="18" r="2"/><path d="M8 6h5a4 4 0 0 1 4 4v6"/><path d="M6 8v6a4 4 0 0 0 4 4h6"/>',
 		alert: '<path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/>',
 		power: '<path d="M18.36 6.64a9 9 0 1 1-12.73 0"/><line x1="12" y1="2" x2="12" y2="12"/>',
+		volumeOn: '<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>',
+		volumeOff: '<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/>',
 		loco: '<rect x="3" y="7" width="18" height="10" rx="2"/><line x1="3" y1="12" x2="21" y2="12"/><circle cx="8" cy="19" r="1.5"/><circle cx="16" cy="19" r="1.5"/><line x1="2" y1="21" x2="22" y2="21"/>',
 		user: '<path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>'
 	};
@@ -3110,11 +3130,18 @@
 
 	function updateBoosterButtons() {
 		const isOn = !!state.booster;
+		const isMuted = !!state.globalMute;
 		const goBtn = document.getElementById('rc-btn-go');
 		const stopBtn = document.getElementById('rc-btn-stop');
+		const muteBtn = document.getElementById('rc-btn-mute');
 		const pill = document.getElementById('rc-power-pill');
 		if (goBtn) goBtn.classList.toggle('active', isOn);
 		if (stopBtn) stopBtn.classList.toggle('active', !isOn);
+		if (muteBtn) {
+			muteBtn.classList.toggle('active', isMuted);
+			muteBtn.setAttribute('aria-pressed', isMuted ? 'true' : 'false');
+			muteBtn.innerHTML = rcIcon(isMuted ? 'volumeOff' : 'volumeOn') + '<span>' + escapeHtml(t('muteBtn')) + '</span>';
+		}
 		if (pill) {
 			pill.classList.toggle('on', isOn);
 			pill.textContent = (isOn ? '● ' : '○ ') + (isOn ? t('trackPowerOn') : t('trackPowerOff'));
@@ -4595,13 +4622,13 @@
 			bodyHtml = [
 				'<div class="rc-card">',
 				'  <h2 class="rc-card-title">' + escapeHtml(t('manageTitle')) + '</h2>',
-				'  <div class="rc-actions-grid">',
-				'    <button type="button" class="rc-btn-secondary" data-popup="locolist">' + getLegacyMenuIcon('locolist', 'loco') + '<span>' + escapeHtml(t('btnLocos')) + '</span></button>',
-				'    <button type="button" class="rc-btn-secondary" data-popup="multipleunitlist">' + getLegacyMenuIcon('multipleunitlist', 'link') + '<span>' + escapeHtml(t('btnMultipleUnits')) + '</span></button>',
-				'    <button type="button" class="rc-btn-secondary" data-popup="switchlist">' + getLegacyMenuIcon('switchlist', 'route') + '<span>' + escapeHtml(t('btnSwitches')) + '</span></button>',
-				'    <button type="button" class="rc-btn-secondary" data-popup="signallist">' + getLegacyMenuIcon('signallist', 'alert') + '<span>' + escapeHtml(t('btnSignals')) + '</span></button>',
-				'    <button type="button" class="rc-btn-secondary" data-popup="routelist">' + getLegacyMenuIcon('routelist', 'route') + '<span>' + escapeHtml(t('btnRoutes')) + '</span></button>',
-				'    <button type="button" class="rc-btn-secondary" data-popup="controllist">' + getLegacyMenuIcon('controllist', 'gear') + '<span>' + escapeHtml(t('btnControls')) + '</span></button>',
+				'  <div class="rc-obj-grid">',
+				'    <button type="button" class="rc-obj-tile" data-popup="locolist">' + getLegacyMenuIcon('locolist', 'loco') + '<span>' + escapeHtml(t('btnLocos')) + '</span></button>',
+				'    <button type="button" class="rc-obj-tile" data-popup="multipleunitlist">' + getLegacyMenuIcon('multipleunitlist', 'link') + '<span>' + escapeHtml(t('btnMultipleUnits')) + '</span></button>',
+				'    <button type="button" class="rc-obj-tile" data-popup="switchlist">' + getLegacyMenuIcon('switchlist', 'route') + '<span>' + escapeHtml(t('btnSwitches')) + '</span></button>',
+				'    <button type="button" class="rc-obj-tile" data-popup="signallist">' + getLegacyMenuIcon('signallist', 'alert') + '<span>' + escapeHtml(t('btnSignals')) + '</span></button>',
+				'    <button type="button" class="rc-obj-tile" data-popup="routelist">' + getLegacyMenuIcon('routelist', 'route') + '<span>' + escapeHtml(t('btnRoutes')) + '</span></button>',
+				'    <button type="button" class="rc-obj-tile" data-popup="controllist">' + getLegacyMenuIcon('controllist', 'gear') + '<span>' + escapeHtml(t('btnControls')) + '</span></button>',
 				'  </div>',
 				'</div>',
 				'<div class="rc-card">',
@@ -4627,8 +4654,8 @@
 				'<div class="rc-card">',
 				'  <h2 class="rc-card-title">' + escapeHtml(t('settingsUiTitle')) + '</h2>',
 				'  <div style="margin-bottom:14px;padding-bottom:12px;border-bottom:1px solid var(--rc-border);">',
-				'    <div style="font-weight:700;font-size:15px;margin-bottom:2px;">' + escapeHtml(t('languageTitle')) + '</div>',
-				'    <div style="font-size:12px;color:var(--rc-text-muted);margin-bottom:8px;">' + escapeHtml(t('languageDesc')) + '</div>',
+				'    <div style="font-weight:700;font-size:15px;margin-bottom:8px;">' + escapeHtml(t('languageTitle')) + '</div>',
+				(t('languageDesc') ? '    <div style="font-size:12px;color:var(--rc-text-muted);margin-bottom:8px;">' + escapeHtml(t('languageDesc')) + '</div>' : ''),
 				'    <div class="rc-proto-grid" style="margin-bottom:0;">',
 				'      <button type="button" class="rc-proto-btn' + (state.lang === 'de' ? ' active' : '') + '" data-uilang="de">Deutsch</button>',
 				'      <button type="button" class="rc-proto-btn' + (state.lang === 'en' ? ' active' : '') + '" data-uilang="en">English</button>',
@@ -5141,6 +5168,9 @@
 						renderLayoutControls();
 					}
 				}
+				if (typeof data.globalMute === 'boolean') {
+					state.globalMute = data.globalMute;
+				}
 				if (typeof data.mfxMasterEnabled === 'boolean') {
 					state.mfxMasterEnabled = data.mfxMasterEnabled;
 				}
@@ -5565,6 +5595,18 @@
 				}
 			});
 		}
+		document.addEventListener('keydown', function (ev) {
+			if (state.uiMode !== 'modern' || ev.ctrlKey || ev.altKey || ev.metaKey || ev.repeat) return;
+			const tag = ev.target && ev.target.tagName;
+			if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (ev.target && ev.target.isContentEditable)) return;
+			if (ev.key === 'm' || ev.key === 'M') {
+				const muteBtn = document.getElementById('rc-btn-mute');
+				if (muteBtn) {
+					ev.preventDefault();
+					muteBtn.click();
+				}
+			}
+		});
 		installThreeWayMenuHook();
 		observeNativeUpdates();
 		setUiMode(state.uiMode);
