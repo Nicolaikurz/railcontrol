@@ -23,6 +23,7 @@ along with RailControl; see the file LICENCE. If not see
 #include "Manager.h"
 #include "Utils/Utils.h"
 #include <algorithm>
+#include <atomic>
 #include <thread>
 
 using std::string;
@@ -33,6 +34,10 @@ namespace Hardware { namespace Protocols
 	{
 		std::mutex mfxLiveStatusMutex;
 		DecoderHandlerMfx::MfxLiveStatus mfxLiveStatus;
+
+		std::mutex mfxOnlineMutex;
+		std::map<MfxUid, bool> mfxOnlineStates;
+		std::atomic<bool> mfxVerifyRequested(false);
 	}
 
 	DecoderHandlerMfx::MfxLiveStatus DecoderHandlerMfx::GetMfxLiveStatus()
@@ -48,6 +53,38 @@ namespace Hardware { namespace Protocols
 		mfxLiveStatus.text = text;
 		mfxLiveStatus.progress = progress;
 		mfxLiveStatus.active = active;
+	}
+
+	void DecoderHandlerMfx::SetMfxOnline(const MfxUid uid, const bool online)
+	{
+		if (uid == 0) return;
+		std::lock_guard<std::mutex> lock(mfxOnlineMutex);
+		mfxOnlineStates[uid] = online;
+	}
+
+	int DecoderHandlerMfx::GetMfxOnlineState(const MfxUid uid)
+	{
+		if (uid == 0) return -1;
+		std::lock_guard<std::mutex> lock(mfxOnlineMutex);
+		const auto it = mfxOnlineStates.find(uid);
+		if (it == mfxOnlineStates.end()) return -1;
+		return it->second ? 1 : 0;
+	}
+
+	void DecoderHandlerMfx::ClearMfxOnlineStates()
+	{
+		std::lock_guard<std::mutex> lock(mfxOnlineMutex);
+		mfxOnlineStates.clear();
+	}
+
+	void DecoderHandlerMfx::RequestMfxVerifyAll()
+	{
+		mfxVerifyRequested.store(true);
+	}
+
+	bool DecoderHandlerMfx::ConsumeMfxVerifyRequest()
+	{
+		return mfxVerifyRequested.exchange(false);
 	}
 
 	DecoderHandlerMfx::DecoderHandlerMfx(Manager* manager, const ControlID controlID, Logger::Logger* logger)

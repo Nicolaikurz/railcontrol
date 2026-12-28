@@ -91,6 +91,7 @@ namespace Server { namespace Web
 		commands.Add("locodirectfunction", [this](const Arguments& arguments) { HandleLocoDirectFunction(arguments); });
 		commands.Add("mfxmaster", [this](const Arguments& arguments) { HandleMfxMaster(arguments); });
 		commands.Add("mfxrenumber", [this](const Arguments&) { HandleMfxRenumber(); });
+		commands.Add("mfxverify", [this](const Arguments&) { HandleMfxVerify(); });
 		commands.Add("trackprotocols", [this](const Arguments& arguments) { HandleTrackProtocols(arguments); });
 		commands.Add("uilanguage", [this](const Arguments& arguments) { HandleUiLanguage(arguments); });
 		commands.Add("camerasettings", [this](const Arguments& arguments) { HandleCameraSettings(arguments); });
@@ -230,6 +231,18 @@ namespace Server { namespace Web
 		const string msg = "mfx-Adressen neu nummeriert (" + to_string(count) + " Loks ab #1) — mfx-Scan gestartet";
 		Hardware::Protocols::DecoderHandlerMfx::SetMfxLiveStatus(msg, 20, true);
 		client.ReplyHtmlWithHeaderAndParagraph(msg);
+	}
+
+	void WebClientLoco::HandleMfxVerify()
+	{
+		if (manager.Booster() != BoosterStateGo)
+		{
+			Hardware::Protocols::DecoderHandlerMfx::SetMfxLiveStatus("mfx-Pruefung nicht moeglich: Gleisspannung ist AUS", -1, false);
+			client.ReplyHtmlWithHeaderAndParagraph("Booster is off");
+			return;
+		}
+		Hardware::Protocols::DecoderHandlerMfx::RequestMfxVerifyAll();
+		client.ReplyHtmlWithHeaderAndParagraph("mfx verify requested");
 	}
 
 	void WebClientLoco::HandleTrackProtocols(const map<string, string>& arguments)
@@ -587,6 +600,7 @@ namespace Server { namespace Web
 				<< ",\"creepingSpeed\":" << loco.GetCreepingSpeed()
 				<< ",\"orientation\":" << (loco.GetOrientation() == OrientationRight ? 1 : 0)
 				<< ",\"propulsion\":" << static_cast<unsigned int>(loco.GetPropulsion())
+				<< ",\"mfxOnline\":" << ((!isMultipleUnit && proto == ProtocolMFX) ? Hardware::Protocols::DecoderHandlerMfx::GetMfxOnlineState(loco.GetMfxUid()) : -1)
 				<< ",\"hasImage\":" << (!isMultipleUnit && !loco.GetImage().empty() ? "true" : "false")
 				<< ",\"functions\":[";
 			const vector<DataModel::LocoFunctionEntry> funcs = loco.GetFunctionStates();

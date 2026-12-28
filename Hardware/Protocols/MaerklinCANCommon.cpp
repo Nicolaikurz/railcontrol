@@ -127,6 +127,10 @@ namespace Hardware { namespace Protocols
 				const bool boosterGo = (manager->Booster() == BoosterStateGo);
 				if (IsMfxMasterActive())
 				{
+					if (boosterGo && DecoderHandlerMfx::ConsumeMfxVerifyRequest())
+					{
+						VerifyAllMfxLocos();
+					}
 					if (boosterGo && !wasBoosterGo)
 					{
 						// Anlage wurde gerade eingeschaltet -> mfx-Discovery-Burst starten
@@ -843,15 +847,26 @@ namespace Hardware { namespace Protocols
 	{
 		// Verify only locomotives assigned to this controller.
 		const vector<std::pair<MfxUid,Address>> mfxLocos = manager->LocoMfxUidsSids(controlID);
-		for (const std::pair<MfxUid,Address>& mfxLoco : mfxLocos)
+		if (mfxLocos.empty())
 		{
+			DecoderHandlerMfx::SetMfxLiveStatus("Keine mfx-Loks mit UID in der Liste", -1, false);
+			return;
+		}
+		DecoderHandlerMfx::ClearMfxOnlineStates();
+		DecoderHandlerMfx::SetMfxLiveStatus("Pruefe " + std::to_string(mfxLocos.size()) + " mfx-Loks auf dem Gleis...", 25, true);
+		for (size_t i = 0; i < mfxLocos.size(); ++i)
+		{
+			const std::pair<MfxUid,Address>& mfxLoco = mfxLocos[i];
+			// Zunaechst als nicht-bestaetigt (offline) markieren; positives Verify setzt sofort auf online
+			DecoderHandlerMfx::SetMfxOnline(mfxLoco.first, false);
 			{
 				const std::lock_guard<std::mutex> lock(pendingMfxVerificationsMutex);
 				pendingMfxVerifications[mfxLoco.first] = mfxLoco.second;
 			}
 			SendMfxVerify(mfxLoco.first, mfxLoco.second);
-			Wait(5);
+			Utils::Utils::SleepForMilliseconds(350);
 		}
+		DecoderHandlerMfx::SetMfxLiveStatus("mfx-Pruefung abgeschlossen (" + std::to_string(mfxLocos.size()) + " Loks angefragt)", 100, false);
 	}
 
 	void MaerklinCANCommon::RequestLoks()
@@ -1177,6 +1192,10 @@ namespace Hardware { namespace Protocols
 
 		const MfxUid mfxUid = ParseUid(buffer);
 		const Address mfxSid = Utils::Integer::DataBigEndianToShort(buffer + 9);
+		if (mfxUid != 0)
+		{
+			DecoderHandlerMfx::SetMfxOnline(mfxUid, mfxSid != AddressNone);
+		}
 		if (!IsMfxMasterActive())
 		{
 			if (mfxUid != 0 && mfxSid != AddressNone)
@@ -1236,6 +1255,10 @@ namespace Hardware { namespace Protocols
 
 		const MfxUid mfxUid = ParseUid(buffer);
 		const Address mfxSid = Utils::Integer::DataBigEndianToShort(buffer + 9);
+		if (mfxUid != 0)
+		{
+			DecoderHandlerMfx::SetMfxOnline(mfxUid, mfxSid != AddressNone);
+		}
 		if (!IsMfxMasterActive())
 		{
 			if (mfxUid != 0 && mfxSid != AddressNone)

@@ -1534,6 +1534,26 @@ body.rc-modern-ui #infobox .infoboxerror {
 	transition: width 0.25s ease;
 }
 
+.rc-mfx-dot {
+	display: inline-block;
+	width: 8px;
+	height: 8px;
+	border-radius: 50%;
+	margin-right: 5px;
+	vertical-align: middle;
+	flex-shrink: 0;
+}
+
+.rc-mfx-dot.online {
+	background: #4ade80;
+	box-shadow: 0 0 6px rgba(74, 222, 128, 0.75);
+}
+
+.rc-mfx-dot.offline {
+	background: #f87171;
+	opacity: 0.85;
+}
+
 .rc-discover-warn {
 	background: rgba(245, 158, 11, 0.14);
 	border: 1px solid rgba(245, 158, 11, 0.45);

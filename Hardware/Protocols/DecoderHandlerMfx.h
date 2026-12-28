@@ -45,6 +45,11 @@ namespace Hardware { namespace Protocols
 
 			static MfxLiveStatus GetMfxLiveStatus();
 			static void SetMfxLiveStatus(const std::string& text, const int progress, const bool active);
+			static void SetMfxOnline(const MfxUid uid, const bool online);
+			static int GetMfxOnlineState(const MfxUid uid);
+			static void ClearMfxOnlineStates();
+			static void RequestMfxVerifyAll();
+			static bool ConsumeMfxVerifyRequest();
 
 		protected:
 			DecoderHandlerMfx(Manager* manager, const ControlID controlID, Logger::Logger* logger);
