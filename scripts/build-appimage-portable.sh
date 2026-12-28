@@ -56,6 +56,8 @@ build_one() {
 	echo " Portabler AppImage-Build (${arch} / ${platform} / ${IMAGE})"
 	echo "=========================================================="
 
+	mkdir -p "${ROOT_DIR}/dist" "${ROOT_DIR}/build"
+
 	"${ENGINE}" run --rm \
 		--platform "${platform}" \
 		-v "${ROOT_DIR}:/src" \
@@ -86,7 +88,7 @@ APT
 	# AppImage-Verpackung nativ auf dem Host (vermeidet QEMU Exec-Format-Error bei appimagetool-AppImages)
 	local host_arch
 	host_arch="$(uname -m)"
-	local tools_dir="${ROOT_DIR}/build/tools"
+	local tools_dir="/tmp/railcontrol-appimage-tools"
 	mkdir -p "${tools_dir}" "${ROOT_DIR}/dist"
 	local tool="${tools_dir}/appimagetool-${host_arch}.AppImage"
 	if [ ! -x "${tool}" ]; then
