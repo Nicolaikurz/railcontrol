@@ -6,18 +6,22 @@ Dieser Fork erweitert RailControl gezielt für ein modernes, flexibles Setup mit
 
 ---
 
-## Download (Fertiges AppImage für Linux)
+## Download (Fertige AppImages für Linux & Raspberry Pi)
 
-Das portable AppImage wird auf **Ubuntu 22.04 (GLIBC 2.35)** gebaut und läuft direkt ohne Installation auf **Ubuntu 22.04 / 24.04+**, **Fedora 38+**, **Debian 12+**, **Linux Mint**, **openSUSE** und **Arch Linux**:
+Alle AppImages werden portabel über GitHub Actions gebaut und laufen direkt ohne Installation:
 
-👉 **[RailControl-x86_64.AppImage herunterladen (GitHub Releases)](https://github.com/Nicolaikurz/railcontrol/releases/latest/download/RailControl-x86_64.AppImage)**
+| Plattform | Architektur | Download |
+| :--- | :--- | :--- |
+| **Linux PC / Laptop** (Ubuntu 22.04/24.04+, Fedora 38+, Debian 12+, Mint, Arch) | `x86_64` (64-Bit) | [RailControl-x86_64.AppImage](https://github.com/Nicolaikurz/railcontrol/releases/latest/download/RailControl-x86_64.AppImage) |
+| **Raspberry Pi 3 / 4 / 5** (Raspberry Pi OS 64-Bit) | `aarch64` (64-Bit) | [RailControl-aarch64.AppImage](https://github.com/Nicolaikurz/railcontrol/releases/latest/download/RailControl-aarch64.AppImage) |
+| **Raspberry Pi 2 / 3 / 4** (Raspberry Pi OS 32-Bit) | `armhf` (32-Bit) | [RailControl-armhf.AppImage](https://github.com/Nicolaikurz/railcontrol/releases/latest/download/RailControl-armhf.AppImage) |
 
 ```bash
-chmod +x RailControl-x86_64.AppImage
-./RailControl-x86_64.AppImage
+chmod +x RailControl-*.AppImage
+./RailControl-*.AppImage
 
-# Falls auf Ubuntu 24.04+ kein libfuse2 installiert ist:
-./RailControl-x86_64.AppImage --appimage-extract-and-run
+# Falls auf Ubuntu 24.04+ oder Raspberry Pi kein libfuse2 installiert ist:
+./RailControl-*.AppImage --appimage-extract-and-run
 ```
 
 ---

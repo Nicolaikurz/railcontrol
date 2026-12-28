@@ -75,6 +75,7 @@ build_one() {
 				git \
 				libsqlite3-dev \
 				zlib1g-dev
+			git config --global --add safe.directory /src
 			./scripts/build-appimage.sh
 		'
 }

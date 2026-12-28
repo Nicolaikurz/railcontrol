@@ -1,4 +1,4 @@
-name: Build & Release Portable AppImage
+name: Build & Release Portable AppImages
 
 on:
   workflow_dispatch:
@@ -10,8 +10,8 @@ permissions:
   contents: write
 
 jobs:
-  build-appimage-x86_64:
-    name: Portable AppImage (x86_64, Ubuntu 22.04+ / Fedora / Debian 12+ / Arch)
+  build-x86_64:
+    name: AppImage x86_64 (Ubuntu / Fedora / Debian / Arch)
     runs-on: ubuntu-22.04
     steps:
       - name: Checkout repository
@@ -23,16 +23,57 @@ jobs:
           sudo apt-get install -y --no-install-recommends \
             build-essential cmake pkg-config libsqlite3-dev zlib1g-dev curl file
 
-      - name: Build portable AppImage
+      - name: Build portable x86_64 AppImage
         run: |
           chmod +x scripts/build-appimage.sh
           ./scripts/build-appimage.sh
 
-      - name: Upload AppImage artifact
+      - name: Upload x86_64 AppImage artifact
         uses: actions/upload-artifact@v4
         with:
-          name: RailControl-x86_64.AppImage
+          name: appimage-x86_64
           path: dist/RailControl-x86_64.AppImage
+
+  build-rpi:
+    name: AppImage Raspberry Pi (${{ matrix.arch }})
+    runs-on: ubuntu-22.04
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [aarch64, armhf]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up QEMU for ARM emulation
+        uses: docker/setup-qemu-action@v3
+        with:
+          platforms: arm64,arm
+
+      - name: Build portable ${{ matrix.arch }} AppImage (Debian 11 / GLIBC 2.31)
+        run: |
+          chmod +x scripts/build-appimage.sh scripts/build-appimage-portable.sh
+          ./scripts/build-appimage-portable.sh "${{ matrix.arch }}"
+
+      - name: Upload ${{ matrix.arch }} AppImage artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: appimage-${{ matrix.arch }}
+          path: dist/RailControl-${{ matrix.arch }}.AppImage
+
+  publish-release:
+    name: Publish AppImages to GitHub Release
+    needs: [build-x86_64, build-rpi]
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Download all AppImage artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: List release assets
+        run: ls -lh release-assets/
 
       - name: Publish to GitHub Release
         env:
@@ -42,11 +83,14 @@ jobs:
           if [[ "${GITHUB_REF_TYPE}" != "tag" ]]; then
             TAG="latest"
           fi
-          NOTES="Portable Linux AppImage (gebaut auf Ubuntu 22.04 / GLIBC 2.35 — kompatibel mit **Ubuntu 22.04/24.04+**, **Fedora 38+**, **Debian 12+**, **Linux Mint** und **Arch Linux**)."
+          NOTES="Portable Linux & Raspberry Pi AppImages:
+          - **RailControl-x86_64.AppImage**: Linux PC / Laptop (Ubuntu 22.04/24.04+, Fedora 38+, Debian 12+, Linux Mint, Arch)
+          - **RailControl-aarch64.AppImage**: Raspberry Pi 3 / 4 / 5 (64-Bit Raspberry Pi OS, GLIBC 2.31+)
+          - **RailControl-armhf.AppImage**: Raspberry Pi 2 / 3 / 4 (32-Bit Raspberry Pi OS, GLIBC 2.31+)"
           if gh release view "${TAG}" >/dev/null 2>&1; then
-            gh release upload "${TAG}" dist/RailControl-x86_64.AppImage --clobber
+            gh release upload "${TAG}" release-assets/*.AppImage --clobber
           else
-            gh release create "${TAG}" dist/RailControl-x86_64.AppImage \
+            gh release create "${TAG}" release-assets/*.AppImage \
               --title "RailControl (${TAG})" \
               --notes "${NOTES}"
           fi
