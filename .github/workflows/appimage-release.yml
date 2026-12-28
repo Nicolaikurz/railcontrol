@@ -81,7 +81,7 @@ jobs:
         run: |
           TAG="${GITHUB_REF_NAME}"
           if [[ "${GITHUB_REF_TYPE}" != "tag" ]]; then
-            TAG="latest"
+            TAG="v26.1"
           fi
           NOTES="Portable Linux & Raspberry Pi AppImages:
           - **RailControl-x86_64.AppImage**: Linux PC / Laptop (Ubuntu 22.04/24.04+, Fedora 38+, Debian 12+, Linux Mint, Arch)
