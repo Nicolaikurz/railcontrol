@@ -328,6 +328,7 @@ namespace Hardware { namespace Protocols
 			if (!IsMfxMasterActive())
 			{
 				logger->Info("mfx Discovery uebersprungen (Passiv-/Slave-Modus aktiv)");
+				DecoderHandlerMfx::SetMfxLiveStatus("mfx-Scan nicht moeglich: RailControl ist im Slave-Modus (erst Master aktivieren)", -1, false);
 				return;
 			}
 			// Neuanmeldezaehler gezielt auf einen frischen Wert springen lassen, damit auch
@@ -337,6 +338,7 @@ namespace Hardware { namespace Protocols
 			mfxCounter = static_cast<MfxCounter>(((static_cast<uint32_t>(time(nullptr)) ^ (static_cast<uint32_t>(mfxCounter) + 37u)) & 0x7FFFu) + 1u);
 			IncrementMfxCounter();
 			logger->Info("mfx Neuanmeldezaehler erhoeht ({0}) -> erzwinge mfx-Neuanmeldung", static_cast<unsigned int>(mfxCounter));
+			DecoderHandlerMfx::SetMfxLiveStatus("mfx-Scan gestartet (Zaehler " + std::to_string(static_cast<unsigned int>(mfxCounter)) + ") — warte auf mfx-Decoder...", 15, true);
 			Utils::Utils::SleepForMilliseconds(250);
 			mfxDiscoveryFoundNew = false;
 			mfxDiscoveryBurstActive = true;

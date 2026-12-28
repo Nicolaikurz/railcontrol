@@ -29,6 +29,27 @@ using std::string;
 
 namespace Hardware { namespace Protocols
 {
+	namespace
+	{
+		std::mutex mfxLiveStatusMutex;
+		DecoderHandlerMfx::MfxLiveStatus mfxLiveStatus;
+	}
+
+	DecoderHandlerMfx::MfxLiveStatus DecoderHandlerMfx::GetMfxLiveStatus()
+	{
+		std::lock_guard<std::mutex> lock(mfxLiveStatusMutex);
+		return mfxLiveStatus;
+	}
+
+	void DecoderHandlerMfx::SetMfxLiveStatus(const std::string& text, const int progress, const bool active)
+	{
+		std::lock_guard<std::mutex> lock(mfxLiveStatusMutex);
+		++mfxLiveStatus.seq;
+		mfxLiveStatus.text = text;
+		mfxLiveStatus.progress = progress;
+		mfxLiveStatus.active = active;
+	}
+
 	DecoderHandlerMfx::DecoderHandlerMfx(Manager* manager, const ControlID controlID, Logger::Logger* logger)
 	: manager(manager),
 		logger(logger),
@@ -49,6 +70,8 @@ namespace Hardware { namespace Protocols
 		decoder.readCv = 0x400;
 		decoder.readIndex = 0;
 
+		SetMfxLiveStatus("mfx #" + std::to_string(mfxSid) + ": Starte Decoder-Auslesen...", 10, true);
+
 		// Request the extended configuration before reading the decoder.
 		ProgramWrite(ProgramModeMfx, mfxSid, 0, MfxDecoderConfigurationLevel);
 
@@ -61,15 +84,29 @@ namespace Hardware { namespace Protocols
 		Utils::Utils::SetThreadName("mfx Decoder Read");
 		Utils::Utils::SleepForMilliseconds(MfxDecoderConfigurationWaitMs);
 
-		std::lock_guard<std::mutex> lock(mfxDecodersMutex);
-		const std::map<Address,DecoderDataMfx>::iterator found = mfxDecoders.find(mfxSid);
-		if ((found == mfxDecoders.end()) || (found->second.readCv <= 0x3FF))
 		{
-			return; // Decoder removed or reading already started.
+			std::lock_guard<std::mutex> lock(mfxDecodersMutex);
+			const std::map<Address,DecoderDataMfx>::iterator found = mfxDecoders.find(mfxSid);
+			if ((found == mfxDecoders.end()) || (found->second.readCv <= 0x3FF))
+			{
+				return; // Decoder removed or reading already started.
+			}
+
+			SetMfxLiveStatus("mfx #" + std::to_string(mfxSid) + ": Lese Decoder-Eigenschaften...", 20, true);
+			// Request reading the decoder properties.
+			ReadCVValue(found->second, 0, 0, 4);
 		}
 
-		// Request reading the decoder properties.
-		ReadCVValue(found->second, 0, 0, 4);
+		// Timeout-Waechter: Falls der Decoder nach 12s nicht antwortet, klaren Hinweis melden
+		Utils::Utils::SleepForMilliseconds(12000);
+		std::lock_guard<std::mutex> lock(mfxDecodersMutex);
+		const std::map<Address,DecoderDataMfx>::iterator stuck = mfxDecoders.find(mfxSid);
+		if (stuck != mfxDecoders.end() && stuck->second.readCv == 0 && stuck->second.readIndex == 0 && stuck->second.name.empty())
+		{
+			mfxDecoders.erase(stuck);
+			SetMfxLiveStatus("Keine Antwort von mfx #" + std::to_string(mfxSid) + " (Gleisspannung AN? mfx-Adresse korrekt?)", -1, false);
+			logger->Info("mfx-Auslesen #{0} abgebrochen: keine Antwort vom Decoder (Timeout)", mfxSid);
+		}
 	}
 
 	bool DecoderHandlerMfx::ParseMfxCVValue(const Address mfxSid,
@@ -178,6 +215,11 @@ namespace Hardware { namespace Protocols
 		if ((decoder.nextBlock < decoder.blocks.size()))
 		{
 			// Table entries omit the two zero low bits of the block address.
+			const size_t total = decoder.blocks.size();
+			const size_t cur = decoder.nextBlock + 1;
+			const int pct = 35 + static_cast<int>((cur * 55) / (total > 0 ? total : 1));
+			const string label = decoder.name.empty() ? ("mfx #" + std::to_string(decoder.sid)) : ("'" + decoder.name + "' (#" + std::to_string(decoder.sid) + ")");
+			SetMfxLiveStatus(label + ": Lese Block " + std::to_string(cur) + "/" + std::to_string(total) + "...", pct, true);
 			decoder.blockStart = static_cast<CvNumber>(decoder.blocks[decoder.nextBlock++]) * 4;
 			decoder.blockType = 0;
 			decoder.blockVersion = 0;
@@ -358,6 +400,10 @@ namespace Hardware { namespace Protocols
 			// The name is terminated by 0 or has a maximum of 16 characters.
 			if ((value == 0) || (index >= 16))
 			{
+				if (!decoder.name.empty())
+				{
+					SetMfxLiveStatus("mfx #" + std::to_string(decoder.sid) + ": Name '" + decoder.name + "' gelesen, lese Funktionen...", 45, true);
+				}
 				ReadNextCA(decoder);
 				return true;
 			}
@@ -739,7 +785,12 @@ namespace Hardware { namespace Protocols
 					if (manager->LocoSave(existingByUid, res))
 					{
 						logger->Info("mfx-Lok '{0}' aktualisiert (neue Adresse {1})", existingByUid.GetName(), decoder.sid);
+						SetMfxLiveStatus("OK: '" + existingByUid.GetName() + "' (#" + std::to_string(decoder.sid) + ") aktualisiert", 100, false);
 					}
+				}
+				else
+				{
+					SetMfxLiveStatus("OK: '" + existingByUid.GetName() + "' (#" + std::to_string(decoder.sid) + ") bereits aktuell", 100, false);
 				}
 				return;
 			}
@@ -766,6 +817,7 @@ namespace Hardware { namespace Protocols
 			if (manager->LocoSave(existingByName, res))
 			{
 				logger->Info("mfx-Lok '{0}' ueber Namen wiedererkannt & aktualisiert (Adresse {1}, {2} Funktionen)", locoName, decoder.sid, functions.size());
+				SetMfxLiveStatus("OK: '" + locoName + "' (#" + std::to_string(decoder.sid) + ", " + std::to_string(functions.size()) + " Fkt.) aktualisiert", 100, false);
 			}
 			return;
 		}
@@ -782,10 +834,12 @@ namespace Hardware { namespace Protocols
 		if (manager->LocoSave(loco, result))
 		{
 			logger->Info("mfx-Lok '{0}' (Adresse {1}, {2} Funktionen) automatisch uebernommen", locoName, decoder.sid, functions.size());
+			SetMfxLiveStatus("OK: '" + locoName + "' (#" + std::to_string(decoder.sid) + ", " + std::to_string(functions.size()) + " Fkt.) gespeichert!", 100, false);
 		}
 		else
 		{
 			logger->Info("mfx-Lok '{0}' konnte nicht gespeichert werden: {1}", locoName, result);
+			SetMfxLiveStatus("Fehler beim Speichern von '" + locoName + "': " + result, -1, false);
 		}
 	}
 }} // namespace

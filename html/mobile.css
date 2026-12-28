@@ -1518,6 +1518,22 @@ body.rc-modern-ui #infobox .infoboxerror {
 	min-height: 18px;
 }
 
+.rc-mfx-progress {
+	margin-top: 6px;
+	height: 6px;
+	width: 100%;
+	background: var(--rc-bg-elevated);
+	border: 1px solid var(--rc-border);
+	border-radius: 999px;
+	overflow: hidden;
+}
+
+.rc-mfx-progress-fill {
+	height: 100%;
+	background: linear-gradient(90deg, #0284c7, #38bdf8);
+	transition: width 0.25s ease;
+}
+
 .rc-discover-warn {
 	background: rgba(245, 158, 11, 0.14);
 	border: 1px solid rgba(245, 158, 11, 0.45);
@@ -3598,13 +3614,25 @@ body.rc-modern-ui .rc-workspace {
 /* Mehr / CV Sub-Tabs & QR-Code */
 .rc-more-tabs {
 	display: grid;
-	grid-template-columns: repeat(3, 1fr);
+	grid-template-columns: repeat(4, 1fr);
 	gap: 4px;
 	background: var(--rc-card);
 	border: 1px solid var(--rc-border);
 	border-radius: var(--rc-radius);
 	padding: 4px;
 	margin-bottom: 12px;
+}
+
+.rc-log-box-full {
+	max-height: calc(100dvh - 280px);
+	min-height: 260px;
+	margin-top: 0;
+	font-size: 12px;
+	line-height: 1.5;
+	white-space: pre-wrap;
+	word-break: break-word;
+	user-select: text;
+	-webkit-user-select: text;
 }
 
 #rc-modern-app button.rc-more-tab {

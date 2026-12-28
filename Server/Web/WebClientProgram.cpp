@@ -460,8 +460,15 @@ namespace Server { namespace Web
 	void WebClientProgram::HandleProgramReadMfx(const map<string, string>& arguments)
 	{
 		const ControlID controlID = static_cast<ControlID>(Utils::Utils::GetIntegerMapEntry(arguments, "control"));
-		const Address address = static_cast<Address>(Utils::Utils::GetIntegerMapEntry(arguments, "addressmfx"));
-		manager.ProgramReadMfx(controlID, address);
+		Address address = static_cast<Address>(Utils::Utils::GetIntegerMapEntry(arguments, "addressmfx"));
+		if (address == 0)
+		{
+			address = static_cast<Address>(Utils::Utils::GetIntegerMapEntry(arguments, "address"));
+		}
+		if (address > 0)
+		{
+			manager.ProgramReadMfx(controlID, address);
+		}
 		client.ReplyHtmlWithHeaderAndParagraph(Languages::TextProgramMfxRead, address, 0, 0);
 	}
 

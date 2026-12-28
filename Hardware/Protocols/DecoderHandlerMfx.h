@@ -34,6 +34,18 @@ namespace Hardware { namespace Protocols
 {
 	class DecoderHandlerMfx
 	{
+		public:
+			struct MfxLiveStatus
+			{
+				unsigned int seq = 0;
+				int progress = -1;
+				bool active = false;
+				std::string text;
+			};
+
+			static MfxLiveStatus GetMfxLiveStatus();
+			static void SetMfxLiveStatus(const std::string& text, const int progress, const bool active);
+
 		protected:
 			DecoderHandlerMfx(Manager* manager, const ControlID controlID, Logger::Logger* logger);
 

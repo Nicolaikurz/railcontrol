@@ -41,6 +41,7 @@ along with RailControl; see the file LICENCE. If not see
 #include "DataModel/LocoConfig.h"
 #include "DataModel/LocoFunctions.h"
 #include "DataModel/ObjectIdentifier.h"
+#include "Hardware/Protocols/DecoderHandlerMfx.h"
 #include "RailControl.h"
 #include "Server/Web/HtmlTagButtonCancel.h"
 #include "Server/Web/HtmlTagButtonCommand.h"
@@ -515,6 +516,12 @@ namespace Server { namespace Web
 			<< "\"seq\":" << discovered.seq
 			<< ",\"protocol\":\"" << discoveredProto << "\""
 			<< ",\"address\":" << static_cast<unsigned int>(discovered.address)
+			<< "},\"mfxStatus\":{";
+		const Hardware::Protocols::DecoderHandlerMfx::MfxLiveStatus mfxStat = Hardware::Protocols::DecoderHandlerMfx::GetMfxLiveStatus();
+		json << "\"seq\":" << mfxStat.seq
+			<< ",\"active\":" << (mfxStat.active ? "true" : "false")
+			<< ",\"progress\":" << mfxStat.progress
+			<< ",\"text\":\"" << EscapeJsonString(mfxStat.text) << "\""
 			<< "},\"controls\":[";
 
 		const map<ControlID,string> controlNames = manager.ControlListNames(Hardware::CapabilityLoco);

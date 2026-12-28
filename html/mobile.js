@@ -83,6 +83,11 @@
 			moreTabOverview: 'Übersicht',
 			moreTabSettings: 'Einstellungen',
 			moreTabCv: 'CV',
+			moreTabLog: 'Log',
+			logCardTitle: 'System-Log',
+			logCopy: 'Kopieren',
+			logCopied: 'Kopiert!',
+			logClear: 'Leeren',
 			qrTitle: 'Smartphone / Tablet verbinden',
 			qrDesc: 'QR-Code mit der Handykamera scannen, um RailControl im WLAN zu öffnen',
 			qrEnlarge: 'Vergrößern',
@@ -321,6 +326,11 @@
 			moreTabOverview: 'Overview',
 			moreTabSettings: 'Settings',
 			moreTabCv: 'CV',
+			moreTabLog: 'Log',
+			logCardTitle: 'System Log',
+			logCopy: 'Copy',
+			logCopied: 'Copied!',
+			logClear: 'Clear',
 			qrTitle: 'Connect Smartphone / Tablet',
 			qrDesc: 'Scan this QR code with your phone camera to open RailControl on Wi-Fi',
 			qrEnlarge: 'Enlarge',
@@ -559,6 +569,11 @@
 			moreTabOverview: 'Resumen',
 			moreTabSettings: 'Ajustes',
 			moreTabCv: 'CV',
+			moreTabLog: 'Registro',
+			logCardTitle: 'Registro del sistema',
+			logCopy: 'Copiar',
+			logCopied: '¡Copiado!',
+			logClear: 'Limpiar',
 			qrTitle: 'Conectar móvil / tablet',
 			qrDesc: 'Escanea este código QR con la cámara para abrir RailControl en tu Wi-Fi',
 			qrEnlarge: 'Ampliar',
@@ -1030,6 +1045,7 @@
 		lastDiscoverSeq: 0,
 		discoverSlot: null,
 		discoverStatus: '',
+		mfxStatus: { seq: 0, active: false, progress: -1, text: '' },
 		controls: [],
 		locos: [],
 		slots: loadSlots(),
@@ -3810,11 +3826,14 @@
 			'    <button type="button" id="' + prefix + 'open-save-modal" class="rc-btn-primary">' + rcIcon('save') + ' ' + escapeHtml(t('saveLocoBtn')) + '</button>',
 			'    <div class="rc-dir-grid" style="margin-bottom:0;">',
 			(slot.protocol === 'mfx'
-				? '      <button type="button" id="' + prefix + 'read-mfx-sid" class="rc-btn-secondary" style="justify-content:center;">' + rcIcon('search') + ' ' + escapeHtml(t('importMfxSid')) + ' #' + slot.address + '</button>'
+				? '      <button type="button" id="' + prefix + 'read-mfx-sid" class="rc-btn-secondary" style="justify-content:center;">' + rcIcon('search') + ' ' + escapeHtml(t('importMfxSid')) + '</button>'
 				: '      <button type="button" id="' + prefix + 'discover-auto" class="rc-btn-secondary" style="justify-content:center;" title="' + escapeHtml(t('discoverSingleTip')) + '">' + rcIcon('search') + ' ' + escapeHtml(t('discoverAll')) + '</button>'),
 			'      <button type="button" id="' + prefix + 'discover-mfx" class="rc-btn-secondary" style="justify-content:center;">' + rcIcon('bolt') + ' ' + escapeHtml(t('discoverMfx')) + '</button>',
 			'    </div>',
 			'    <div id="' + prefix + 'discover-fb" class="rc-feedback-msg"' + (state.discoverStatus ? '' : ' style="display:none;"') + '>' + escapeHtml(state.discoverStatus) + '</div>',
+			(state.mfxStatus && state.mfxStatus.progress >= 0
+				? '    <div class="rc-mfx-progress"><div class="rc-mfx-progress-fill" style="width:' + Math.max(0, Math.min(100, state.mfxStatus.progress)) + '%;"></div></div>'
+				: ''),
 			'  </div>',
 			'</div>'
 		].join('\n');
@@ -3842,6 +3861,12 @@
 			addrInput.value = String(n);
 			saveSlots();
 		}
+		addrInput.addEventListener('input', function () {
+			const parsed = parseInt(addrInput.value, 10);
+			if (parsed >= 1 && parsed <= 10239) {
+				slot.address = parsed;
+			}
+		});
 		addrInput.addEventListener('change', function () { updateAddr(addrInput.value); });
 		document.getElementById(prefix + 'addr-minus').addEventListener('click', function () { updateAddr(slot.address - 1); });
 		document.getElementById(prefix + 'addr-plus').addEventListener('click', function () { updateAddr(slot.address + 1); });
@@ -3986,7 +4011,7 @@
 				}
 				const sid = Math.max(1, Math.min(16383, parseInt(slot.address, 10) || 1));
 				setDirectFb(t('importMfxSidMsg').replace('{0}', String(sid)));
-				sendCmd('/?cmd=programreadmfx&control=' + controlId + '&address=' + sid);
+				sendCmd('/?cmd=programreadmfx&control=' + controlId + '&addressmfx=' + sid + '&address=' + sid);
 			});
 		}
 
@@ -4522,6 +4547,7 @@
 			'  <button type="button" class="rc-more-tab' + (activeSub === 'overview' ? ' active' : '') + '" data-moretab="overview">' + rcIcon('route') + '<span>' + escapeHtml(t('moreTabOverview')) + '</span></button>',
 			'  <button type="button" class="rc-more-tab' + (activeSub === 'settings' ? ' active' : '') + '" data-moretab="settings">' + rcIcon('gear') + '<span>' + escapeHtml(t('moreTabSettings')) + '</span></button>',
 			'  <button type="button" class="rc-more-tab' + (activeSub === 'cv' ? ' active' : '') + '" data-moretab="cv">' + rcIcon('wrench') + '<span>' + escapeHtml(t('moreTabCv')) + '</span></button>',
+			'  <button type="button" class="rc-more-tab' + (activeSub === 'log' ? ' active' : '') + '" data-moretab="log">' + rcIcon('alert') + '<span>' + escapeHtml(t('moreTabLog')) + '</span></button>',
 			'</div>'
 		].join('\n');
 
@@ -4552,11 +4578,7 @@
 				'  </div>',
 				'</div>',
 				'<div class="rc-card">',
-				'  <details class="rc-log-details" id="rc-log-details">',
-				'    <summary><span>' + escapeHtml(t('logTitle')) + '</span><span style="color:var(--rc-text-muted);">&#9662;</span></summary>',
-				'    <div id="rc-log-box" class="rc-log-box">' + escapeHtml(logText || t('logEmpty')) + '</div>',
-				'  </details>',
-				'  <div class="rc-system-actions">',
+				'  <div class="rc-system-actions" style="margin-top:0;">',
 				'    <button type="button" id="rc-restart-btn" class="rc-btn-restart-outline">' + rcIcon('rotate') + '<span>' + escapeHtml(t('btnRestart')) + '</span></button>',
 				'    <button type="button" id="rc-shutdown-btn" class="rc-btn-danger-outline">' + rcIcon('power') + '<span>' + escapeHtml(t('btnShutdown')) + '</span></button>',
 				'  </div>',
@@ -4651,6 +4673,19 @@
 				'  <button type="button" id="rc-cam-add-btn" class="rc-btn-primary">' + escapeHtml(t('cameraAdd')) + '</button>',
 				'</div>'
 			].join('\n');
+		} else if (activeSub === 'log') {
+			bodyHtml = [
+				'<div class="rc-card">',
+				'  <div class="rc-card-head-row">',
+				'    <h2 class="rc-card-title">' + escapeHtml(t('logCardTitle')) + '</h2>',
+				'    <div class="rc-layout-controls">',
+				'      <button type="button" id="rc-log-copy-btn" class="rc-cv-btn">' + escapeHtml(t('logCopy')) + '</button>',
+				'      <button type="button" id="rc-log-clear-btn" class="rc-cv-btn">' + escapeHtml(t('logClear')) + '</button>',
+				'    </div>',
+				'  </div>',
+				'  <div id="rc-log-box" class="rc-log-box rc-log-box-full">' + escapeHtml(logText || t('logEmpty')) + '</div>',
+				'</div>'
+			].join('\n');
 		} else {
 			bodyHtml = [
 				'<div class="rc-card">',
@@ -4715,6 +4750,29 @@
 
 		const shutdownBtn = document.getElementById('rc-shutdown-btn');
 		if (shutdownBtn) shutdownBtn.addEventListener('click', openShutdownModal);
+
+		const logCopyBtn = document.getElementById('rc-log-copy-btn');
+		if (logCopyBtn) {
+			logCopyBtn.addEventListener('click', function () {
+				const box = document.getElementById('rc-log-box');
+				const txt = box ? box.innerText : '';
+				if (navigator.clipboard && navigator.clipboard.writeText) {
+					navigator.clipboard.writeText(txt).then(function () {
+						logCopyBtn.textContent = t('logCopied');
+						setTimeout(function () { logCopyBtn.textContent = t('logCopy'); }, 1500);
+					}).catch(function () {});
+				}
+			});
+		}
+		const logClearBtn = document.getElementById('rc-log-clear-btn');
+		if (logClearBtn) {
+			logClearBtn.addEventListener('click', function () {
+				const st = document.getElementById('status');
+				if (st) st.innerHTML = '';
+				const box = document.getElementById('rc-log-box');
+				if (box) box.textContent = t('logEmpty');
+			});
+		}
 
 		panel.querySelectorAll('[data-uilang]').forEach(function (btn) {
 			btn.addEventListener('click', function () {
@@ -4993,6 +5051,12 @@
 				}
 				if (data.discovered && data.discovered.seq > state.lastDiscoverSeq) {
 					state.lastDiscoverSeq = data.discovered.seq;
+				}
+				if (data.mfxStatus && typeof data.mfxStatus.seq === 'number' && data.mfxStatus.seq !== state.mfxStatus.seq) {
+					state.mfxStatus = data.mfxStatus;
+					if (data.mfxStatus.text) {
+						state.discoverStatus = data.mfxStatus.text;
+					}
 				}
 				state.controls = Array.isArray(data.controls) ? data.controls : [];
 				state.locos = Array.isArray(data.locos) ? data.locos : [];
