@@ -64,8 +64,12 @@ build_one() {
 		"${IMAGE}" \
 		bash -euo pipefail -c '
 			export DEBIAN_FRONTEND=noninteractive
-			apt-get update -qq
-			apt-get install -y -qq --no-install-recommends \
+			cat > /etc/apt/sources.list <<-"APT"
+deb http://archive.debian.org/debian bullseye main
+deb http://archive.debian.org/debian-security bullseye-security main
+APT
+			apt-get -o Acquire::Check-Valid-Until=false update -qq
+			apt-get -o Acquire::Check-Valid-Until=false install -y -qq --no-install-recommends \
 				binutils \
 				build-essential \
 				ca-certificates \
