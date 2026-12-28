@@ -6,13 +6,35 @@ Dieser Fork erweitert RailControl gezielt für ein modernes, flexibles Setup mit
 
 ---
 
+## Download (Fertiges AppImage für Linux)
+
+Das portable AppImage wird auf **Ubuntu 22.04 (GLIBC 2.35)** gebaut und läuft direkt ohne Installation auf **Ubuntu 22.04 / 24.04+**, **Fedora 38+**, **Debian 12+**, **Linux Mint**, **openSUSE** und **Arch Linux**:
+
+👉 **[RailControl-x86_64.AppImage herunterladen (GitHub Releases)](https://github.com/Nicolaikurz/railcontrol/releases/latest/download/RailControl-x86_64.AppImage)**
+
+```bash
+chmod +x RailControl-x86_64.AppImage
+./RailControl-x86_64.AppImage
+
+# Falls auf Ubuntu 24.04+ kein libfuse2 installiert ist:
+./RailControl-x86_64.AppImage --appimage-extract-and-run
+```
+
+---
+
 ## Vorschau
 
-### PC- & Tablet-Cockpit (3-Spalten-Ansicht mit Gleisplan, Schaltpult & Direkt-Adresse)
+### PC- & Tablet-Cockpit (Doppel-Loksteuerung mit Global Mute)
 ![RailControl PC & Tablet Cockpit](Documentation/images/cockpit-desktop.png)
 
-### Integriertes Schaltpult (Switchboard) & Direkt-Adresse
+### 3-Spalten-Ansicht mit integriertem Schaltpult (Switchboard)
 ![RailControl Schaltpult](Documentation/images/cockpit-switchboard.png)
+
+### Einstellungen (Umschalter Modern ↔ Legacy, Tastatur-Shortcuts & mfx-Steuerung)
+![RailControl Einstellungen & Legacy-Umschalter](Documentation/images/more-settings-ui.png)
+
+### Klassische RailControl-Oberfläche (Legacy UI mit Global-Mute-Button & Rückwechsel-Button)
+![RailControl Legacy UI](Documentation/images/legacy-ui.png)
 
 ### Smartphone-Oberfläche & AppImage-Desktop-Fenster (mit Handy-QR-Code & Neustart)
 <p align="center">
@@ -41,11 +63,12 @@ Dieser Fork erweitert RailControl gezielt für ein modernes, flexibles Setup mit
 * **Gleisplan-Baumodus, Auto-Fit & 90°-Drehung:**
   * Umschaltbarer **Baumodus** direkt über dem Gleisplan – voll Touch-tauglich: **Position wählen**, **+ Gleis / Weiche / Signal / Zubehör / Melder / Fahrstraße / Text**, **Drehen (90°)**, **Gleistyp wechseln**, **Verschieben**, **Bearbeiten** und **Löschen**.
   * **Zoom, `Fit` und `↻ 90°`** für optimale Darstellung auf Smartphone, Tablet & PC.
-* **Feste untere Not-Aus-Leiste & Live-Status:**
-  * Großer **STOP (AUS)**- und **EIN**-Button mit deutlicher Hervorhebung des aktiven Zustands sowie Live-Badge **`GLEIS EIN` / `GLEIS AUS`** im Header.
-  * **Live-Synchronisation per SSE:** Änderungen von einer angesteckten MS2 oder neu erkannte mfx-Loks erscheinen sofort live in der Oberfläche.
+* **Feste untere Not-Aus-Leiste, Global Mute & Live-Status:**
+  * **STOP (AUS)**-, **MUTE**- und **EIN**-Button in einer kompakten Leiste. **Global Mute** (Taste `M`) schaltet alle Sound-Loks mit einem Klick stumm und stellt beim erneuten Drücken den exakten vorherigen Zustand wieder her (auch im Legacy UI neben `STOP` mit Live-Sync).
+* **Frei belegbare Tastatur-Shortcuts (Legacy & Modern UI):**
+  * In den Einstellungen (*Mehr → Einstellungen → Tastatur-Shortcuts* bzw. Legacy *Einstellungen → Tastatur*) lassen sich Tasten für Global Mute, Booster, Nothalt, Geschwindigkeit, Richtung und Funktionen `F0–F9` pro Gerät frei belegen.
 * **Mehrsprachig (Deutsch, Englisch, Spanisch):** Automatisch synchronisiert mit RailControls Spracheinstellung (direkt umschaltbar unter *Mehr / CV*).
-* **Legacy-UI-Umschalter:** Die klassische RailControl-Oberfläche bleibt vollständig erhalten und lässt sich jederzeit pro Gerät (`localStorage`) umschalten.
+* **Legacy-UI-Umschalter:** Die klassische RailControl-Oberfläche bleibt vollständig erhalten und lässt sich jederzeit pro Gerät (`localStorage`) unter *Mehr → Einstellungen* (und unten rechts über **„Moderne Ansicht“**) umschalten.
 
 ### 2. mfx-Automatik, MS2-Koexistenz & Kurzschluss-Rückmeldung
 * **Passives mfx-Logging (immer aktiv):** Eingehende `mfx Bind`-Frames werden mit **mfx-UID** und **mfx-Adresse (dezimal & hex)** im RailControl-Log ausgegeben.

@@ -87,6 +87,16 @@ namespace Server { namespace Web
 		tabMenu.AddChildTag(WebClientStatic::HtmlTagTabMenuItem("accessory", Languages::TextAccessory));
 		tabMenu.AddChildTag(WebClientStatic::HtmlTagTabMenuItem("automode", Languages::TextAutomode));
 		tabMenu.AddChildTag(WebClientStatic::HtmlTagTabMenuItem("database", Languages::TextDatabase));
+		{
+			const Languages::Language lang = Languages::GetDefaultLanguage();
+			const string shortcutsLabel = (lang == Languages::DE) ? "Tastatur" : ((lang == Languages::ES) ? "Teclado" : "Shortcuts");
+			HtmlTag shortcutsTabBtn("button");
+			shortcutsTabBtn.AddClass("tab_button");
+			shortcutsTabBtn.AddId("tab_button_shortcuts");
+			shortcutsTabBtn.AddAttribute("onclick", "ShowTab('shortcuts');");
+			shortcutsTabBtn.AddContent(shortcutsLabel);
+			tabMenu.AddChildTag(shortcutsTabBtn);
+		}
 		content.AddChildTag(tabMenu);
 
 		HtmlTag formContent("form");
@@ -181,6 +191,12 @@ namespace Server { namespace Web
 				.AddContent(Languages::TextExportDatabase));
 		}
 		formContent.AddChildTag(databaseContent);
+
+		HtmlTag shortcutsContent("div");
+		shortcutsContent.AddId("tab_shortcuts");
+		shortcutsContent.AddClass("tab_content");
+		shortcutsContent.AddClass("hidden");
+		formContent.AddChildTag(shortcutsContent);
 
 		content.AddChildTag(HtmlTag("div").AddClass("popup_content").AddChildTag(formContent));
 		content.AddChildTag(HtmlTagButtonCancel());

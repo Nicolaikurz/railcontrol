@@ -5512,6 +5512,14 @@ void Manager::GlobalMute(const ControlType controlType, const bool mute)
 	{
 		LocoBaseFunctionState(controlType, act.locoIdentifier, static_cast<DataModel::LocoFunctionIcon>(act.functionNr), act.previousState);
 	}
+
+	{
+		std::lock_guard<std::mutex> guard(controlMutex);
+		for (auto& control : controls)
+		{
+			control.second->GlobalMute(controlType, mute);
+		}
+	}
 }
 
 bool Manager::IsAnyLocoBaseInAutoMode(string& locoBaseName) const

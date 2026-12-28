@@ -1,0 +1,52 @@
+name: Build & Release Portable AppImage
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  build-appimage-x86_64:
+    name: Portable AppImage (x86_64, Ubuntu 22.04+ / Fedora / Debian 12+ / Arch)
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential cmake pkg-config libsqlite3-dev zlib1g-dev curl file
+
+      - name: Build portable AppImage
+        run: |
+          chmod +x scripts/build-appimage.sh
+          ./scripts/build-appimage.sh
+
+      - name: Upload AppImage artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: RailControl-x86_64.AppImage
+          path: dist/RailControl-x86_64.AppImage
+
+      - name: Publish to GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          if [[ "${GITHUB_REF_TYPE}" != "tag" ]]; then
+            TAG="latest"
+          fi
+          NOTES="Portable Linux AppImage (gebaut auf Ubuntu 22.04 / GLIBC 2.35 — kompatibel mit **Ubuntu 22.04/24.04+**, **Fedora 38+**, **Debian 12+**, **Linux Mint** und **Arch Linux**)."
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            gh release upload "${TAG}" dist/RailControl-x86_64.AppImage --clobber
+          else
+            gh release create "${TAG}" dist/RailControl-x86_64.AppImage \
+              --title "RailControl (${TAG})" \
+              --notes "${NOTES}"
+          fi

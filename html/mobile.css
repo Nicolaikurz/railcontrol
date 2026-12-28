@@ -2249,13 +2249,13 @@ body.rc-modern-ui .rc-layout-host:not(.build-active) .layout_item[id^="r_"] {
 	max-width: 720px;
 	margin: 0 auto;
 	display: grid;
-	grid-template-columns: 1fr 112px 58px;
+	grid-template-columns: 1fr 72px 112px;
 	gap: 8px;
 }
 
 @media (max-width: 480px) {
 	.rc-bottom-inner {
-		grid-template-columns: 1fr 92px 52px;
+		grid-template-columns: 1fr 58px 92px;
 		gap: 6px;
 	}
 }
@@ -2354,8 +2354,8 @@ body.rc-modern-ui .rc-layout-host:not(.build-active) .layout_item[id^="r_"] {
 	}
 
 	.rc-bottom-inner {
-		max-width: 640px;
-		grid-template-columns: 1fr 104px;
+		max-width: 680px;
+		grid-template-columns: 1fr 68px 104px;
 		gap: 8px;
 	}
 
@@ -2541,8 +2541,8 @@ body.rc-modern-ui .rc-layout-host:not(.build-active) .layout_item[id^="r_"] {
 	}
 
 	.rc-bottom-inner {
-		grid-template-columns: 1fr 96px;
-		gap: 8px;
+		grid-template-columns: 1fr 60px 92px;
+		gap: 6px;
 	}
 
 	#rc-modern-app button.rc-stop-btn {
@@ -4291,4 +4291,78 @@ body.rc-modern-ui,
 	.rc-modal-box textarea {
 		font-size: 16px !important;
 	}
+}
+
+body.rc-modern-ui .rc-shortcuts-summary {
+	cursor: pointer;
+	list-style: none;
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	margin: 0;
+}
+
+body.rc-modern-ui .rc-shortcuts-summary::-webkit-details-marker {
+	display: none;
+}
+
+body.rc-modern-ui .rc-shortcuts-summary::after {
+	content: '▾';
+	font-size: 14px;
+	color: var(--rc-text-muted);
+	transition: transform 0.15s ease;
+}
+
+body.rc-modern-ui .rc-shortcuts-details[open] .rc-shortcuts-summary::after {
+	transform: rotate(180deg);
+}
+
+body.rc-modern-ui .rc-km-list {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+
+body.rc-modern-ui .rc-km-row {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	padding: 6px 8px;
+	border-radius: 8px;
+	background: var(--rc-surface-2);
+	border: 1px solid var(--rc-border);
+}
+
+body.rc-modern-ui .rc-km-label {
+	font-size: 13px;
+	color: var(--rc-text);
+}
+
+body.rc-modern-ui .rc-km-keybtn {
+	min-width: 84px;
+	padding: 5px 10px;
+	border-radius: 7px;
+	border: 1px solid var(--rc-border);
+	background: var(--rc-surface);
+	color: var(--rc-text);
+	font-size: 12px;
+	font-weight: 700;
+	cursor: pointer;
+}
+
+body.rc-modern-ui .rc-km-keybtn.recording {
+	border-color: var(--rc-accent);
+	color: var(--rc-accent);
+}
+
+body.rc-modern-ui .rc-km-clearbtn {
+	width: 28px;
+	height: 28px;
+	border-radius: 7px;
+	border: 1px solid var(--rc-border);
+	background: var(--rc-surface);
+	color: var(--rc-text-muted);
+	font-size: 14px;
+	cursor: pointer;
 }

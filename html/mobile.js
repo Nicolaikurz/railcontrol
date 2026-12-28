@@ -38,7 +38,8 @@
 			stopAll: 'STOP (AUS)',
 			powerOn: 'EIN',
 			muteBtn: 'MUTE',
-			muteTip: 'Alle Loks stummschalten (Taste M)',
+			muteTip: 'Alle Loks stummschalten',
+			shortcutsTitle: 'Tastatur-Shortcuts',
 			trackPowerOn: 'GLEIS EIN',
 			trackPowerOff: 'GLEIS AUS',
 			noLocoTitle: 'Keine Lok angelegt',
@@ -294,7 +295,8 @@
 			stopAll: 'STOP (OFF)',
 			powerOn: 'ON',
 			muteBtn: 'MUTE',
-			muteTip: 'Mute all locomotives (Key M)',
+			muteTip: 'Mute all locomotives',
+			shortcutsTitle: 'Keyboard shortcuts',
 			trackPowerOn: 'TRACK ON',
 			trackPowerOff: 'TRACK OFF',
 			noLocoTitle: 'No locomotive configured',
@@ -550,7 +552,8 @@
 			stopAll: 'STOP (PARO)',
 			powerOn: 'ON',
 			muteBtn: 'MUTE',
-			muteTip: 'Silenciar todas las locomotoras (Tecla M)',
+			muteTip: 'Silenciar todas las locomotoras',
+			shortcutsTitle: 'Atajos de teclado',
 			trackPowerOn: 'VÍA ON',
 			trackPowerOff: 'VÍA OFF',
 			noLocoTitle: 'Sin locomotora configurada',
@@ -4703,6 +4706,10 @@
 				'    </label>',
 				'  </div>',
 				'</div>',
+				'<details class="rc-card rc-shortcuts-details">',
+				'  <summary class="rc-card-title rc-shortcuts-summary">' + escapeHtml(t('shortcutsTitle')) + '</summary>',
+				'  <div id="rc-shortcuts-editor" style="margin-top:10px;"></div>',
+				'</details>',
 				'<div class="rc-card">',
 				'  <h2 class="rc-card-title">' + escapeHtml(t('settingsControlTitle')) + '</h2>',
 				'  <div class="rc-toggle-row" style="margin-bottom:14px;padding-bottom:12px;border-bottom:1px solid var(--rc-border);">',
@@ -4909,6 +4916,11 @@
 					else if (!state.noSleepVideo && typeof window.noSleep.disable === 'function') window.noSleep.disable();
 				}
 			});
+		}
+
+		const shortcutsEl = document.getElementById('rc-shortcuts-editor');
+		if (shortcutsEl && window.rcKeymap) {
+			window.rcKeymap.renderEditor(shortcutsEl, { theme: 'modern', lang: state.lang });
 		}
 
 		const mfxToggle = document.getElementById('rc-mfx-master-toggle');
@@ -5214,6 +5226,14 @@
 				state.booster = boosterBtn.classList.contains('button_on');
 				updateBoosterButtons();
 			}).observe(boosterBtn, { attributes: true, attributeFilter: ['class'] });
+		}
+
+		const legacyMuteBtn = document.getElementById('skip_globalmute');
+		if (legacyMuteBtn && typeof MutationObserver !== 'undefined') {
+			new MutationObserver(function () {
+				state.globalMute = legacyMuteBtn.classList.contains('button_on');
+				updateBoosterButtons();
+			}).observe(legacyMuteBtn, { attributes: true, attributeFilter: ['class'] });
 		}
 
 		const statusEl = document.getElementById('status');
@@ -5597,13 +5617,63 @@
 		}
 		document.addEventListener('keydown', function (ev) {
 			if (state.uiMode !== 'modern' || ev.ctrlKey || ev.altKey || ev.metaKey || ev.repeat) return;
+			if (window.rcKeymap && window.rcKeymap.isCapturing()) return;
 			const tag = ev.target && ev.target.tagName;
 			if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (ev.target && ev.target.isContentEditable)) return;
-			if (ev.key === 'm' || ev.key === 'M') {
+			const action = window.rcKeymap ? window.rcKeymap.matchAction(ev) : ((ev.key === 'm' || ev.key === 'M') ? 'globalMute' : null);
+			if (!action) return;
+
+			if (action === 'globalMute') {
 				const muteBtn = document.getElementById('rc-btn-mute');
-				if (muteBtn) {
-					ev.preventDefault();
-					muteBtn.click();
+				if (muteBtn) { ev.preventDefault(); muteBtn.click(); }
+				return;
+			}
+			if (action === 'boosterToggle') {
+				const btn = document.getElementById(state.booster ? 'rc-btn-stop' : 'rc-btn-go');
+				if (btn) { ev.preventDefault(); btn.click(); }
+				return;
+			}
+			if (action === 'stopAll') {
+				const stopBtn = document.getElementById('rc-btn-stop');
+				if (stopBtn) { ev.preventDefault(); stopBtn.click(); }
+				return;
+			}
+
+			const slotLocoId = state.slots && state.slots.left ? state.slots.left.locoId : 0;
+			const loco = slotLocoId ? state.locos.find(function (l) { return l.id === slotLocoId; }) : null;
+			if (!loco) return;
+			const maxSpeed = loco.maxSpeed || 1000;
+			const adjustSpeed = function (delta) {
+				const next = Math.max(0, Math.min(maxSpeed, (loco.speed || 0) + delta));
+				loco.speed = next;
+				sendCmd('/?cmd=locospeed&loco=' + loco.id + '&speed=' + next);
+				syncCoupledPartnersSpeed(loco, next, maxSpeed);
+				renderLocoSlot('left');
+			};
+			if (action === 'speedUp') { ev.preventDefault(); adjustSpeed(30); }
+			else if (action === 'speedDown') { ev.preventDefault(); adjustSpeed(-30); }
+			else if (action === 'speedFastUp') { ev.preventDefault(); adjustSpeed(120); }
+			else if (action === 'speedFastDown') { ev.preventDefault(); adjustSpeed(-120); }
+			else if (action === 'speedStop') { ev.preventDefault(); adjustSpeed(-maxSpeed); }
+			else if (action === 'dirLeft' || action === 'dirRight') {
+				ev.preventDefault();
+				const dir = action === 'dirRight' ? 1 : 0;
+				loco.orientation = dir;
+				sendCmd('/?cmd=locoorientation&loco=' + loco.id + '&on=' + dir);
+				syncCoupledPartnersOrientation(loco, dir);
+				renderLocoSlot('left');
+			}
+			else if (action.indexOf('fn') === 0) {
+				const fnNr = parseInt(action.substring(2), 10);
+				if (!isNaN(fnNr) && Array.isArray(loco.functions)) {
+					const fnObj = loco.functions.find(function (f) { return f.nr === fnNr; });
+					if (fnObj) {
+						ev.preventDefault();
+						const nextState = !fnObj.state;
+						fnObj.state = nextState;
+						sendCmd('/?cmd=locofunction&loco=' + loco.id + '&function=' + fnNr + '&on=' + (nextState ? '1' : '0'));
+						renderLocoSlot('left');
+					}
 				}
 			}
 		});
