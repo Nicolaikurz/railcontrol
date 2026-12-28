@@ -60,6 +60,7 @@ namespace Server { namespace Web
 			void HandleLocoDirectOrientation(const std::map<std::string,std::string>& arguments);
 			void HandleLocoDirectFunction(const std::map<std::string,std::string>& arguments);
 			void HandleMfxMaster(const std::map<std::string,std::string>& arguments);
+			void HandleMfxRenumber();
 			void HandleTrackProtocols(const std::map<std::string,std::string>& arguments);
 			void HandleUiLanguage(const std::map<std::string,std::string>& arguments);
 			void HandleCameraSettings(const std::map<std::string,std::string>& arguments);

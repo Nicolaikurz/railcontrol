@@ -108,6 +108,8 @@ class Manager
 
 		Address GetFreeMfxSid();
 
+		unsigned int RenumberMfxLocos();
+
 		std::string GetLocoImage(const LocoID locoID) const;
 
 		const DataModel::LocoConfig GetLocoOfConfigByMatchKey(const ControlID controlId, const std::string& matchKey) const;

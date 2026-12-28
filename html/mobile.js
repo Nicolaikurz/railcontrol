@@ -77,6 +77,10 @@
 			legacyDesc: 'Wird pro Gerät im Browser gespeichert',
 			mfxTitle: 'RailControl als Master (CS2-Emulation)',
 			mfxDesc: 'AN: RailControl ist mfx-Master, MS2 läuft als Slave mit RailControl-Lokliste. AUS: MS2 ist Master.',
+			mfxRenumberTitle: 'mfx-Adressen neu nummerieren (ab #1)',
+			mfxRenumberDesc: 'Vergibt alle gespeicherten mfx-Loks ab #1, #2, #3… neu (Bilder & Funktionen bleiben erhalten) und startet den mfx-Scan.',
+			mfxRenumberBtn: 'Ab #1 ordnen',
+			mfxRenumberDone: 'Gestartet…',
 			trackProtoTitle: 'Gleisprotokolle (Gleisbox)',
 			trackProtoDesc: 'Aktive Digitalprotokolle am Gleis (z. B. nur mfx + DCC ohne MM2)',
 			manageTitle: 'Anlage & Objekte',
@@ -320,6 +324,10 @@
 			legacyDesc: 'Stored per device in this browser',
 			mfxTitle: 'RailControl as Master (CS2 Emulation)',
 			mfxDesc: 'ON: RailControl is mfx Master; MS2 runs as Slave using RailControl loco list. OFF: MS2 is Master.',
+			mfxRenumberTitle: 'Renumber mfx addresses (from #1)',
+			mfxRenumberDesc: 'Reassigns all saved mfx locomotives starting at #1, #2, #3… (keeps images & functions) and triggers an mfx scan.',
+			mfxRenumberBtn: 'Reset to #1',
+			mfxRenumberDone: 'Started…',
 			trackProtoTitle: 'Track Protocols (Gleisbox)',
 			trackProtoDesc: 'Active digital protocols on the track (e.g. mfx + DCC only, without MM2)',
 			manageTitle: 'Layout & Objects',
@@ -563,6 +571,10 @@
 			legacyDesc: 'Se guarda por dispositivo en el navegador',
 			mfxTitle: 'RailControl como Maestro (Emulación CS2)',
 			mfxDesc: 'ON: RailControl es maestro mfx y la MS2 usa la lista de RailControl. OFF: La MS2 es maestra.',
+			mfxRenumberTitle: 'Renumerar direcciones mfx (desde #1)',
+			mfxRenumberDesc: 'Asigna #1, #2, #3… a todas las locomotoras mfx guardadas (conserva imágenes y funciones) e inicia el escaneo mfx.',
+			mfxRenumberBtn: 'Ordenar desde #1',
+			mfxRenumberDone: 'Iniciado…',
 			trackProtoTitle: 'Protocolos de vía (Gleisbox)',
 			trackProtoDesc: 'Protocolos digitales activos en la vía (p. ej. solo mfx + DCC sin MM2)',
 			manageTitle: 'Maqueta y objetos',
@@ -4640,6 +4652,13 @@
 				'      <span class="rc-switch-slider"></span>',
 				'    </label>',
 				'  </div>',
+				'  <div class="rc-toggle-row" style="margin-bottom:14px;padding-bottom:12px;border-bottom:1px solid var(--rc-border);">',
+				'    <div>',
+				'      <div style="font-weight:700;font-size:15px;">' + escapeHtml(t('mfxRenumberTitle')) + '</div>',
+				'      <div style="font-size:12px;color:var(--rc-text-muted);margin-top:2px;">' + escapeHtml(t('mfxRenumberDesc')) + '</div>',
+				'    </div>',
+				'    <button type="button" id="rc-mfx-renumber-btn" class="rc-cv-btn write">' + escapeHtml(t('mfxRenumberBtn')) + '</button>',
+				'  </div>',
 				'  <div class="rc-actions-grid">',
 				'    <button type="button" class="rc-btn-secondary" data-popup="settingsedit">' + getLegacyMenuIcon('settingsedit', 'gear') + '<span>' + escapeHtml(t('btnSettings')) + '</span></button>',
 				'    <button type="button" class="rc-btn-secondary" data-popup="controllist">' + getLegacyMenuIcon('controllist', 'gear') + '<span>' + escapeHtml(t('btnControls')) + '</span></button>',
@@ -4815,6 +4834,20 @@
 			mfxToggle.addEventListener('change', function (e) {
 				state.mfxMasterEnabled = !!e.target.checked;
 				sendCmd('/?cmd=mfxmaster&on=' + (state.mfxMasterEnabled ? '1' : '0'));
+			});
+		}
+
+		const mfxRenumberBtn = document.getElementById('rc-mfx-renumber-btn');
+		if (mfxRenumberBtn) {
+			mfxRenumberBtn.addEventListener('click', function () {
+				mfxRenumberBtn.disabled = true;
+				mfxRenumberBtn.textContent = t('mfxRenumberDone');
+				sendCmd('/?cmd=mfxrenumber');
+				setTimeout(function () {
+					fetchStatus();
+					mfxRenumberBtn.disabled = false;
+					mfxRenumberBtn.textContent = t('mfxRenumberBtn');
+				}, 1500);
 			});
 		}
 

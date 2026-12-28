@@ -842,13 +842,85 @@ DataModel::ObjectIdentifier Manager::GetLocoByDccAddress(const Address address) 
 
 Address Manager::GetFreeMfxSid()
 {
-	++lastMfxSid;
+	std::set<Address> usedSids;
+	{
+		std::lock_guard<std::mutex> guard(locoMutex);
+		for (const auto& entry : locos)
+		{
+			const Loco* loco = entry.second;
+			if (loco && loco->GetProtocol() == ProtocolMFX && loco->GetAddress() > 0)
+			{
+				usedSids.insert(loco->GetAddress());
+			}
+		}
+	}
+
+	Address candidate = 1;
+	while (usedSids.count(candidate) > 0 && candidate < 16383)
+	{
+		++candidate;
+	}
+	lastMfxSid = candidate;
 	if (storage)
 	{
 		TransactionGuard storageGuard(storage);
 		storage->SaveSetting("LastMfxSid", to_string(lastMfxSid));
 	}
-	return lastMfxSid;;
+	return candidate;
+}
+
+unsigned int Manager::RenumberMfxLocos()
+{
+	std::vector<Loco*> mfxList;
+	{
+		std::lock_guard<std::mutex> guard(locoMutex);
+		for (const auto& entry : locos)
+		{
+			Loco* loco = entry.second;
+			if (loco && loco->GetProtocol() == ProtocolMFX)
+			{
+				mfxList.push_back(loco);
+			}
+		}
+		std::sort(mfxList.begin(), mfxList.end(), [](const Loco* a, const Loco* b) {
+			return a->GetName() < b->GetName();
+		});
+
+		Address nextSid = 1;
+		for (Loco* loco : mfxList)
+		{
+			loco->SetAddress(nextSid++);
+		}
+		lastMfxSid = static_cast<Address>(mfxList.size());
+	}
+
+	if (storage)
+	{
+		TransactionGuard storageGuard(storage);
+		{
+			std::lock_guard<std::mutex> guard(locoMutex);
+			for (Loco* loco : mfxList)
+			{
+				storage->Save(*loco);
+			}
+		}
+		storage->SaveSetting("LastMfxSid", to_string(lastMfxSid));
+	}
+
+	// Danach automatisch einen frischen mfx-Scan auf allen Zentralen starten,
+	// damit alle Loks am Gleis sofort ihre neuen Adressen (#1, #2, #3...) uebernehmen.
+	{
+		std::lock_guard<std::mutex> guard(controlMutex);
+		for (const auto& entry : controls)
+		{
+			if (entry.second)
+			{
+				entry.second->DiscoverLoco(ProtocolMFX);
+			}
+		}
+	}
+
+	return static_cast<unsigned int>(mfxList.size());
 }
 
 string Manager::GetLocoImage(const LocoID locoID) const

@@ -90,6 +90,7 @@ namespace Server { namespace Web
 		commands.Add("locodirectorientation", [this](const Arguments& arguments) { HandleLocoDirectOrientation(arguments); });
 		commands.Add("locodirectfunction", [this](const Arguments& arguments) { HandleLocoDirectFunction(arguments); });
 		commands.Add("mfxmaster", [this](const Arguments& arguments) { HandleMfxMaster(arguments); });
+		commands.Add("mfxrenumber", [this](const Arguments&) { HandleMfxRenumber(); });
 		commands.Add("trackprotocols", [this](const Arguments& arguments) { HandleTrackProtocols(arguments); });
 		commands.Add("uilanguage", [this](const Arguments& arguments) { HandleUiLanguage(arguments); });
 		commands.Add("camerasettings", [this](const Arguments& arguments) { HandleCameraSettings(arguments); });
@@ -221,6 +222,14 @@ namespace Server { namespace Web
 		const bool enabled = Utils::Utils::GetBoolMapEntry(arguments, "on", true);
 		manager.SetMfxMasterEnabled(enabled);
 		client.ReplyHtmlWithHeaderAndParagraph(enabled ? "mfx-Master enabled" : "mfx-Master disabled");
+	}
+
+	void WebClientLoco::HandleMfxRenumber()
+	{
+		const unsigned int count = manager.RenumberMfxLocos();
+		const string msg = "mfx-Adressen neu nummeriert (" + to_string(count) + " Loks ab #1) — mfx-Scan gestartet";
+		Hardware::Protocols::DecoderHandlerMfx::SetMfxLiveStatus(msg, 20, true);
+		client.ReplyHtmlWithHeaderAndParagraph(msg);
 	}
 
 	void WebClientLoco::HandleTrackProtocols(const map<string, string>& arguments)
