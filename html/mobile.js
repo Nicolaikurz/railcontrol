@@ -264,6 +264,8 @@
 			showLocoImgDesc: 'Zeigt im Fahrregler das Lokbild statt des Namens (falls ein Bild hinterlegt ist)',
 			showTelemetryTitle: 'Basis-Metrik im Header anzeigen',
 			showTelemetryDesc: 'Zeigt Spannung, Strom & Temperatur der Basis/Gleisbox oben links (pro Gerät)',
+			noSleepVideoTitle: 'Display wachhalten (Video-Fallback)',
+			noSleepVideoDesc: 'Nutzt auf älteren/HTTP-Geräten den alten Video-Trick (Standard AUS: nutzt natives WakeLock ohne Sperrbildschirm-Player)',
 			cropTitle: 'Lokbild zuschneiden',
 			cropHint: 'Ziehen zum Verschieben · Regler zum Zoomen',
 			cropZoom: 'Zoom',
@@ -516,6 +518,8 @@
 			showLocoImgDesc: 'Shows the locomotive image instead of its name in the throttle bar (if available)',
 			showTelemetryTitle: 'Show booster metrics in header',
 			showTelemetryDesc: 'Shows voltage, current & temperature of the base/booster at the top left (per device)',
+			noSleepVideoTitle: 'Keep screen awake (video fallback)',
+			noSleepVideoDesc: 'Uses the legacy hidden video hack on older/HTTP devices (default OFF: uses native Wake Lock without lockscreen player)',
 			cropTitle: 'Crop Locomotive Image',
 			cropHint: 'Drag to position · Slider to zoom',
 			cropZoom: 'Zoom',
@@ -768,6 +772,8 @@
 			showLocoImgDesc: 'Muestra la imagen de la locomotora en lugar del nombre en el regulador',
 			showTelemetryTitle: 'Mostrar métricas del booster en la cabecera',
 			showTelemetryDesc: 'Muestra voltaje, corriente y temperatura de la central arriba a la izquierda (por dispositivo)',
+			noSleepVideoTitle: 'Mantener pantalla encendida (video)',
+			noSleepVideoDesc: 'Usa el truco clásico de video en dispositivos HTTP antiguos (por defecto OFF: usa Wake Lock nativo)',
 			cropTitle: 'Recortar imagen',
 			cropHint: 'Arrastra para mover · Control para zoom',
 			cropZoom: 'Zoom',
@@ -1099,6 +1105,7 @@
 		layoutRotate90: localStorage.getItem('rc_layout_rotate90') === '1',
 		showLocoImage: localStorage.getItem('rc_show_loco_img') !== '0',
 		showTelemetry: localStorage.getItem('rc_show_telemetry') !== '0',
+		noSleepVideo: localStorage.getItem('rc_nosleep_video') === '1',
 		buildMode: false,
 		buildTool: 'place',      // 'place' | 'rotate' | 'type' | 'move' | 'edit'
 		buildPosX: 0,
@@ -4650,6 +4657,16 @@
 				'  </div>',
 				'  <div class="rc-toggle-row" style="margin-top:14px;padding-top:12px;border-top:1px solid var(--rc-border);">',
 				'    <div>',
+				'      <div style="font-weight:700;font-size:15px;">' + escapeHtml(t('noSleepVideoTitle')) + '</div>',
+				'      <div style="font-size:12px;color:var(--rc-text-muted);margin-top:2px;">' + escapeHtml(t('noSleepVideoDesc')) + '</div>',
+				'    </div>',
+				'    <label class="rc-switch">',
+				'      <input type="checkbox" id="rc-nosleep-video-toggle"' + (state.noSleepVideo ? ' checked' : '') + '>',
+				'      <span class="rc-switch-slider"></span>',
+				'    </label>',
+				'  </div>',
+				'  <div class="rc-toggle-row" style="margin-top:14px;padding-top:12px;border-top:1px solid var(--rc-border);">',
+				'    <div>',
 				'      <div style="font-weight:700;font-size:15px;">' + escapeHtml(t('legacyTitle')) + '</div>',
 				'      <div style="font-size:12px;color:var(--rc-text-muted);margin-top:2px;">' + escapeHtml(t('legacyDesc')) + '</div>',
 				'    </div>',
@@ -4852,6 +4869,18 @@
 				state.showTelemetry = !!e.target.checked;
 				try { localStorage.setItem('rc_show_telemetry', state.showTelemetry ? '1' : '0'); } catch (err) { /* ignore */ }
 				updateTelemetryHeader();
+			});
+		}
+
+		const noSleepToggle = document.getElementById('rc-nosleep-video-toggle');
+		if (noSleepToggle) {
+			noSleepToggle.addEventListener('change', function (e) {
+				state.noSleepVideo = !!e.target.checked;
+				try { localStorage.setItem('rc_nosleep_video', state.noSleepVideo ? '1' : '0'); } catch (err) { /* ignore */ }
+				if (typeof window.noSleep !== 'undefined' && window.noSleep) {
+					if (state.noSleepVideo && typeof window.noSleep.enable === 'function') window.noSleep.enable();
+					else if (!state.noSleepVideo && typeof window.noSleep.disable === 'function') window.noSleep.disable();
+				}
 			});
 		}
 

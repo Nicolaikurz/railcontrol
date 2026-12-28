@@ -55,6 +55,11 @@ namespace Server { namespace Web
 		head.AddChildTag(HtmlTag("meta").AddAttribute("name", "viewport").AddAttribute("content", "width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"));
 		head.AddChildTag(HtmlTag("meta").AddAttribute("name", "theme-color").AddAttribute("content", "#0d1117"));
 		head.AddChildTag(HtmlTag("meta").AddAttribute("name", "apple-mobile-web-app-capable").AddAttribute("content", "yes"));
+		head.AddChildTag(HtmlTag("meta").AddAttribute("name", "apple-mobile-web-app-title").AddAttribute("content", "RailControl"));
+		head.AddChildTag(HtmlTag("meta").AddAttribute("name", "apple-mobile-web-app-status-bar-style").AddAttribute("content", "black-translucent"));
+		head.AddChildTag(HtmlTag("link").AddAttribute("rel", "apple-touch-icon").AddAttribute("sizes", "180x180").AddAttribute("href", "/apple-touch-icon.png"));
+		head.AddChildTag(HtmlTag("link").AddAttribute("rel", "icon").AddAttribute("type", "image/png").AddAttribute("sizes", "192x192").AddAttribute("href", "/icon-192.png"));
+		head.AddChildTag(HtmlTag("link").AddAttribute("rel", "manifest").AddAttribute("href", "/manifest.json"));
 		head.AddChildTag(HtmlTag("meta").AddAttribute("name", "robots").AddAttribute("content", "noindex,nofollow"));
 
 		body << HtmlTag("html").AddChildTag(head).AddChildTag(response.content);

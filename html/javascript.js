@@ -3611,11 +3611,47 @@ function swapRelations(atlock, ownPriority, up)
 	loadRelationObject(atlock, otherPriority, ownType, ownId, ownState);
 }
 
+var rcWakeLockSentinel = null;
+
+function requestNativeWakeLock()
+{
+	if (!navigator.wakeLock || typeof navigator.wakeLock.request !== 'function')
+	{
+		return Promise.resolve(false);
+	}
+	return navigator.wakeLock.request('screen').then(function(sentinel) {
+		rcWakeLockSentinel = sentinel;
+		sentinel.addEventListener('release', function() {
+			rcWakeLockSentinel = null;
+		});
+		return true;
+	}).catch(function() {
+		return false;
+	});
+}
+
 function enableNoSleep()
 {
 	document.removeEventListener('click', enableNoSleep, false);
-	noSleep.enable();
+	requestNativeWakeLock().then(function(acquired) {
+		if (!acquired)
+		{
+			var allowVideoFallback = false;
+			try { allowVideoFallback = (localStorage.getItem('rc_nosleep_video') === '1'); } catch (e) {}
+			if (allowVideoFallback && typeof noSleep !== 'undefined' && noSleep && typeof noSleep.enable === 'function')
+			{
+				noSleep.enable();
+			}
+		}
+	});
 }
+
+document.addEventListener('visibilitychange', function() {
+	if (!document.hidden && !rcWakeLockSentinel)
+	{
+		requestNativeWakeLock();
+	}
+});
 
 window.layoutPosX = 0;
 window.layoutPosY = 0;

@@ -544,6 +544,10 @@ namespace Server { namespace Web
 				contentType = "application/x-font-ttf";
 			}
 		}
+		else if (length > 5 && virtualFile.compare(length - 5, 5, ".json") == 0)
+		{
+			contentType = "application/manifest+json";
+		}
 		else if (length > 3 && virtualFile[length - 3] == '.' && virtualFile[length - 2] == 'j' && virtualFile[length - 1] == 's')
 		{
 			contentType = "application/javascript";
