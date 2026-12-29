@@ -1714,6 +1714,50 @@ namespace Hardware { namespace Protocols
 			return;
 		}
 		const CanHash requestHash = ParseHash(buffer);
+
+		struct VersionFile
+		{
+			unsigned char name[8];
+			const char* data;
+		};
+		static const VersionFile versionFiles[] =
+		{
+			{{'l', 'a', 'n', 'g', 'v', 'e', 'r', 0x00}, " .vhigh=4\n .vlow=1\n .bytes=68223\n"},
+			{{'m', 'f', 'x', 'v', 'e', 'r', 0x00, 0x00}, " .vhigh=0\n .vlow=3\n .bytes=1902\n"},
+			{{'m', 'f', 'x', 'b', 'v', 'e', 'r', 0x00}, " .vhigh=0\n .vlow=3\n .bytes=772\n"},
+			{{'m', 's', '2', 'v', 'e', 'r', 0x00, 0x00}, " .vhigh=4\n .vlow=1\n .bytes=92932\n"},
+			{{'m', 's', '2', 'x', 'v', 'e', 'r', 0x00}, " .vhigh=4\n .vlow=1\n .bytes=155003\n"},
+			{{'m', 's', '2', 'y', 'v', 'e', 'r', 0x00}, " .vhigh=4\n .vlow=1\n .bytes=122880\n"},
+			{{'g', 'b', '2', 'v', 'e', 'r', 0x00, 0x00}, " .vhigh=1\n .vlow=62\n .bytes=26648\n"}
+		};
+
+		// Wenn die MS2 einen neuen bekannten Config-Request startet, darf ein
+		// veralteter/unvollstaendiger Vorgaenger-Request (z. B. ldbver ohne "ffffffff")
+		// dieses Frame nicht verschlucken.
+		bool isNewConfigRequest =
+			(std::memcmp(buffer + 5, "loknamen", 8) == 0)
+			|| (std::memcmp(buffer + 5, "lokinfo\0", 8) == 0)
+			|| (std::memcmp(buffer + 5, "ldbver\0\0", 8) == 0)
+			|| (std::memcmp(buffer + 5, "loks\0\0\0\0", 8) == 0)
+			|| (std::memcmp(buffer + 5, "mags\0\0\0\0", 8) == 0)
+			|| (std::memcmp(buffer + 5, "fs\0\0\0\0\0\0", 8) == 0)
+			|| (std::memcmp(buffer + 5, "gbs", 3) == 0 && buffer[12] == 0x00);
+		if (!isNewConfigRequest)
+		{
+			for (const VersionFile& versionFile : versionFiles)
+			{
+				if (std::memcmp(buffer + 5, versionFile.name, 8) == 0)
+				{
+					isNewConfigRequest = true;
+					break;
+				}
+			}
+		}
+		if (isNewConfigRequest)
+		{
+			configRequests.erase(requestHash);
+		}
+
 		// The first 8-byte request names the file. Loknamen, lokinfo and version
 		// files need a follow-up frame. Keep each request by sender hash until
 		// its follow-up arrives, then send the configuration.
@@ -1742,6 +1786,7 @@ namespace Hardware { namespace Protocols
 				if (parameterStream >> offset >> count)
 				{
 					const string data = GetMs2LocoNames(offset, count);
+					logger->Info("MS2 loknamen angefragt: offset={0} count={1} -> {2} Bytes", offset, count, data.size());
 					SendUncompressedFile(data, buffer + 5, requestHash);
 				}
 				configRequests.erase(pendingRequest);
@@ -1800,21 +1845,6 @@ namespace Hardware { namespace Protocols
 			return;
 		}
 
-		struct VersionFile
-		{
-			unsigned char name[8];
-			const char* data;
-		};
-		static const VersionFile versionFiles[] =
-		{
-			{{'l', 'a', 'n', 'g', 'v', 'e', 'r', 0x00}, " .vhigh=4\n .vlow=1\n .bytes=68223\n"},
-			{{'m', 'f', 'x', 'v', 'e', 'r', 0x00, 0x00}, " .vhigh=0\n .vlow=3\n .bytes=1902\n"},
-			{{'m', 'f', 'x', 'b', 'v', 'e', 'r', 0x00}, " .vhigh=0\n .vlow=3\n .bytes=772\n"},
-			{{'m', 's', '2', 'v', 'e', 'r', 0x00, 0x00}, " .vhigh=4\n .vlow=1\n .bytes=92932\n"},
-			{{'m', 's', '2', 'x', 'v', 'e', 'r', 0x00}, " .vhigh=4\n .vlow=1\n .bytes=155003\n"},
-			{{'m', 's', '2', 'y', 'v', 'e', 'r', 0x00}, " .vhigh=4\n .vlow=1\n .bytes=122880\n"},
-			{{'g', 'b', '2', 'v', 'e', 'r', 0x00, 0x00}, " .vhigh=1\n .vlow=62\n .bytes=26648\n"}
-		};
 		for (const VersionFile& versionFile : versionFiles)
 		{
 			if (std::memcmp(buffer + 5, versionFile.name, 8) == 0)

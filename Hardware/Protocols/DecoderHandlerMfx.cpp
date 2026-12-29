@@ -40,6 +40,80 @@ namespace Hardware { namespace Protocols
 		std::atomic<bool> mfxVerifyRequested(false);
 		MfxUid mfxVerifySingleUid = 0;
 		Address mfxVerifySingleSid = AddressNone;
+		std::mutex g_mfxCachedConfigMutex;
+		std::map<Address, DecoderDataMfx> g_mfxCachedConfigs;
+	}
+
+	bool DecoderHandlerMfx::GetCachedMfxConfig(const Address sid, DecoderDataMfx& out)
+	{
+		std::lock_guard<std::mutex> lock(g_mfxCachedConfigMutex);
+		const auto it = g_mfxCachedConfigs.find(sid);
+		if (it == g_mfxCachedConfigs.end())
+		{
+			return false;
+		}
+		out = it->second;
+		return true;
+	}
+
+	void DecoderHandlerMfx::UpdateCachedMfxCv(const Address sid, const CvNumber cv, const CvIndex index, const CvValue value)
+	{
+		std::lock_guard<std::mutex> lock(g_mfxCachedConfigMutex);
+		const auto it = g_mfxCachedConfigs.find(sid);
+		if (it == g_mfxCachedConfigs.end())
+		{
+			return;
+		}
+		DecoderDataMfx& d = it->second;
+		if (d.accelBrakeCv != 0 && d.accelBrakeCv == cv)
+		{
+			if (index == 1) d.accel = value;
+			else if (index == 2) d.brake = value;
+		}
+		if (d.trimCv != 0 && d.trimCv == cv)
+		{
+			if (index == 1) d.vmin = value;
+			else if (index == 2) d.vmax = value;
+		}
+		if (d.volumeCv != 0 && d.volumeCv == cv)
+		{
+			if (index == 1) d.volume = value;
+		}
+		for (DecoderDataMfxFunctionMapping& m : d.functionMappings)
+		{
+			if (m.symbolCv != 0 && m.symbolCv == cv)
+			{
+				if (index == 1)
+				{
+					m.type = ((value & 0x80) ? DataModel::LocoFunctionTypeMoment : DataModel::LocoFunctionTypePermanent);
+					m.group = value & 0x7F;
+				}
+				else if (index == 2)
+				{
+					m.symbol1 = value;
+					m.icon = MfxSymbolToLocoFunctionIcon(m.symbol1, m.symbol2);
+					if (m.icon == DataModel::LocoFunctionIconNone) m.type = DataModel::LocoFunctionTypeNone;
+				}
+				else if (index == 3)
+				{
+					m.symbol2 = value;
+					m.icon = MfxSymbolToLocoFunctionIcon(m.symbol1, m.symbol2);
+					if (m.icon == DataModel::LocoFunctionIconNone) m.type = DataModel::LocoFunctionTypeNone;
+				}
+			}
+			else if (m.forwardCv != 0 && m.forwardCv == cv)
+			{
+				if (index == 1) m.fwdByte1 = value;
+				else if (index == 2) m.fwdByte2 = value;
+				else if (index == 3) m.fwdByte3 = value;
+			}
+			else if (m.reverseCv != 0 && m.reverseCv == cv)
+			{
+				if (index == 1) m.revByte1 = value;
+				else if (index == 2) m.revByte2 = value;
+				else if (index == 3) m.revByte3 = value;
+			}
+		}
 	}
 
 	DecoderHandlerMfx::MfxLiveStatus DecoderHandlerMfx::GetMfxLiveStatus()
@@ -232,6 +306,37 @@ namespace Hardware { namespace Protocols
 					case MfxDecoderFunctionMappingCATypeSymbol:
 						return ParseFunctionMappingSymbol(decoder, value);
 
+					case MfxDecoderFunctionMappingCATypeForward:
+						return ParseFunctionMappingDirection(decoder, value, true);
+
+					case MfxDecoderFunctionMappingCATypeReverse:
+						return ParseFunctionMappingDirection(decoder, value, false);
+
+					default:
+						ReadNextCA(decoder);
+						return true;
+				}
+
+			case MfxDecoderBlockDrivingProperties:
+				switch (decoder.caType)
+				{
+					case MfxDecoderDrivingPropertiesCATypeAccelerationBraking:
+						return ParseDrivingAccelBrake(decoder, value);
+
+					case MfxDecoderDrivingPropertiesCATypeTrim:
+						return ParseDrivingTrim(decoder, value);
+
+					default:
+						ReadNextCA(decoder);
+						return true;
+				}
+
+			case MfxDecoderBlockSoundSettings:
+				switch (decoder.caType)
+				{
+					case MfxDecoderSoundSettingsCATypeVolume:
+						return ParseSoundVolume(decoder, value);
+
 					default:
 						ReadNextCA(decoder);
 						return true;
@@ -288,6 +393,12 @@ namespace Hardware { namespace Protocols
 			decoder.caCount = 0;
 			ReadCVValue(decoder, decoder.blockStart, 0, 4);
 			return;
+		}
+
+		// Cache full parsed mfx configuration for the mfx Decoder/Mapping UI
+		{
+			std::lock_guard<std::mutex> lock(g_mfxCachedConfigMutex);
+			g_mfxCachedConfigs[decoder.sid] = decoder;
 		}
 
 		// propagate data
@@ -484,6 +595,7 @@ namespace Hardware { namespace Protocols
 		{
 			case 0:
 				decoder.functionMappings.push_back(DecoderDataMfxFunctionMapping());
+				decoder.functionMappings.back().symbolCv = decoder.readCv;
 				ReadNextIndex(decoder);
 				return true;
 
@@ -513,6 +625,134 @@ namespace Hardware { namespace Protocols
 				ReadNextCA(decoder);
 				return true;
 			}
+
+			default:
+				return false;
+		}
+	}
+
+	bool DecoderHandlerMfx::ParseFunctionMappingDirection(DecoderDataMfx& decoder,
+		const CvValue value,
+		const bool forward)
+	{
+		const CvIndex index = decoder.readIndex;
+		if (decoder.functionMappings.empty())
+		{
+			ReadNextCA(decoder);
+			return true;
+		}
+		DecoderDataMfxFunctionMapping& mapping = decoder.functionMappings.back();
+		switch (index)
+		{
+			case 0:
+				if (forward) mapping.forwardCv = decoder.readCv;
+				else mapping.reverseCv = decoder.readCv;
+				ReadNextIndex(decoder);
+				return true;
+
+			case 1:
+				if (forward) mapping.fwdByte1 = value;
+				else mapping.revByte1 = value;
+				ReadNextIndex(decoder);
+				return true;
+
+			case 2:
+				if (forward) mapping.fwdByte2 = value;
+				else mapping.revByte2 = value;
+				ReadNextIndex(decoder);
+				return true;
+
+			case 3:
+				if (forward) mapping.fwdByte3 = value;
+				else mapping.revByte3 = value;
+				ReadNextCA(decoder);
+				return true;
+
+			default:
+				return false;
+		}
+	}
+
+	bool DecoderHandlerMfx::ParseDrivingAccelBrake(DecoderDataMfx& decoder,
+		const CvValue value)
+	{
+		const CvIndex index = decoder.readIndex;
+		switch (index)
+		{
+			case 0:
+				decoder.accelBrakeCv = decoder.readCv;
+				ReadNextIndex(decoder);
+				return true;
+
+			case 1:
+				decoder.accel = value;
+				ReadNextIndex(decoder);
+				return true;
+
+			case 2:
+				decoder.brake = value;
+				ReadNextCA(decoder);
+				return true;
+
+			case 3:
+				ReadNextCA(decoder);
+				return true;
+
+			default:
+				return false;
+		}
+	}
+
+	bool DecoderHandlerMfx::ParseDrivingTrim(DecoderDataMfx& decoder,
+		const CvValue value)
+	{
+		const CvIndex index = decoder.readIndex;
+		switch (index)
+		{
+			case 0:
+				decoder.trimCv = decoder.readCv;
+				ReadNextIndex(decoder);
+				return true;
+
+			case 1:
+				decoder.vmin = value;
+				ReadNextIndex(decoder);
+				return true;
+
+			case 2:
+				decoder.vmax = value;
+				ReadNextCA(decoder);
+				return true;
+
+			case 3:
+				ReadNextCA(decoder);
+				return true;
+
+			default:
+				return false;
+		}
+	}
+
+	bool DecoderHandlerMfx::ParseSoundVolume(DecoderDataMfx& decoder,
+		const CvValue value)
+	{
+		const CvIndex index = decoder.readIndex;
+		switch (index)
+		{
+			case 0:
+				decoder.volumeCv = decoder.readCv;
+				ReadNextIndex(decoder);
+				return true;
+
+			case 1:
+				decoder.volume = value;
+				ReadNextCA(decoder);
+				return true;
+
+			case 2:
+			case 3:
+				ReadNextCA(decoder);
+				return true;
 
 			default:
 				return false;

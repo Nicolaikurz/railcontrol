@@ -6548,12 +6548,13 @@ void Manager::ProgramCheckBooster(const ProgramMode mode)
 	{
 		case ProgramModeDccPomLoco:
 		case ProgramModeDccPomAccessory:
+		case ProgramModeMfx:
 			if (boosterState == BoosterStateGo)
 			{
 				return;
 			}
 			Booster(ControlTypeInternal, BoosterStateGo);
-			Utils::Utils::SleepForMilliseconds(100);
+			Utils::Utils::SleepForMilliseconds(mode == ProgramModeMfx ? 400 : 100);
 			return;
 
 		default:
@@ -6578,6 +6579,10 @@ void Manager::DiscoverLoco(const ControlID controlID, const Protocol protocol)
 	if (!control)
 	{
 		return;
+	}
+	if (protocol == ProtocolMFX)
+	{
+		ProgramCheckBooster(ProgramModeMfx);
 	}
 	control->DiscoverLoco(protocol);
 }

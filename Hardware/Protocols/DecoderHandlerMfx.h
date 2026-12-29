@@ -52,6 +52,8 @@ namespace Hardware { namespace Protocols
 			static bool ConsumeMfxVerifyRequest();
 			static void RequestMfxVerifySingle(const MfxUid uid, const Address sid);
 			static bool ConsumeMfxVerifySingle(MfxUid& uid, Address& sid);
+			static bool GetCachedMfxConfig(const Address sid, DecoderDataMfx& out);
+			static void UpdateCachedMfxCv(const Address sid, const CvNumber cv, const CvIndex index, const CvValue value);
 
 		protected:
 			DecoderHandlerMfx(Manager* manager, const ControlID controlID, Logger::Logger* logger);
@@ -238,6 +240,19 @@ namespace Hardware { namespace Protocols
 				const CvValue value);
 
 			bool ParseFunctionMappingSymbol(DecoderDataMfx& decoder,
+				const CvValue value);
+
+			bool ParseFunctionMappingDirection(DecoderDataMfx& decoder,
+				const CvValue value,
+				const bool forward);
+
+			bool ParseDrivingAccelBrake(DecoderDataMfx& decoder,
+				const CvValue value);
+
+			bool ParseDrivingTrim(DecoderDataMfx& decoder,
+				const CvValue value);
+
+			bool ParseSoundVolume(DecoderDataMfx& decoder,
 				const CvValue value);
 
 			static std::string MfxFallbackName(const Address address);

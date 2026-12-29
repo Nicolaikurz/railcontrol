@@ -95,6 +95,9 @@ namespace Server { namespace Web
 		commands.Add("mfxmaster", [this](const Arguments& arguments) { HandleMfxMaster(arguments); });
 		commands.Add("mfxrenumber", [this](const Arguments&) { HandleMfxRenumber(); });
 		commands.Add("mfxverify", [this](const Arguments& arguments) { HandleMfxVerify(arguments); });
+		commands.Add("mfxconfigread", [this](const Arguments& arguments) { HandleMfxConfigRead(arguments); });
+		commands.Add("mfxconfigget", [this](const Arguments& arguments) { HandleMfxConfigGet(arguments); });
+		commands.Add("mfxconfigwrite", [this](const Arguments& arguments) { HandleMfxConfigWrite(arguments); });
 		commands.Add("trackprotocols", [this](const Arguments& arguments) { HandleTrackProtocols(arguments); });
 		commands.Add("uilanguage", [this](const Arguments& arguments) { HandleUiLanguage(arguments); });
 		commands.Add("camerasettings", [this](const Arguments& arguments) { HandleCameraSettings(arguments); });
@@ -260,6 +263,105 @@ namespace Server { namespace Web
 		}
 		Hardware::Protocols::DecoderHandlerMfx::RequestMfxVerifyAll();
 		client.ReplyHtmlWithHeaderAndParagraph("mfx verify requested");
+	}
+
+	void WebClientLoco::HandleMfxConfigRead(const map<string, string>& arguments)
+	{
+		const LocoID locoId = static_cast<LocoID>(Utils::Utils::GetIntegerMapEntry(arguments, "loco", LocoNone));
+		const DataModel::LocoConfig loco = manager.GetLoco(locoId);
+		if (loco.GetType() != LocoTypeLoco || loco.GetProtocol() != ProtocolMFX || loco.GetAddress() == AddressNone)
+		{
+			client.ReplyHtmlWithHeader(HtmlTag().AddContent("{\"ok\":false,\"error\":\"Invalid mfx loco\"}"));
+			return;
+		}
+		manager.ProgramReadMfx(loco.GetControlID(), loco.GetAddress());
+		client.ReplyHtmlWithHeader(HtmlTag().AddContent("{\"ok\":true,\"sid\":" + to_string(loco.GetAddress()) + "}"));
+	}
+
+	void WebClientLoco::HandleMfxConfigGet(const map<string, string>& arguments)
+	{
+		const LocoID locoId = static_cast<LocoID>(Utils::Utils::GetIntegerMapEntry(arguments, "loco", LocoNone));
+		const DataModel::LocoConfig loco = manager.GetLoco(locoId);
+		if (loco.GetType() != LocoTypeLoco || loco.GetProtocol() != ProtocolMFX || loco.GetAddress() == AddressNone)
+		{
+			client.ReplyHtmlWithHeader(HtmlTag().AddContent("{\"ok\":false,\"cached\":false}"));
+			return;
+		}
+		Hardware::Protocols::DecoderDataMfx cfg;
+		const bool cached = Hardware::Protocols::DecoderHandlerMfx::GetCachedMfxConfig(loco.GetAddress(), cfg);
+		const Hardware::Protocols::DecoderHandlerMfx::MfxLiveStatus st = Hardware::Protocols::DecoderHandlerMfx::GetMfxLiveStatus();
+		string json = "{\"ok\":true,\"cached\":";
+		json += (cached ? "true" : "false");
+		json += ",\"sid\":" + to_string(loco.GetAddress());
+		json += ",\"reading\":" + string(st.active ? "true" : "false");
+		json += ",\"progress\":" + to_string(st.progress);
+		json += ",\"status\":\"" + EscapeJsonString(st.text) + "\"";
+		if (cached)
+		{
+			json += ",\"name\":\"" + EscapeJsonString(cfg.name) + "\"";
+			json += ",\"manufacturer\":" + to_string(cfg.manufacturer & 0xFF);
+			json += ",\"product\":" + to_string(cfg.product);
+			json += ",\"mappingVersion\":" + to_string(cfg.functionMappingVersion);
+			json += ",\"accelBrakeCv\":" + to_string(cfg.accelBrakeCv);
+			json += ",\"accel\":" + to_string(cfg.accel);
+			json += ",\"brake\":" + to_string(cfg.brake);
+			json += ",\"trimCv\":" + to_string(cfg.trimCv);
+			json += ",\"vmin\":" + to_string(cfg.vmin);
+			json += ",\"vmax\":" + to_string(cfg.vmax);
+			json += ",\"volumeCv\":" + to_string(cfg.volumeCv);
+			json += ",\"volume\":" + to_string(cfg.volume);
+			json += ",\"mappings\":[";
+			const size_t maxF = (cfg.functionMappingVersion <= 1) ? 16 : DataModel::NumberOfLocoFunctions;
+			bool first = true;
+			for (size_t i = 0; i < cfg.functionMappings.size() && i < maxF; ++i)
+			{
+				const auto& m = cfg.functionMappings[i];
+				if (!first) json += ",";
+				first = false;
+				json += "{\"nr\":" + to_string(i)
+					+ ",\"symbolCv\":" + to_string(m.symbolCv)
+					+ ",\"moment\":" + string(m.type == DataModel::LocoFunctionTypeMoment ? "true" : "false")
+					+ ",\"group\":" + to_string(m.group)
+					+ ",\"symbol1\":" + to_string(m.symbol1)
+					+ ",\"symbol2\":" + to_string(m.symbol2)
+					+ ",\"icon\":" + to_string(static_cast<int>(m.icon))
+					+ ",\"forwardCv\":" + to_string(m.forwardCv)
+					+ ",\"fwd1\":" + to_string(m.fwdByte1)
+					+ ",\"fwd2\":" + to_string(m.fwdByte2)
+					+ ",\"fwd3\":" + to_string(m.fwdByte3)
+					+ ",\"reverseCv\":" + to_string(m.reverseCv)
+					+ ",\"rev1\":" + to_string(m.revByte1)
+					+ ",\"rev2\":" + to_string(m.revByte2)
+					+ ",\"rev3\":" + to_string(m.revByte3)
+					+ "}";
+			}
+			json += "]";
+		}
+		json += "}";
+		client.ReplyHtmlWithHeader(HtmlTag().AddContent(json));
+	}
+
+	void WebClientLoco::HandleMfxConfigWrite(const map<string, string>& arguments)
+	{
+		const LocoID locoId = static_cast<LocoID>(Utils::Utils::GetIntegerMapEntry(arguments, "loco", LocoNone));
+		const int cvNum = Utils::Utils::GetIntegerMapEntry(arguments, "cv", -1);
+		const int cvIdx = Utils::Utils::GetIntegerMapEntry(arguments, "index", -1);
+		const int cvVal = Utils::Utils::GetIntegerMapEntry(arguments, "value", -1);
+		const DataModel::LocoConfig loco = manager.GetLoco(locoId);
+		if (loco.GetType() != LocoTypeLoco || loco.GetProtocol() != ProtocolMFX || loco.GetAddress() == AddressNone)
+		{
+			client.ReplyHtmlWithHeader(HtmlTag().AddContent("{\"ok\":false,\"error\":\"Invalid mfx loco\"}"));
+			return;
+		}
+		if (cvNum < 0 || cvNum > 0x3FF || cvIdx < 0 || cvIdx > 0x3F || cvVal < 0 || cvVal > 255)
+		{
+			client.ReplyHtmlWithHeader(HtmlTag().AddContent("{\"ok\":false,\"error\":\"Invalid CV parameters\"}"));
+			return;
+		}
+		const CvNumber combinedCv = static_cast<CvNumber>(((cvIdx & 0x3F) << 10) | (cvNum & 0x3FF));
+		manager.ProgramWrite(loco.GetControlID(), ProgramModeMfx, loco.GetAddress(), combinedCv, static_cast<CvValue>(cvVal));
+		Hardware::Protocols::DecoderHandlerMfx::UpdateCachedMfxCv(loco.GetAddress(), static_cast<CvNumber>(cvNum), static_cast<CvIndex>(cvIdx), static_cast<CvValue>(cvVal));
+		client.ReplyHtmlWithHeader(HtmlTag().AddContent("{\"ok\":true,\"cv\":" + to_string(cvNum) + ",\"index\":" + to_string(cvIdx) + ",\"value\":" + to_string(cvVal) + "}"));
 	}
 
 	void WebClientLoco::HandleTrackProtocols(const map<string, string>& arguments)
@@ -665,8 +767,18 @@ namespace Server { namespace Web
 				json << ",";
 			}
 			firstControl = false;
+			const Hardware::Capabilities caps = manager.GetCapabilities(entry.first);
+			const bool capMfxRead = (caps & Hardware::CapabilityProgramMfxRead) != 0;
+			const bool capMfxWrite = (caps & Hardware::CapabilityProgramMfxWrite) != 0;
+			const bool capDccPomRead = (caps & Hardware::CapabilityProgramDccPomLocoRead) != 0;
+			const bool capDccPomWrite = (caps & Hardware::CapabilityProgramDccPomLocoWrite) != 0;
 			json << "{\"id\":" << static_cast<unsigned int>(entry.first)
-				<< ",\"name\":\"" << EscapeJsonString(entry.second) << "\",\"protocols\":[";
+				<< ",\"name\":\"" << EscapeJsonString(entry.second)
+				<< "\",\"mfxRead\":" << (capMfxRead ? "true" : "false")
+				<< ",\"mfxWrite\":" << (capMfxWrite ? "true" : "false")
+				<< ",\"dccPomRead\":" << (capDccPomRead ? "true" : "false")
+				<< ",\"dccPomWrite\":" << (capDccPomWrite ? "true" : "false")
+				<< ",\"protocols\":[";
 			const map<string,Protocol> protocols = manager.LocoProtocolsOfControl(entry.first);
 			bool firstProtocol = true;
 			for (const auto& proto : protocols)
@@ -836,6 +948,33 @@ namespace Server { namespace Web
 			firstRoute = false;
 			json << "{\"id\":" << static_cast<unsigned int>(rt->GetID())
 				<< ",\"name\":\"" << EscapeJsonString(rt->GetName()) << "\""
+				<< ",\"inUse\":" << (rt->IsInUse() ? "true" : "false")
+				<< "}";
+		}
+
+		string anyAutoLocoName;
+		const bool anyAutoMode = manager.IsAnyLocoBaseInAutoMode(anyAutoLocoName);
+		json << "],\"anyAutoMode\":" << (anyAutoMode ? "true" : "false") << ",\"tracks\":[";
+		bool firstTrack = true;
+		for (const auto& entry : manager.TrackListByName())
+		{
+			const DataModel::Track* tr = entry.second;
+			if (!tr) continue;
+			if (tr->GetMainID() != TrackNone) continue;
+			if (tr->GetName().empty()) continue;
+			if (!firstTrack) json << ",";
+			firstTrack = false;
+			const DataModel::ObjectIdentifier locoIdent = tr->GetLocoBase();
+			const bool hasLoco = (locoIdent.GetObjectID() != ObjectNone);
+			const string locoName = hasLoco ? manager.GetLocoBaseName(locoIdent) : "";
+			const bool locoAuto = hasLoco ? manager.GetLocoBase(locoIdent).IsInUse() : false;
+			json << "{\"id\":" << static_cast<unsigned int>(tr->GetID())
+				<< ",\"name\":\"" << EscapeJsonString(tr->GetName()) << "\""
+				<< ",\"blocked\":" << (tr->GetBlocked() ? "true" : "false")
+				<< ",\"inUse\":" << (tr->IsInUse() ? "true" : "false")
+				<< ",\"hasLoco\":" << (hasLoco ? "true" : "false")
+				<< ",\"locoName\":\"" << EscapeJsonString(locoName) << "\""
+				<< ",\"locoAuto\":" << (locoAuto ? "true" : "false")
 				<< "}";
 		}
 

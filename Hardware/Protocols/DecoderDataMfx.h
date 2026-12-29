@@ -43,6 +43,15 @@ namespace Hardware { namespace Protocols
 			CvValue group = 0;   // G: function group
 			CvValue symbol1 = 0; // S1: function symbol part 1
 			CvValue symbol2 = 0; // S2: function symbol part 2
+			CvNumber symbolCv = 0;  // CA 0x10 CV number
+			CvNumber forwardCv = 0; // CA 0x12 CV number (if present, e.g. block version 1)
+			CvValue fwdByte1 = 0;
+			CvValue fwdByte2 = 0;
+			CvValue fwdByte3 = 0;
+			CvNumber reverseCv = 0; // CA 0x13 CV number (if present, e.g. block version 1)
+			CvValue revByte1 = 0;
+			CvValue revByte2 = 0;
+			CvValue revByte3 = 0;
 	};
 
 	class DecoderDataMfx
@@ -67,6 +76,16 @@ namespace Hardware { namespace Protocols
 			// Version of block 04 structure, defines the number of functions.
 			CvValue functionMappingVersion = 0;
 			std::vector<DecoderDataMfxFunctionMapping> functionMappings;
+
+			// Additional parsed mfx configuration blocks (CV number 0 = not reported by decoder)
+			CvNumber accelBrakeCv = 0; // Block 0x05, CA 0x13: idx 1 = accel, idx 2 = brake
+			CvValue accel = 0;
+			CvValue brake = 0;
+			CvNumber trimCv = 0;       // Block 0x05, CA 0x14: idx 1 = vmin, idx 2 = vmax
+			CvValue vmin = 0;
+			CvValue vmax = 0;
+			CvNumber volumeCv = 0;     // Block 0x08, CA 0x10: idx 1 = master volume
+			CvValue volume = 0;
 
 			// Chapter 6.3.1: the function definitions in block 04 are ordered from F0 on.
 			// The central units ignore the index table of block 02, so do we.
