@@ -1082,12 +1082,15 @@
 		centerView: localStorage.getItem('rc_center_view') || 'layout',
 		sbFilter: 'all',
 		sbAddOpen: false,
+		sbAddToLayout: localStorage.getItem('rc_sb_add_to_layout') === '1',
 		sbEditMode: false,
 		sbGroups: loadSbGroups(),
 		switches: [],
 		signals: [],
 		accessories: [],
 		routes: [],
+		tracks: [],
+		anyAutoMode: false,
 		booster: false,
 		globalMute: false,
 		mfxMasterEnabled: true,
@@ -1112,22 +1115,27 @@
 		remoteLocos: {},
 		timers: { left: null, right: null },
 		cv: {
-			mode: 1,
+			mode: 2,
 			address: 3,
-			manualCv: 1,
+			manualCv: 3,
 			manualVal: 0,
+			format: 'dec',
+			singleLocoConfirmed: false,
 			values: {},
 			status: ''
 		},
+		dccDec: { locoId: 0, values: {}, status: '', reading: false },
 		layoutZoom: parseFloat(localStorage.getItem('rc_layout_zoom') || '1') || 1,
 		layoutManualZoom: false,
 		layoutRotate90: localStorage.getItem('rc_layout_rotate90') === '1',
+		layoutShowAddr: localStorage.getItem('rc_layout_show_addr') === null ? null : (localStorage.getItem('rc_layout_show_addr') === '1'),
 		showLocoImage: localStorage.getItem('rc_show_loco_img') !== '0',
 		showTelemetry: localStorage.getItem('rc_show_telemetry') !== '0',
 		showCameraTab: localStorage.getItem('rc_show_camera_tab') !== '0',
 		showMiniThrottle: localStorage.getItem('rc_show_mini_throttle') !== '0',
 		funcPage: { left: 0, right: 0 },
 		directDiscoverOpen: { left: false, right: false },
+		mfxMap: { locoId: 0, data: null, loading: false, status: '', pollTimer: null, outView: 'both' },
 		noSleepVideo: localStorage.getItem('rc_nosleep_video') === '1',
 		buildMode: false,
 		buildTool: 'place',      // 'place' | 'rotate' | 'type' | 'move' | 'edit'
@@ -1180,10 +1188,11 @@
 			else if (pillMap[k]) b.textContent = t(pillMap[k]);
 		});
 
-		const sideModeMap = { loco: 'modeLoco', off: 'modeOff', direct: 'modeAddress', camera: 'paneCamera' };
+		const sideModeMap = { loco: 'modeLoco', off: 'modeOff', direct: 'modeAddress', auto: 'modeAuto' };
 		document.querySelectorAll('[data-sidemode]').forEach(function (b) {
 			const m = b.getAttribute('data-sidemode');
-			if (sideModeMap[m]) b.textContent = t(sideModeMap[m]);
+			if (m === 'auto') b.textContent = (state.lang === 'en' ? 'Auto' : 'Automatik');
+			else if (sideModeMap[m]) b.textContent = t(sideModeMap[m]);
 		});
 
 		const cviewMap = { layout: 'paneCenter', switchboard: 'paneSwitchboard', camera: 'paneCamera' };
@@ -1237,7 +1246,7 @@
 			'    <div class="rc-cockpit-group rc-cockpit-left">',
 			'      <button type="button" class="rc-cockpit-seg" data-side="left" data-sidemode="loco"></button>',
 			'      <button type="button" class="rc-cockpit-seg" data-side="left" data-sidemode="direct"></button>',
-			'      <button type="button" class="rc-cockpit-seg" data-side="left" data-sidemode="camera" style="display:none;"></button>',
+			'      <button type="button" class="rc-cockpit-seg" data-side="left" data-sidemode="auto"></button>',
 			'      <button type="button" class="rc-cockpit-seg" data-side="left" data-sidemode="off"></button>',
 			'    </div>',
 			'    <div class="rc-conn-status">',
@@ -1254,7 +1263,7 @@
 			'    <div class="rc-cockpit-group rc-cockpit-right">',
 			'      <button type="button" class="rc-cockpit-seg" data-side="right" data-sidemode="loco"></button>',
 			'      <button type="button" class="rc-cockpit-seg" data-side="right" data-sidemode="direct"></button>',
-			'      <button type="button" class="rc-cockpit-seg" data-side="right" data-sidemode="camera" style="display:none;"></button>',
+			'      <button type="button" class="rc-cockpit-seg" data-side="right" data-sidemode="auto"></button>',
 			'      <button type="button" class="rc-cockpit-seg" data-side="right" data-sidemode="off"></button>',
 			'    </div>',
 			'  </div>',
@@ -1269,6 +1278,10 @@
 			'    </button>',
 			'    <button type="button" class="rc-tab-btn" data-tab="switchboard">',
 			'      <svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>',
+			'      <span></span>',
+			'    </button>',
+			'    <button type="button" class="rc-tab-btn" data-tab="auto" aria-label="Automatik">',
+			'      <svg viewBox="0 0 24 24"><polygon points="6 4 20 12 6 20 6 4"/></svg>',
 			'      <span></span>',
 			'    </button>',
 			'    <button type="button" class="rc-tab-btn" data-tab="camera" style="display:none;">',
@@ -1384,7 +1397,7 @@
 				const dy = ev.changedTouches[0].clientY - tabSwY;
 				if (Math.abs(dx) < 62 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
 				const hasCam = Array.isArray(state.cameras) && state.cameras.length > 0 && state.showCameraTab !== false;
-				const order = ['layout', 'control', 'switchboard'].concat(hasCam ? ['camera'] : []);
+				const order = ['layout', 'control', 'switchboard', 'auto'].concat(hasCam ? ['camera'] : []);
 				const cur = (state.activeTab === 'address') ? 'control' : state.activeTab;
 				const idx = order.indexOf(cur);
 				if (idx === -1) return;
@@ -1494,6 +1507,7 @@
 				}
 				if (state.uiMode === 'modern') {
 					applyLayout();
+					updateLayoutAddressBadges();
 				}
 			}, 100);
 		});
@@ -1725,6 +1739,42 @@
 			.catch(function () {});
 	}
 
+	function isLayoutAddrVisible() {
+		if (state.layoutShowAddr !== null) return !!state.layoutShowAddr;
+		return isDesktopOrTablet() && state.centerView === 'split';
+	}
+
+	function updateLayoutAddressBadges() {
+		const host = document.getElementById('rc-layout-host');
+		const layout = document.getElementById('layout');
+		if (!host || !layout) return;
+		const show = isLayoutAddrVisible();
+		host.classList.toggle('rc-show-addr', show);
+		host.classList.toggle('rc-addr-rot90', !!state.layoutRotate90);
+		if (!show) return;
+		const groups = [
+			{ prefix: 'sw_', list: state.switches || [] },
+			{ prefix: 'si_', list: state.signals || [] },
+			{ prefix: 'a_', list: state.accessories || [] }
+		];
+		groups.forEach(function (g) {
+			g.list.forEach(function (item) {
+				if (!item || !item.id || !item.address) return;
+				const el = document.getElementById(g.prefix + item.id);
+				if (!el) return;
+				el.title = (item.name ? (item.name + ' ') : '') + '(#' + item.address + ')';
+				let badge = el.querySelector(':scope > .rc-layout-addr-badge');
+				if (!badge) {
+					badge = document.createElement('span');
+					badge.className = 'rc-layout-addr-badge';
+					el.appendChild(badge);
+				}
+				const txt = '#' + item.address;
+				if (badge.textContent !== txt) badge.textContent = txt;
+			});
+		});
+	}
+
 	function renderLayoutControls() {
 		const ctrl = document.getElementById('rc-layout-controls');
 		const bar = document.getElementById('rc-build-bar');
@@ -1733,6 +1783,7 @@
 
 		const zoomPct = Math.round(state.layoutZoom * 100);
 		const isCompactLayoutBar = !isDesktopOrTablet();
+		const addrOn = isLayoutAddrVisible();
 		ctrl.innerHTML = [
 			'<div class="rc-zoom-group">',
 			'  <button type="button" id="rc-zoom-out" class="rc-zoom-btn" title="Zoom -">&minus;</button>',
@@ -1740,6 +1791,7 @@
 			'  <button type="button" id="rc-zoom-in" class="rc-zoom-btn" title="Zoom +">+</button>',
 			'</div>',
 			'<button type="button" id="rc-layout-fit" class="rc-build-toggle" title="Auto-Fit">' + escapeHtml(t('layoutFit')) + '</button>',
+			'<button type="button" id="rc-layout-addr" class="rc-build-toggle' + (addrOn ? ' active' : '') + '" title="Weichen-/Signal-Adressen (#) anzeigen">#</button>',
 			'<button type="button" id="rc-layout-rot90" class="rc-build-toggle' + (state.layoutRotate90 ? ' active' : '') + '" title="90°">' + rcIcon('rotate') + (isCompactLayoutBar ? '' : (' ' + escapeHtml(t('layoutRotate90')))) + '</button>',
 			'<button type="button" id="rc-build-toggle" class="rc-build-toggle' + (state.buildMode ? ' active' : '') + '" title="' + escapeHtml(t('buildMode')) + '">' + rcIcon('wrench') + (isCompactLayoutBar ? '' : (' ' + escapeHtml(t('buildMode')))) + '</button>'
 		].join('');
@@ -1763,10 +1815,18 @@
 			renderLayoutControls();
 		});
 		document.getElementById('rc-layout-fit').addEventListener('click', fitLayoutToHost);
+		document.getElementById('rc-layout-addr').addEventListener('click', function () {
+			state.layoutShowAddr = !isLayoutAddrVisible();
+			try { localStorage.setItem('rc_layout_show_addr', state.layoutShowAddr ? '1' : '0'); } catch (e) { /* ignore */ }
+			renderLayoutControls();
+			updateLayoutAddressBadges();
+		});
 		document.getElementById('rc-layout-rot90').addEventListener('click', function () {
 			state.layoutRotate90 = !state.layoutRotate90;
 			fitLayoutToHost();
+			updateLayoutAddressBadges();
 		});
+		updateLayoutAddressBadges();
 		const pipBtn = document.getElementById('rc-layout-pip');
 		if (pipBtn) {
 			pipBtn.addEventListener('click', function () {
@@ -2219,7 +2279,14 @@
 		volumeOn: '<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>',
 		volumeOff: '<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/>',
 		loco: '<rect x="3" y="7" width="18" height="10" rx="2"/><line x1="3" y1="12" x2="21" y2="12"/><circle cx="8" cy="19" r="1.5"/><circle cx="16" cy="19" r="1.5"/><line x1="2" y1="21" x2="22" y2="21"/>',
-		user: '<path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>'
+		user: '<path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>',
+		play: '<polygon points="6 4 20 12 6 20 6 4"/>',
+		stop: '<rect x="5" y="5" width="14" height="14" rx="2"/>',
+		halt: '<polygon points="7.86 2 16.14 2 22 7.86 22 16.14 16.14 22 7.86 22 2 16.14 2 7.86 7.86 2"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>',
+		lock: '<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
+		unlock: '<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.6-1.7"/>',
+		check: '<polyline points="20 6 9 17 4 12"/>',
+		ban: '<circle cx="12" cy="12" r="9"/><line x1="5.6" y1="5.6" x2="18.4" y2="18.4"/>'
 	};
 
 	function rcIcon(name, cls) {
@@ -2456,8 +2523,13 @@
 
 	function updateCameraButtonsVisibility() {
 		const hasCam = Array.isArray(state.cameras) && state.cameras.length > 0 && state.showCameraTab !== false;
-		document.querySelectorAll('.rc-cockpit-pill[data-pane="camera"], [data-cview="camera"], .rc-tab-btn[data-tab="camera"], [data-sidemode="camera"]').forEach(function (el) {
+		document.querySelectorAll('.rc-cockpit-pill[data-pane="camera"], [data-cview="camera"], .rc-tab-btn[data-tab="camera"]').forEach(function (el) {
 			el.style.display = hasCam ? '' : 'none';
+		});
+		['left', 'right'].forEach(function (side) {
+			if (state.slots[side] && state.slots[side].mode === 'camera') {
+				state.slots[side].mode = 'loco';
+			}
 		});
 		if (!hasCam) {
 			state.cameraPipOpen = false;
@@ -2467,11 +2539,6 @@
 			if (state.activeTab === 'camera') {
 				state.activeTab = 'layout';
 			}
-			['left', 'right'].forEach(function (side) {
-				if (state.slots[side] && state.slots[side].mode === 'camera') {
-					state.slots[side].mode = 'loco';
-				}
-			});
 		} else {
 			if (state.cameraPipIndex >= state.cameras.length) state.cameraPipIndex = 0;
 			if (typeof state.cameraViewMode === 'number' && state.cameraViewMode >= state.cameras.length) {
@@ -2847,6 +2914,7 @@
 			'      <input type="number" id="rc-qsw-addr" class="rc-input" inputmode="numeric" min="1" max="2048" value="' + nextAddr + '">',
 			'    </div>',
 			'  </div>',
+			'  <label class="rc-qsw-layout-opt"><input type="checkbox" id="rc-qsw-on-layout"' + (state.sbAddToLayout ? ' checked' : '') + '><span>Auch auf dem Gleisplan anzeigen</span></label>',
 			'  <div class="rc-dir-grid" style="margin-bottom:0;">',
 			'    <button type="button" id="rc-qsw-cancel" class="rc-btn-secondary" style="text-align:center;">' + escapeHtml(t('cancelBtn')) + '</button>',
 			'    <button type="button" id="rc-qsw-save" class="rc-btn-primary">' + escapeHtml(t('sbQuickSave')) + '</button>',
@@ -2887,13 +2955,22 @@
 			const name = rawName || ('W' + addr);
 			const useCid = ctrlEl ? (parseInt(ctrlEl.value, 10) || cid) : cid;
 			const protoId = (selProto === 'DCC') ? 5 : 9;
+			const onLayoutEl = document.getElementById('rc-qsw-on-layout');
+			const placeOnLayout = !!(onLayoutEl && onLayoutEl.checked);
+			state.sbAddToLayout = placeOnLayout;
+			try { localStorage.setItem('rc_sb_add_to_layout', placeOnLayout ? '1' : '0'); } catch (e) { /* ignore */ }
+			const hidSeed = (state.switches.length + state.signals.length + state.accessories.length + addr) % 100;
+			const hidY = Math.floor((state.switches.length + addr) / 100) % 40;
+			const posParams = placeOnLayout
+				? '&posx=0&posy=0&posz=1&rotation=90'
+				: ('&posx=' + hidSeed + '&posy=' + hidY + '&posz=-1&rotation=90');
 			const url = '/?cmd=switchsave&switch=0'
 				+ '&name=' + encodeURIComponent(name)
 				+ '&type=' + selType
 				+ '&control=' + useCid
 				+ '&protocol=' + protoId
 				+ '&address=' + addr
-				+ '&posx=0&posy=0&posz=0&rotation=90&duration=250';
+				+ posParams + '&duration=250';
 			const saveBtn = document.getElementById('rc-qsw-save');
 			if (saveBtn) saveBtn.disabled = true;
 			fetch(url, { cache: 'no-store' }).then(function () {
@@ -2952,6 +3029,7 @@
 				'    <button type="button" class="rc-add-btn" data-sb-add="signaledit&amp;signal=0">' + escapeHtml(t('addSignal')) + '</button>',
 				'    <button type="button" class="rc-add-btn" data-sb-add="accessoryedit&amp;accessory=0">' + escapeHtml(t('addAccessory')) + '</button>',
 				'    <button type="button" class="rc-add-btn" data-sb-add="routeedit&amp;route=0">' + escapeHtml(t('addRoute')) + '</button>',
+				'    <label class="rc-sb-layout-chk"><input type="checkbox" id="rc-sb-add-layout"' + (state.sbAddToLayout ? ' checked' : '') + '><span>Auch auf Gleisplan</span></label>',
 				'  </div>'
 			].join('\n')
 			: '';
@@ -3093,12 +3171,26 @@
 			});
 		}
 
+		const sbAddLayoutChk = document.getElementById('rc-sb-add-layout');
+		if (sbAddLayoutChk) {
+			sbAddLayoutChk.addEventListener('change', function () {
+				state.sbAddToLayout = !!sbAddLayoutChk.checked;
+				try { localStorage.setItem('rc_sb_add_to_layout', state.sbAddToLayout ? '1' : '0'); } catch (e) { /* ignore */ }
+			});
+		}
+
 		const quickSwBtn = document.getElementById('rc-sb-quick-switch');
 		if (quickSwBtn) quickSwBtn.addEventListener('click', openQuickSwitchModal);
 
 		el.querySelectorAll('[data-sb-add], [data-sb-edit]').forEach(function (btn) {
 			btn.addEventListener('click', function () {
-				const cmd = btn.getAttribute('data-sb-add') || btn.getAttribute('data-sb-edit');
+				const isAdd = btn.hasAttribute('data-sb-add');
+				let cmd = btn.getAttribute('data-sb-add') || btn.getAttribute('data-sb-edit');
+				if (isAdd && !state.sbAddToLayout) {
+					const hidX = (state.switches.length + state.signals.length + state.accessories.length + state.routes.length + 1) % 100;
+					const hidY = Math.floor((state.switches.length + state.signals.length + state.accessories.length) / 100) % 40;
+					cmd += '&posz=-1&posx=' + hidX + '&posy=' + hidY + '&visible=0';
+				}
 				if (typeof window.loadPopup === 'function') window.loadPopup('/?cmd=' + cmd);
 			});
 		});
@@ -3182,7 +3274,7 @@
 	}
 
 	function setActiveTab(tab) {
-		if (['control', 'address', 'layout', 'switchboard', 'camera', 'more'].indexOf(tab) === -1) tab = 'control';
+		if (['control', 'address', 'layout', 'switchboard', 'auto', 'camera', 'more'].indexOf(tab) === -1) tab = 'control';
 		state.activeTab = tab;
 		if (tab === 'layout' || tab === 'switchboard' || tab === 'camera') {
 			state.centerView = tab;
@@ -3248,6 +3340,10 @@
 				state.slots.left.mode = (state.activeTab === 'address') ? 'direct' : 'loco';
 				pLeft.classList.add('mobile-active');
 				renderLocoPane('left');
+				updateCameraFeeds();
+			} else if (state.activeTab === 'auto') {
+				pLeft.classList.add('mobile-active');
+				renderAutomationSlot(pLeft, false);
 				updateCameraFeeds();
 			} else if (state.activeTab === 'layout' || state.activeTab === 'switchboard' || state.activeTab === 'camera') {
 				state.centerView = state.activeTab;
@@ -3499,10 +3595,10 @@
 			return;
 		}
 		const parts = [];
-		if (tm.hasVoltage) parts.push(Number(tm.voltage).toFixed(1) + ' V');
-		if (tm.hasCurrent) parts.push(Number(tm.current).toFixed(2) + ' A');
-		if (tm.hasTemp) parts.push(Math.round(Number(tm.temp)) + ' °C');
-		el.textContent = '⚡ ' + parts.join(' · ');
+		if (tm.hasVoltage) parts.push('<span class="rc-tm-val rc-tm-v">' + Number(tm.voltage).toFixed(1) + ' V</span>');
+		if (tm.hasCurrent) parts.push('<span class="rc-tm-val rc-tm-a">' + Number(tm.current).toFixed(2) + ' A</span>');
+		if (tm.hasTemp) parts.push('<span class="rc-tm-val rc-tm-c">' + Math.round(Number(tm.temp)) + ' °C</span>');
+		el.innerHTML = '<span class="rc-tm-bolt">⚡</span>' + parts.join('<span class="rc-tm-sep">·</span>');
 		el.classList.add('has-data');
 		if (statusWrap) statusWrap.classList.add('has-telemetry');
 	}
@@ -3542,9 +3638,10 @@
 		const slot = state.slots[slotName];
 		const prefix = 'rc-' + slotName + '-';
 
-		if (slot.mode === 'camera') {
-			container.classList.add('rc-has-saved-loco');
-			renderSideCameraSlot(container, slotName, slot, prefix);
+		if (slot.mode === 'auto') {
+			stopCameraImagesIn(container);
+			container.classList.remove('rc-has-saved-loco');
+			renderAutomationSlot(container, isDesktopOrTablet());
 		} else {
 			stopCameraImagesIn(container);
 			if (slot.mode === 'direct') {
@@ -3554,6 +3651,139 @@
 				container.classList.add('rc-has-saved-loco');
 				renderSavedLocoSlot(container, slotName, slot, prefix, '');
 			}
+		}
+	}
+
+	function renderAutomationSlot(container, allowEdit) {
+		if (!container) return;
+		const tracks = Array.isArray(state.tracks) ? state.tracks.slice() : [];
+		tracks.sort(function (a, b) {
+			if (!!a.hasLoco !== !!b.hasLoco) return a.hasLoco ? -1 : 1;
+			return String(a.name || '').localeCompare(String(b.name || ''));
+		});
+		const visibleTracks = allowEdit ? tracks : tracks.filter(function (tr) { return tr.hasLoco || tr.inUse || tr.blocked; });
+		const routes = Array.isArray(state.routes) ? state.routes : [];
+
+		const blockRowsHtml = visibleTracks.length === 0
+			? '<div class="rc-auto-empty">' + (allowEdit ? 'Noch keine benannten Blöcke/Gleise angelegt.' : 'Keine Loks auf Blöcken zugewiesen.') + '</div>'
+			: visibleTracks.map(function (tr) {
+				const isRunning = !!tr.locoAuto;
+				const toggleBtn = tr.hasLoco
+					? '<button type="button" class="rc-auto-toggle' + (isRunning ? ' on' : '') + '" data-auto-track="' + tr.id + '" data-auto-run="' + (isRunning ? '0' : '1') + '">' + rcIcon(isRunning ? 'stop' : 'play', 'rc-ico-xs') + '<span>' + (isRunning ? 'Aus' : 'Ein') + '</span></button>'
+					: (tr.blocked ? '<span class="rc-auto-pill blocked">Gesperrt</span>' : '<span class="rc-auto-pill free">Frei</span>');
+				const editBtns = allowEdit
+					? ('<div class="rc-auto-edit-acts">'
+						+ '<button type="button" class="rc-auto-mini" data-auto-block="' + tr.id + '" data-auto-blocked="' + (tr.blocked ? '0' : '1') + '" title="' + (tr.blocked ? 'Block freigeben' : 'Block sperren') + '">' + rcIcon(tr.blocked ? 'unlock' : 'lock', 'rc-ico-xs') + '</button>'
+						+ '<button type="button" class="rc-auto-mini" data-auto-popup="trackedit&amp;track=' + tr.id + '" title="Block bearbeiten">' + rcIcon('edit', 'rc-ico-xs') + '</button>'
+						+ '</div>')
+					: '';
+				return '<div class="rc-auto-row' + (isRunning ? ' running' : '') + '">'
+					+ '<div class="rc-auto-info">'
+					+ '  <div class="rc-auto-title">' + escapeHtml(tr.name) + '</div>'
+					+ '  <div class="rc-auto-sub">' + (tr.hasLoco ? escapeHtml(tr.locoName || 'Lok') : (tr.blocked ? 'Gesperrt' : 'Kein Zug')) + '</div>'
+					+ '</div>'
+					+ editBtns
+					+ toggleBtn
+					+ '</div>';
+			}).join('');
+
+		const routeRowsHtml = routes.length === 0
+			? '<div class="rc-auto-empty">Keine Fahrstraßen angelegt.</div>'
+			: routes.map(function (rt) {
+				const active = !!rt.inUse;
+				const editBtn = allowEdit
+					? '<button type="button" class="rc-auto-mini" data-auto-popup="routeedit&amp;route=' + rt.id + '" title="Fahrstraße bearbeiten">' + rcIcon('edit', 'rc-ico-xs') + '</button>'
+					: '';
+				return '<div class="rc-auto-row' + (active ? ' running' : '') + '">'
+					+ '<div class="rc-auto-info"><div class="rc-auto-title">' + escapeHtml(rt.name) + '</div></div>'
+					+ editBtn
+					+ '<button type="button" class="rc-auto-toggle' + (active ? ' on' : '') + '" data-auto-route="' + rt.id + '" data-auto-rel="' + (active ? '1' : '0') + '">' + rcIcon(active ? 'stop' : 'play', 'rc-ico-xs') + '<span>' + (active ? 'Frei' : 'Ein') + '</span></button>'
+					+ '</div>';
+			}).join('');
+
+		const desktopSetupHtml = allowEdit
+			? [
+				'<div class="rc-card rc-auto-card">',
+				'  <div class="rc-section-label">Automatik einrichten (Desktop)</div>',
+				'  <div class="rc-auto-setup-grid">',
+				'    <button type="button" class="rc-btn-secondary rc-auto-setup-btn" data-auto-popup="routelist">' + getLegacyMenuIcon('routelist', 'route') + '<span>Fahrstraßen</span></button>',
+				'    <button type="button" class="rc-btn-secondary rc-auto-setup-btn" data-auto-popup="tracklist">' + getLegacyMenuIcon('tracklist', 'loco') + '<span>Blöcke</span></button>',
+				'    <button type="button" class="rc-btn-secondary rc-auto-setup-btn" data-auto-popup="feedbacklist">' + getLegacyMenuIcon('feedbacklist', 'bolt') + '<span>Rückmelder</span></button>',
+				'    <button type="button" class="rc-btn-secondary rc-auto-setup-btn" data-auto-popup="clusterlist">' + getLegacyMenuIcon('clusterlist', 'link') + '<span>Cluster</span></button>',
+				'  </div>',
+				'</div>'
+			].join('\n')
+			: '';
+
+		container.innerHTML = [
+			'<div class="rc-card rc-auto-card">',
+			'  <div class="rc-card-head-row" style="margin-bottom:8px;">',
+			'    <h2 class="rc-card-title" style="margin:0;">Automatik</h2>',
+			'    <span class="rc-auto-status' + (state.anyAutoMode ? ' on' : '') + '">' + (state.anyAutoMode ? '● Aktiv' : '○ Aus') + '</span>',
+			'  </div>',
+			'  <div class="rc-auto-global-grid">',
+			'    <button type="button" class="rc-auto-gbtn start" id="rc-auto-start-all">' + getLegacyMenuIcon('startall', 'play') + '<span>Alle starten</span></button>',
+			'    <button type="button" class="rc-auto-gbtn stop" id="rc-auto-stop-all">' + getLegacyMenuIcon('stopall', 'stop') + '<span>Alle stoppen</span></button>',
+			(allowEdit ? '    <button type="button" class="rc-auto-gbtn halt" id="rc-auto-halt-all" title="Sofort anhalten">' + getLegacyMenuIcon('stopallimmediately', 'halt') + '<span>Sofort</span></button>' : ''),
+			'  </div>',
+			'</div>',
+			'<div class="rc-card rc-auto-card">',
+			'  <div class="rc-section-label">Blöcke &amp; Züge (' + visibleTracks.length + ')</div>',
+			'  <div class="rc-auto-list">' + blockRowsHtml + '</div>',
+			'</div>',
+			'<div class="rc-card rc-auto-card">',
+			'  <div class="rc-section-label">Fahrstraßen (' + routes.length + ')</div>',
+			'  <div class="rc-auto-list">' + routeRowsHtml + '</div>',
+			'</div>',
+			desktopSetupHtml
+		].join('\n');
+
+		const startAll = container.querySelector('#rc-auto-start-all');
+		if (startAll) startAll.addEventListener('click', function () {
+			sendCmd('/?cmd=startall');
+			setTimeout(function () { fetchUiStatus(); }, 400);
+		});
+		const stopAll = container.querySelector('#rc-auto-stop-all');
+		if (stopAll) stopAll.addEventListener('click', function () {
+			sendCmd('/?cmd=stopall');
+			setTimeout(function () { fetchUiStatus(); }, 400);
+		});
+		const haltAll = container.querySelector('#rc-auto-halt-all');
+		if (haltAll) haltAll.addEventListener('click', function () {
+			sendCmd('/?cmd=stopallimmediately');
+			setTimeout(function () { fetchUiStatus(); }, 400);
+		});
+		container.querySelectorAll('[data-auto-track]').forEach(function (btn) {
+			btn.addEventListener('click', function () {
+				const tid = parseInt(btn.getAttribute('data-auto-track'), 10);
+				const run = btn.getAttribute('data-auto-run') === '1';
+				sendCmd('/?cmd=' + (run ? 'trackstartloco' : 'trackstoploco') + '&track=' + tid);
+				setTimeout(function () { fetchUiStatus(); }, 350);
+			});
+		});
+		container.querySelectorAll('[data-auto-block]').forEach(function (btn) {
+			btn.addEventListener('click', function () {
+				const tid = parseInt(btn.getAttribute('data-auto-block'), 10);
+				const blk = btn.getAttribute('data-auto-blocked') === '1';
+				sendCmd('/?cmd=trackblock&track=' + tid + '&blocked=' + (blk ? '1' : '0'));
+				setTimeout(function () { fetchUiStatus(); }, 350);
+			});
+		});
+		container.querySelectorAll('[data-auto-route]').forEach(function (btn) {
+			btn.addEventListener('click', function () {
+				const rid = parseInt(btn.getAttribute('data-auto-route'), 10);
+				const rel = btn.getAttribute('data-auto-rel') === '1';
+				sendCmd('/?cmd=' + (rel ? 'routerelease' : 'routeexecute') + '&route=' + rid);
+				setTimeout(function () { fetchUiStatus(); }, 350);
+			});
+		});
+		if (allowEdit) {
+			container.querySelectorAll('[data-auto-popup]').forEach(function (btn) {
+				btn.addEventListener('click', function () {
+					const cmd = btn.getAttribute('data-auto-popup');
+					if (cmd && typeof window.loadPopup === 'function') window.loadPopup('/?cmd=' + cmd);
+				});
+			});
 		}
 	}
 
@@ -4892,11 +5122,26 @@
 		if (el) el.textContent = msg;
 	}
 
+	function getControlCapabilities(controlId) {
+		const c = state.controls.find(function (ctrl) { return ctrl.id === controlId; }) || state.controls[0] || null;
+		return {
+			mfxRead: !!(c && c.mfxRead),
+			mfxWrite: !!(c && c.mfxWrite),
+			dccPomRead: !!(c && c.dccPomRead),
+			dccPomWrite: !!(c && c.dccPomWrite)
+		};
+	}
+
 	function sendCvRead(cvNum) {
 		const cid = getDefaultControlId(state.slots.left);
 		if (!cid) { setCvStatus(t('cvNoControl')); return; }
-		if (state.cv.mode !== 1) { setCvStatus(t('cvReadOnlyProg')); return; }
-		setCvStatus(t('cvReading') + ' ' + cvNum + '...');
+		const caps = getControlCapabilities(cid);
+		if (state.cv.mode === 2 && !caps.dccPomRead) {
+			setCvStatus('Auslesen blockiert: Zentrale unterstützt kein RailCom (PoM-Read).');
+			return;
+		}
+		if (state.cv.mode !== 1 && state.cv.mode !== 2) { setCvStatus(t('cvReadOnlyProg')); return; }
+		setCvStatus(t('cvReading') + ' ' + cvNum + (state.cv.mode === 2 ? (' (RailCom PoM #' + state.cv.address + ')') : '') + '...');
 		sendCmd('/?cmd=programread&control=' + cid + '&mode=' + state.cv.mode + '&address=' + state.cv.address + '&cv=' + cvNum);
 	}
 
@@ -5313,7 +5558,7 @@
 		const statusEl = document.getElementById('status');
 		const logText = statusEl ? statusEl.innerText : '';
 		const cvNames = t('cvNames');
-		const activeSub = state.moreTab || 'overview';
+		const activeSub = (!isDesktopOrTablet() && state.moreTab === 'mfxmap') ? 'cv' : (state.moreTab || 'overview');
 		const connectUrl = getConnectUrl();
 		const qrSvg = buildQrSvg(connectUrl);
 
@@ -5322,6 +5567,7 @@
 			'  <button type="button" class="rc-more-tab' + (activeSub === 'overview' ? ' active' : '') + '" data-moretab="overview">' + rcIcon('route') + '<span>' + escapeHtml(t('moreTabOverview')) + '</span></button>',
 			'  <button type="button" class="rc-more-tab' + (activeSub === 'settings' ? ' active' : '') + '" data-moretab="settings">' + rcIcon('gear') + '<span>' + escapeHtml(t('moreTabSettings')) + '</span></button>',
 			'  <button type="button" class="rc-more-tab' + (activeSub === 'cv' ? ' active' : '') + '" data-moretab="cv">' + rcIcon('wrench') + '<span>' + escapeHtml(t('moreTabCv')) + '</span></button>',
+			(isDesktopOrTablet() ? '  <button type="button" class="rc-more-tab' + (activeSub === 'mfxmap' ? ' active' : '') + '" data-moretab="mfxmap">' + rcIcon('loco') + '<span>Lok-Decoder</span></button>' : ''),
 			'  <button type="button" class="rc-more-tab' + (activeSub === 'log' ? ' active' : '') + '" data-moretab="log">' + rcIcon('alert') + '<span>' + escapeHtml(t('moreTabLog')) + '</span></button>',
 			'</div>'
 		].join('\n');
@@ -5562,43 +5808,391 @@
 				'  <div id="rc-log-box" class="rc-log-box rc-log-box-full"></div>',
 				'</div>'
 			].join('\n');
+		} else if (activeSub === 'mfxmap') {
+			const allSingleLocos = state.locos.filter(function (l) { return !l.isMultipleUnit; });
+			if (allSingleLocos.length > 0 && !allSingleLocos.some(function (l) { return l.id === state.mfxMap.locoId; })) {
+				const firstMfx = allSingleLocos.find(function (l) { return l.protocolName === 'mfx'; });
+				state.mfxMap.locoId = (firstMfx || allSingleLocos[0]).id;
+			}
+			const selLoco = allSingleLocos.find(function (l) { return l.id === state.mfxMap.locoId; }) || null;
+			const selProto = selLoco ? selLoco.protocolName : '';
+			const selCaps = getControlCapabilities(selLoco ? selLoco.controlId : getDefaultControlId(state.slots.left));
+			const selOpts = allSingleLocos.map(function (l) {
+				const dot = l.mfxOnline === 1 ? '🟢 ' : (l.mfxOnline === 0 ? '🔴 ' : '🟡 ');
+				return '<option value="' + l.id + '"' + (l.id === state.mfxMap.locoId ? ' selected' : '') + '>' + dot + escapeHtml(l.name) + ' (#' + l.address + ' · ' + escapeHtml(l.protocolName) + ')</option>';
+			}).join('');
+
+			if (selLoco && selProto === 'mfx') {
+				const cfg = state.mfxMap.data;
+				const mfxSymbolPresets = [
+					{ label: 'Aus / Kein Symbol', s1: 0, s2: 0 },
+					{ label: 'Licht (Stirn)', s1: 3, s2: 0 },
+					{ label: 'Spitzensignal (beide)', s1: 3, s2: 192 },
+					{ label: 'Führerstand 1', s1: 3, s2: 128 },
+					{ label: 'Führerstand 2', s1: 3, s2: 64 },
+					{ label: 'Schlusslicht (rot)', s1: 3, s2: 16 },
+					{ label: 'Schlusslicht hinten', s1: 3, s2: 32 },
+					{ label: 'Fernlicht vorn', s1: 35, s2: 0 },
+					{ label: 'Fernlicht hinten', s1: 35, s2: 64 },
+					{ label: 'Innenbeleuchtung', s1: 4, s2: 0 },
+					{ label: 'Innenlicht 1', s1: 4, s2: 1 },
+					{ label: 'Innenlicht 2', s1: 4, s2: 2 },
+					{ label: 'Feuerbüchse', s1: 5, s2: 9 },
+					{ label: 'Fahrgeräusch / Sound', s1: 8, s2: 0 },
+					{ label: 'Sound aus / Stumm', s1: 44, s2: 1 },
+					{ label: 'Rangiergang', s1: 10, s2: 0 },
+					{ label: 'ABV aus', s1: 11, s2: 0 },
+					{ label: 'Glocke', s1: 36, s2: 0 },
+					{ label: 'Horn', s1: 37, s2: 0 },
+					{ label: 'Horn (lang)', s1: 37, s2: 32 },
+					{ label: 'Horn (kurz)', s1: 37, s2: 16 },
+					{ label: 'Pfeife', s1: 38, s2: 0 },
+					{ label: 'Pfeife 2', s1: 7, s2: 8 },
+					{ label: 'Bremsenquietschen', s1: 7, s2: 1 },
+					{ label: 'Pantograph', s1: 34, s2: 0 },
+					{ label: 'Pantograph 1', s1: 34, s2: 128 },
+					{ label: 'Pantograph 2', s1: 34, s2: 64 },
+					{ label: 'Telex / Kupplung', s1: 32, s2: 0 },
+					{ label: 'Kupplung (Sound)', s1: 7, s2: 5 },
+					{ label: 'Schienenstoß', s1: 7, s2: 6 },
+					{ label: 'Pufferstoß', s1: 7, s2: 15 },
+					{ label: 'Dampf abblasen', s1: 7, s2: 19 },
+					{ label: 'Lüfter / Bremse', s1: 40, s2: 0 },
+					{ label: 'Bahnhofsansage', s1: 9, s2: 14 },
+					{ label: 'Ansage', s1: 9, s2: 1 },
+					{ label: 'Türen öffnen', s1: 39, s2: 0 },
+					{ label: 'Türen schließen', s1: 39, s2: 1 },
+					{ label: 'Rauchgenerator', s1: 33, s2: 0 }
+				];
+
+				let paramsHtml = '';
+				let mapTableHtml = '';
+				if (cfg && cfg.cached) {
+					const pCards = [];
+					if (cfg.accelBrakeCv > 0) {
+						pCards.push({ label: 'Anfahrverzögerung (ABV)', cv: cfg.accelBrakeCv, idx: 1, val: cfg.accel });
+						pCards.push({ label: 'Bremsverzögerung', cv: cfg.accelBrakeCv, idx: 2, val: cfg.brake });
+					}
+					if (cfg.trimCv > 0) {
+						pCards.push({ label: 'Mindestgeschwindigkeit (Vmin)', cv: cfg.trimCv, idx: 1, val: cfg.vmin });
+						pCards.push({ label: 'Höchstgeschwindigkeit (Vmax)', cv: cfg.trimCv, idx: 2, val: cfg.vmax });
+					}
+					if (cfg.volumeCv > 0) {
+						pCards.push({ label: 'Gesamtlautstärke', cv: cfg.volumeCv, idx: 1, val: cfg.volume });
+					}
+					if (pCards.length > 0) {
+						paramsHtml = '<div class="rc-card"><h2 class="rc-card-title">mfx-Decoder-Parameter (CV-Blöcke)</h2><div class="rc-mfxmap-params">'
+							+ pCards.map(function (p, pi) {
+								return '<div class="rc-mfxmap-param-row">'
+									+ '<div class="rc-mfxmap-param-head"><span class="rc-mfxmap-param-title">' + escapeHtml(p.label) + '</span><span class="rc-mfxmap-param-cv">CV ' + p.cv + '[' + p.idx + ']</span></div>'
+									+ '<div class="rc-mfxmap-param-ctrl">'
+									+ '<input type="number" class="rc-cv-input rc-mfxmap-param-input" id="rc-mfxp-val-' + pi + '" min="0" max="255" value="' + p.val + '">'
+									+ '<button type="button" class="rc-cv-btn write rc-mfxmap-write-btn" data-mfxp-write="' + pi + '" data-cv="' + p.cv + '" data-idx="' + p.idx + '">' + escapeHtml(t('cvWrite')) + '</button>'
+									+ '</div>'
+									+ '</div>';
+							}).join('')
+							+ '</div></div>';
+					}
+
+					const locoFuncs = (selLoco && selLoco.functions) ? selLoco.functions : [];
+					const iconNameMap = ICON_LABELS[state.lang] || ICON_LABELS.de || {};
+					const outView = state.mfxMap.outView || 'both';
+					const outBitLabels = ['LV', 'LH', 'A1', 'A2', 'A3', 'A4', 'A5', 'A6'];
+					const outBitTitles = ['Bit 0 (1): Licht vorn / Ausg. 1', 'Bit 1 (2): Licht hinten / Ausg. 2', 'Bit 2 (4): AUX 1 / Ausg. 3', 'Bit 3 (8): AUX 2 / Ausg. 4', 'Bit 4 (16): AUX 3 / Ausg. 5', 'Bit 5 (32): AUX 4 / Ausg. 6', 'Bit 6 (64): AUX 5 / Ausg. 7', 'Bit 7 (128): AUX 6 / Ausg. 8'];
+					const logBitLabels = ['B0', 'B1', 'S1', 'S2', 'S3', 'S4', 'S5', 'S6'];
+					const logBitTitles = ['Byte 2 Bit 0 (1): Intern / Rangiergang', 'Byte 2 Bit 1 (2): Intern / ABV aus', 'Byte 2 Bit 2 (4): Sound / Logik 1', 'Byte 2 Bit 3 (8): Sound / Logik 2', 'Byte 2 Bit 4 (16): Sound / Logik 3', 'Byte 2 Bit 5 (32): Sound / Logik 4', 'Byte 2 Bit 6 (64): Sound / Logik 5', 'Byte 2 Bit 7 (128): Sound / Logik 6'];
+					const sndBitLabels = ['S7', 'S8', 'S9', 'S10', 'S11', 'S12', 'S13', 'S14'];
+					const sndBitTitles = ['Byte 3 Bit 0 (1): Sound 7', 'Byte 3 Bit 1 (2): Sound 8', 'Byte 3 Bit 2 (4): Sound 9', 'Byte 3 Bit 3 (8): Sound 10', 'Byte 3 Bit 4 (16): Sound 11', 'Byte 3 Bit 5 (32): Sound 12', 'Byte 3 Bit 6 (64): Sound 13', 'Byte 3 Bit 7 (128): Sound 14'];
+					function renderByteBitsRow(fnNr, dirKey, byteIdx, dirLabel, cvNum, byteVal, labels, titles, extraCls) {
+						const v = Math.max(0, Math.min(255, parseInt(byteVal, 10) || 0));
+						const chips = labels.map(function (lbl, bit) {
+							const on = (v & (1 << bit)) !== 0;
+							return '<button type="button" class="rc-mfx-out-bit' + (extraCls ? (' ' + extraCls) : '') + (on ? ' active' : '') + '" data-mfxout-fn="' + fnNr + '" data-mfxout-dir="' + dirKey + '" data-mfxout-idx="' + byteIdx + '" data-mfxout-bit="' + bit + '" title="' + titles[bit] + '">' + lbl + '</button>';
+						}).join('');
+						return '<div class="rc-mfx-out-row">'
+							+ '<span class="rc-mfx-out-dir" title="CV ' + cvNum + '[' + byteIdx + ']">' + dirLabel + '</span>'
+							+ '<div class="rc-mfx-out-bits">' + chips + '</div>'
+							+ '<span class="rc-mfx-out-dec" id="rc-mfx-' + dirKey + byteIdx + 'dec-' + fnNr + '">' + v + '</span>'
+							+ '<input type="hidden" id="rc-mfx-' + dirKey + byteIdx + '-' + fnNr + '" value="' + v + '">'
+							+ '</div>';
+					}
+					const showPhys = (outView === 'phys' || outView === 'both');
+					const showSnd = (outView === 'sound' || outView === 'both');
+					const rows = (cfg.mappings || []).map(function (m) {
+						const presetMatch = mfxSymbolPresets.find(function (pr) { return pr.s1 === m.symbol1 && pr.s2 === m.symbol2; });
+						const decodedName = (m.icon && iconNameMap[m.icon])
+							? iconNameMap[m.icon]
+							: (m.symbol1 === 127 ? ('Sonder-Symbol #' + m.symbol2) : ('Decoder-Symbol (' + m.symbol1 + '/' + m.symbol2 + ')'));
+						const optsHtml = (presetMatch ? '' : ('<option value="' + m.symbol1 + ',' + m.symbol2 + '" selected>' + escapeHtml(decodedName) + '</option>'))
+							+ mfxSymbolPresets.map(function (pr) {
+								const sel = (pr.s1 === m.symbol1 && pr.s2 === m.symbol2) ? ' selected' : '';
+								return '<option value="' + pr.s1 + ',' + pr.s2 + '"' + sel + '>' + escapeHtml(pr.label) + '</option>';
+							}).join('');
+						const locoFn = locoFuncs.find(function (f) { return f.nr === m.nr; });
+						const fnSvg = (locoFn && locoFn.svg) ? ('<span class="rc-mfxmap-fn-ico">' + locoFn.svg + '</span>') : '';
+						const hasDirCv = (m.forwardCv > 0 || m.reverseCv > 0);
+						let outCell = '';
+						if (!hasDirCv) {
+							outCell = '<span class="rc-mfxmap-v2-tag">Block v' + (cfg.mappingVersion || 2) + ' (Symbol/Typ)</span>';
+						} else {
+							const parts = [];
+							if (showPhys) {
+								parts.push('<div class="rc-mfx-out-group">'
+									+ (m.forwardCv > 0 ? renderByteBitsRow(m.nr, 'fwd', 1, 'Vor', m.forwardCv, m.fwd1, outBitLabels, outBitTitles, '') : '')
+									+ (m.reverseCv > 0 ? renderByteBitsRow(m.nr, 'rev', 1, 'Rück', m.reverseCv, m.rev1, outBitLabels, outBitTitles, '') : '')
+									+ '</div>');
+							} else {
+								if (m.forwardCv > 0) parts.push('<input type="hidden" id="rc-mfx-fwd1-' + m.nr + '" value="' + (m.fwd1 || 0) + '">');
+								if (m.reverseCv > 0) parts.push('<input type="hidden" id="rc-mfx-rev1-' + m.nr + '" value="' + (m.rev1 || 0) + '">');
+							}
+							if (showSnd) {
+								parts.push('<div class="rc-mfx-out-group rc-mfx-snd-group">'
+									+ (m.forwardCv > 0 ? renderByteBitsRow(m.nr, 'fwd', 2, 'Vor L', m.forwardCv, m.fwd2, logBitLabels, logBitTitles, 'snd') : '')
+									+ (m.reverseCv > 0 ? renderByteBitsRow(m.nr, 'rev', 2, 'Rück L', m.reverseCv, m.rev2, logBitLabels, logBitTitles, 'snd') : '')
+									+ (m.forwardCv > 0 ? renderByteBitsRow(m.nr, 'fwd', 3, 'Vor S', m.forwardCv, m.fwd3, sndBitLabels, sndBitTitles, 'snd') : '')
+									+ (m.reverseCv > 0 ? renderByteBitsRow(m.nr, 'rev', 3, 'Rück S', m.reverseCv, m.rev3, sndBitLabels, sndBitTitles, 'snd') : '')
+									+ '</div>');
+							} else {
+								if (m.forwardCv > 0) {
+									parts.push('<input type="hidden" id="rc-mfx-fwd2-' + m.nr + '" value="' + (m.fwd2 || 0) + '">');
+									parts.push('<input type="hidden" id="rc-mfx-fwd3-' + m.nr + '" value="' + (m.fwd3 || 0) + '">');
+								}
+								if (m.reverseCv > 0) {
+									parts.push('<input type="hidden" id="rc-mfx-rev2-' + m.nr + '" value="' + (m.rev2 || 0) + '">');
+									parts.push('<input type="hidden" id="rc-mfx-rev3-' + m.nr + '" value="' + (m.rev3 || 0) + '">');
+								}
+							}
+							outCell = '<div class="rc-mfx-out-stack">' + parts.join('') + '</div>';
+						}
+						return '<tr>'
+							+ '<td class="rc-mfxmap-col-fn"><div class="rc-mfxmap-fn-wrap">' + fnSvg + '<div>F' + m.nr + '<div class="rc-mfxmap-col-cv">CV ' + m.symbolCv + '</div></div></div></td>'
+							+ '<td><select class="rc-select rc-mfx-sel" id="rc-mfx-type-' + m.nr + '"><option value="0"' + (!m.moment ? ' selected' : '') + '>Dauer</option><option value="1"' + (m.moment ? ' selected' : '') + '>Moment</option></select></td>'
+							+ '<td title="mfx Symbol-Bytes: Kategorie S1=' + m.symbol1 + ', Untertyp S2=' + m.symbol2 + '"><select class="rc-select rc-mfx-sel" id="rc-mfx-sym-' + m.nr + '">' + optsHtml + '</select></td>'
+							+ '<td>' + outCell + '</td>'
+							+ '<td class="rc-mfxmap-col-act"><button type="button" class="rc-cv-btn write rc-mfxmap-write-btn" data-mfxmap-save="' + m.nr + '">' + escapeHtml(t('cvWrite')) + '</button></td>'
+							+ '</tr>';
+					}).join('');
+
+					const outColTitle = outView === 'phys'
+						? 'Ausgänge (LV · LH · A1–A6)'
+						: (outView === 'sound' ? 'Sound & Logik (Byte 2 & Byte 3)' : 'Ausgänge (LV–A6) · Sound & Logik (B2 / B3)');
+					mapTableHtml = '<div class="rc-card">'
+						+ '<div class="rc-card-head-row">'
+						+ '  <h2 class="rc-card-title">mfx-Funktionsmapping (' + escapeHtml(cfg.name || ('#' + cfg.sid)) + ' · Block v' + (cfg.mappingVersion || 1) + ')</h2>'
+						+ '  <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">'
+						+ '    <div class="rc-cv-fmt-seg">'
+						+ '      <button type="button" class="rc-cv-fmt-btn' + (outView === 'phys' ? ' active' : '') + '" data-mfxoutview="phys">Ausgänge</button>'
+						+ '      <button type="button" class="rc-cv-fmt-btn' + (outView === 'sound' ? ' active' : '') + '" data-mfxoutview="sound">Sound / Logik</button>'
+						+ '      <button type="button" class="rc-cv-fmt-btn' + (outView === 'both' ? ' active' : '') + '" data-mfxoutview="both">Beide</button>'
+						+ '    </div>'
+						+ '    <span style="font-size:12px;color:var(--rc-text-muted);font-variant-numeric:tabular-nums;">Hersteller-ID: ' + cfg.manufacturer + ' · Produkt: ' + cfg.product + '</span>'
+						+ '  </div>'
+						+ '</div>'
+						+ '<div class="rc-mfxmap-table-wrap"><table class="rc-mfxmap-table"><colgroup><col style="width:98px;"><col style="width:112px;"><col style="width:210px;"><col><col style="width:102px;"></colgroup><thead><tr><th>Taste</th><th>Schaltart</th><th>Symbol</th><th>' + outColTitle + '</th><th style="text-align:right;">Aktion</th></tr></thead><tbody>' + rows + '</tbody></table></div>'
+						+ '</div>';
+				}
+
+				bodyHtml = [
+					'<div class="rc-card">',
+					'  <div class="rc-card-head-row">',
+					'    <h2 class="rc-card-title">Lok-Decoder &amp; Funktionsmapping (Desktop)</h2>',
+					'    <span class="rc-prog-badge safe">&#10003; 100 % Lokspezifisch (mfx SID #' + selLoco.address + ')</span>',
+					'  </div>',
+					'  <div style="display:flex;gap:8px;align-items:center;margin-bottom:10px;">',
+					'    <select id="rc-mfxmap-loco" class="rc-select" style="flex:1;">' + selOpts + '</select>',
+					'    <button type="button" id="rc-mfxmap-read" class="rc-btn-primary" style="width:auto;white-space:nowrap;">' + rcIcon('search') + ' Aus Decoder lesen</button>',
+					'  </div>',
+					(cfg && cfg.reading && cfg.progress >= 0
+						? '  <div class="rc-mfx-progress" style="margin-bottom:8px;"><div class="rc-mfx-progress-fill" style="width:' + Math.max(0, Math.min(100, cfg.progress)) + '%;"></div></div>'
+						: ''),
+					'  <div id="rc-mfxmap-status" class="rc-cv-status">' + escapeHtml(state.mfxMap.status || (cfg && cfg.status) || 'Klicke auf „Aus Decoder lesen“, um Parameter & Funktionsmapping sicher über mfx auszulesen.') + '</div>',
+					'</div>',
+					paramsHtml,
+					mapTableHtml
+				].join('\n');
+			} else if (selLoco && selProto === 'DCC') {
+				if (state.dccDec.locoId !== selLoco.id) {
+					state.dccDec = { locoId: selLoco.id, values: {}, status: '', reading: false };
+				}
+				const dv = state.dccDec.values || {};
+				const mfrId = dv[8];
+				const mfrNames = { 131: 'Märklin', 145: 'Zimo', 151: 'ESU', 99: 'Lenz', 141: 'Uhlenbrock', 162: 'Piko', 97: 'Doehler & Haass', 157: 'Kühn' };
+				const mfrLabel = (mfrId !== undefined) ? ((mfrNames[mfrId] || ('Hersteller #' + mfrId)) + (dv[7] !== undefined ? (' · Ver. ' + dv[7]) : '')) : '';
+				const volCv = (mfrId === 145) ? 266 : 63;
+				const dccParams = [
+					{ label: 'Anfahrverzögerung (ABV)', cv: 3 },
+					{ label: 'Bremsverzögerung', cv: 4 },
+					{ label: 'Mindestgeschwindigkeit (Vmin)', cv: 2 },
+					{ label: 'Mittengeschwindigkeit (Vmid)', cv: 6 },
+					{ label: 'Höchstgeschwindigkeit (Vmax)', cv: 5 },
+					{ label: 'Gesamtlautstärke' + (mfrId === 145 ? ' (Zimo)' : ''), cv: volCv }
+				];
+				const cv29Val = (dv[29] !== undefined) ? dv[29] : 14;
+				const canReadDcc = selCaps.dccPomRead;
+				const canWriteDcc = selCaps.dccPomWrite;
+				bodyHtml = [
+					'<div class="rc-card">',
+					'  <div class="rc-card-head-row">',
+					'    <h2 class="rc-card-title">Lok-Decoder (DCC PoM · Desktop)</h2>',
+					'    <span class="rc-prog-badge safe">&#10003; 100 % Lokspezifisch (DCC #' + selLoco.address + ' · Adress-CVs gesperrt)</span>',
+					'  </div>',
+					'  <div style="display:flex;gap:8px;align-items:center;margin-bottom:10px;">',
+					'    <select id="rc-mfxmap-loco" class="rc-select" style="flex:1;">' + selOpts + '</select>',
+					'    <button type="button" id="rc-dccdec-read" class="rc-btn-primary" style="width:auto;white-space:nowrap;"' + (canReadDcc ? '' : ' disabled') + '>' + rcIcon('search') + ' Aus Decoder lesen (RailCom)</button>',
+					'  </div>',
+					(!canReadDcc
+						? '  <div class="rc-prog-alert warn" style="margin-bottom:8px;"><strong>&#128274; Auslesen blockiert:</strong> Deine Zentrale unterstützt kein <strong>RailCom (PoM-Read)</strong>. Ein Wechsel auf das Programmiergleis ist hier gesperrt, damit keine anderen Loks beeinflusst werden. <strong>Lokspezifisches Schreiben (PoM)</strong> für Lok #' + selLoco.address + ' ist sicher verfügbar.</div>'
+						: ''),
+					(!canWriteDcc
+						? '  <div class="rc-prog-alert danger" style="margin-bottom:8px;"><strong>&#9940; Schreiben blockiert:</strong> Zentrale unterstützt kein lokspezifisches DCC PoM-Schreiben.</div>'
+						: ''),
+					'  <div id="rc-dccdec-status" class="rc-cv-status">' + escapeHtml(state.dccDec.status || (mfrLabel ? ('Erkannt: ' + mfrLabel) : ('Bereit für lokspezifisches DCC PoM an Adresse #' + selLoco.address + ' (Adress-CVs sind geschützt).'))) + '</div>',
+					'</div>',
+					'<div class="rc-card">',
+					'  <div class="rc-card-head-row"><h2 class="rc-card-title">DCC-Fahreigenschaften (PoM · Adresse #' + selLoco.address + ')</h2>' + (mfrLabel ? ('<span style="font-size:12px;color:var(--rc-text-muted);">' + escapeHtml(mfrLabel) + '</span>') : '') + '</div>',
+					'  <div class="rc-mfxmap-params">',
+					dccParams.map(function (p) {
+						const curV = (dv[p.cv] !== undefined) ? String(dv[p.cv]) : '';
+						return '<div class="rc-mfxmap-param-row">'
+							+ '<div class="rc-mfxmap-param-head"><span class="rc-mfxmap-param-title">' + escapeHtml(p.label) + '</span><span class="rc-mfxmap-param-cv">CV ' + p.cv + '</span></div>'
+							+ '<div class="rc-mfxmap-param-ctrl">'
+							+ '<input type="number" class="rc-cv-input rc-mfxmap-param-input" id="rc-dccp-val-' + p.cv + '" min="0" max="255" placeholder="—" value="' + curV + '"' + (canWriteDcc ? '' : ' disabled') + '>'
+							+ '<button type="button" class="rc-cv-btn write rc-mfxmap-write-btn" data-dccp-write="' + p.cv + '"' + (canWriteDcc ? '' : ' disabled') + '>' + escapeHtml(t('cvWrite')) + '</button>'
+							+ '</div>'
+							+ '</div>';
+					}).join(''),
+					'  </div>',
+					'</div>',
+					'<div class="rc-card">',
+					'  <div class="rc-card-head-row"><h2 class="rc-card-title">Konfiguration (CV 29 · Adress-Bit geschützt)</h2><span class="rc-mfxmap-param-cv">Aktuell: ' + (dv[29] !== undefined ? ('DEC ' + dv[29] + ' · 0x' + dv[29].toString(16).toUpperCase().padStart(2, '0')) : 'nicht gelesen') + '</span></div>',
+					'  <div class="rc-dcc-cv29-grid">',
+					'    <label class="rc-dcc-cv29-opt"><input type="checkbox" id="rc-dcc-cv29-b0"' + ((cv29Val & 1) ? ' checked' : '') + '><span>Bit 0: Fahrtrichtung invers</span></label>',
+					'    <label class="rc-dcc-cv29-opt"><input type="checkbox" id="rc-dcc-cv29-b1"' + ((cv29Val & 2) ? ' checked' : '') + '><span>Bit 1: 28 / 128 Fahrstufen</span></label>',
+					'    <label class="rc-dcc-cv29-opt"><input type="checkbox" id="rc-dcc-cv29-b2"' + ((cv29Val & 4) ? ' checked' : '') + '><span>Bit 2: Analogbetrieb erlauben</span></label>',
+					'    <label class="rc-dcc-cv29-opt"><input type="checkbox" id="rc-dcc-cv29-b3"' + ((cv29Val & 8) ? ' checked' : '') + '><span>Bit 3: RailCom aktivieren</span></label>',
+					'  </div>',
+					'  <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:10px;">',
+					'    <span style="font-size:11px;color:var(--rc-text-muted);">&#128274; Bit 5 (kurze/lange Adresse) wird automatisch beibehalten und nie verändert.</span>',
+					'    <button type="button" id="rc-dcc-cv29-write" class="rc-cv-btn write rc-mfxmap-write-btn"' + (canWriteDcc ? '' : ' disabled') + '>CV 29 schreiben</button>',
+					'  </div>',
+					'</div>'
+				].join('\n');
+			} else {
+				bodyHtml = [
+					'<div class="rc-card">',
+					'  <div class="rc-card-head-row">',
+					'    <h2 class="rc-card-title">Lok-Decoder (Desktop)</h2>',
+					'    <span class="rc-prog-alert danger" style="margin:0;padding:4px 10px;font-size:11px;">&#9940; Nicht lokspezifisch – blockiert</span>',
+					'  </div>',
+					(allSingleLocos.length === 0
+						? '<div style="color:var(--rc-text-muted);font-size:13px;">Keine Loks in RailControl angelegt.</div>'
+						: [
+							'  <div style="display:flex;gap:8px;align-items:center;margin-bottom:10px;">',
+							'    <select id="rc-mfxmap-loco" class="rc-select" style="flex:1;">' + selOpts + '</select>',
+							'  </div>',
+							'  <div class="rc-prog-alert danger"><strong>&#9940; Lesen &amp; Schreiben blockiert:</strong> Das Protokoll <strong>' + escapeHtml(selProto || 'MM') + '</strong> unterstützt kein 100 % lokspezifisches Programmieren auf dem Hauptgleis. Um nicht versehentlich andere Loks auf der Anlage umzuprogrammieren, ist diese Lok hier gesperrt.</div>'
+						].join('\n')),
+					'</div>'
+				].join('\n');
+			}
 		} else {
+			const onlineLocos = state.locos.filter(function (l) { return !l.isMultipleUnit && l.mfxOnline === 1; });
+			const isBroadcastMode = (state.cv.mode === 1 || state.cv.mode === 4);
+			const progTooMany = isBroadcastMode && onlineLocos.length > 1;
+			const progNeedsConfirm = isBroadcastMode && !progTooMany && !state.cv.singleLocoConfirmed;
+			const progBlocked = progTooMany || progNeedsConfirm;
+			const cvCaps = getControlCapabilities(getDefaultControlId(state.slots.left));
+			const pomReadBlocked = (state.cv.mode === 2 && !cvCaps.dccPomRead);
+			const pomWriteBlocked = (state.cv.mode === 2 && !cvCaps.dccPomWrite);
+			let safetyBannerHtml = '';
+			if (progTooMany) {
+				const names = onlineLocos.map(function (l) { return l.name; }).join(', ');
+				safetyBannerHtml = '<div class="rc-prog-alert danger"><strong>&#9940; Programmiergleis komplett gesperrt:</strong> Es sind aktuell <strong>' + onlineLocos.length + ' Loks</strong> auf dem Gleis erkannt (' + escapeHtml(names) + '). Lesen &amp; Schreiben sind blockiert! Bitte andere Loks vom Gleis nehmen oder <strong>PoM (Hauptgleis)</strong> / <strong>Lok-Decoder</strong> nutzen.</div>';
+			} else if (isBroadcastMode) {
+				safetyBannerHtml = '<div class="rc-prog-alert warn">'
+					+ '<div><strong>&#128274; Programmiergleis (nicht lokspezifisch):</strong> Änderungen betreffen <strong>alle</strong> Loks auf dem Gleis! Lesen &amp; Schreiben bleiben gesperrt, bis bestätigt ist:</div>'
+					+ '<label class="rc-prog-confirm"><input type="checkbox" id="rc-cv-single-confirm"' + (state.cv.singleLocoConfirmed ? ' checked' : '') + '><span>Ich bestätige: Es steht wirklich <strong>NUR EINE Lok</strong> auf dem Gleis.</span></label>'
+					+ '</div>';
+			} else {
+				safetyBannerHtml = '<div class="rc-prog-alert safe"><strong>&#10003; 100 % Lokspezifisch (PoM Hauptgleis):</strong> Nur Lok #' + state.cv.address + ' wird angesprochen – andere Loks bleiben unberührt.'
+					+ (pomReadBlocked ? ' <span style="color:#fde68a;">(Auslesen gesperrt: Zentrale ohne RailCom)</span>' : ' (RailCom-Lesen aktiv)')
+					+ '</div>';
+			}
+
+			const cvFmt = state.cv.format || 'dec';
+			function fmtCvVal(v) {
+				if (v === undefined || v === null || v === '') return '';
+				const n = Math.max(0, Math.min(255, parseInt(v, 10) || 0));
+				if (cvFmt === 'hex') return n.toString(16).toUpperCase().padStart(2, '0');
+				return String(n);
+			}
+			const curManVal = Math.max(0, Math.min(255, parseInt(state.cv.manualVal, 10) || 0));
+			const curHexStr = '0x' + curManVal.toString(16).toUpperCase().padStart(2, '0');
+			const bitsGridHtml = '<div class="rc-cv-bits-grid">'
+				+ [7, 6, 5, 4, 3, 2, 1, 0].map(function (bit) {
+					const mask = 1 << bit;
+					const isOn = (curManVal & mask) !== 0;
+					return '<button type="button" class="rc-cv-bit-btn' + (isOn ? ' active' : '') + '" data-cvbit="' + bit + '"' + (progBlocked ? ' disabled' : '') + '>'
+						+ '<span class="rc-cv-bit-nr">B' + bit + '</span>'
+						+ '<span class="rc-cv-bit-val">' + (isOn ? '1' : '0') + '</span>'
+						+ '<span class="rc-cv-bit-w">' + mask + '</span>'
+						+ '</button>';
+				}).join('')
+				+ '</div>';
+
 			bodyHtml = [
-				'<div class="rc-card">',
+				'<div class="rc-card rc-cv-window">',
 				'  <div class="rc-card-head-row">',
 				'    <h2 class="rc-card-title">' + escapeHtml(t('cvTitle')) + '</h2>',
-				'    <button type="button" class="rc-cv-btn" data-popup="program">' + escapeHtml(t('btnNativeProg')) + '</button>',
+				'    <div style="display:flex;align-items:center;gap:8px;">',
+				'      <div class="rc-cv-fmt-seg">',
+				'        <button type="button" class="rc-cv-fmt-btn' + (cvFmt === 'dec' ? ' active' : '') + '" data-cvfmt="dec">DEC</button>',
+				'        <button type="button" class="rc-cv-fmt-btn' + (cvFmt === 'hex' ? ' active' : '') + '" data-cvfmt="hex">HEX</button>',
+				'        <button type="button" class="rc-cv-fmt-btn' + (cvFmt === 'bits' ? ' active' : '') + '" data-cvfmt="bits">BITS</button>',
+				'      </div>',
+				'      <button type="button" class="rc-cv-btn" data-popup="program">' + escapeHtml(t('btnNativeProg')) + '</button>',
+				'    </div>',
 				'  </div>',
-				'  <div class="rc-section-label">' + escapeHtml(t('cvModeLabel')) + '</div>',
 				'  <div class="rc-proto-grid">',
 				'    <button type="button" class="rc-proto-btn' + (state.cv.mode === 1 ? ' active' : '') + '" data-cvmode="1">' + escapeHtml(t('cvModeDcc')) + '</button>',
 				'    <button type="button" class="rc-proto-btn' + (state.cv.mode === 2 ? ' active' : '') + '" data-cvmode="2">' + escapeHtml(t('cvModePom')) + '</button>',
 				'    <button type="button" class="rc-proto-btn' + (state.cv.mode === 4 ? ' active' : '') + '" data-cvmode="4">' + escapeHtml(t('cvModeMm')) + '</button>',
 				'  </div>',
-				(state.cv.mode === 2
-					? '  <div style="margin-bottom:12px;"><div class="rc-section-label">' + escapeHtml(t('cvPomAddr')) + '</div><input type="number" id="rc-cv-pom-addr" class="rc-input" inputmode="numeric" min="1" max="10239" value="' + state.cv.address + '"></div>'
-					: ''),
-				'  <div class="rc-section-label">' + escapeHtml(t('cvQuickLabel')) + '</div>',
-				'  <div id="rc-cv-quick-list">' + STANDARD_CVS.map(function (item) {
-					const v = (state.cv.values[item.cv] !== undefined) ? state.cv.values[item.cv] : '';
-					const canRead = state.cv.mode === 1;
-					return '<div class="rc-cv-row">'
-						+ '<div class="rc-cv-info"><div class="rc-cv-num">CV ' + item.cv + '</div><div class="rc-cv-desc">' + escapeHtml(cvNames[item.cv] || '') + '</div></div>'
-						+ '<input type="number" class="rc-cv-input" id="rc-cv-val-' + item.cv + '" inputmode="numeric" min="' + item.min + '" max="' + item.max + '" placeholder="—" value="' + v + '">'
+				'  ' + safetyBannerHtml,
+				'  <div class="rc-cv-split">',
+				'    <div class="rc-cv-col">',
+				'      <div class="rc-section-label">' + escapeHtml(t('cvQuickLabel')) + '</div>',
+				'      <div id="rc-cv-quick-list">' + STANDARD_CVS.map(function (item) {
+					const rawV = state.cv.values[item.cv];
+					const dispV = fmtCvVal(rawV);
+					const canRead = ((state.cv.mode === 1 && !progBlocked) || (state.cv.mode === 2 && !pomReadBlocked));
+					const canWrite = (!progBlocked && !pomWriteBlocked);
+					return '<div class="rc-cv-row rc-cv-row-compact">'
+						+ '<button type="button" class="rc-cv-info rc-cv-pick" data-cv-pick="' + item.cv + '" title="In Editor übernehmen"><div class="rc-cv-num">CV ' + item.cv + '</div><div class="rc-cv-desc">' + escapeHtml(cvNames[item.cv] || '') + '</div></button>'
+						+ '<input type="' + (cvFmt === 'hex' ? 'text' : 'number') + '" class="rc-cv-input" id="rc-cv-val-' + item.cv + '" placeholder="—" value="' + dispV + '"' + (canWrite ? '' : ' disabled') + '>'
 						+ '<button type="button" class="rc-cv-btn" data-cv-read="' + item.cv + '"' + (canRead ? '' : ' disabled') + '>' + escapeHtml(t('cvRead')) + '</button>'
-						+ '<button type="button" class="rc-cv-btn write" data-cv-write="' + item.cv + '">' + escapeHtml(t('cvWrite')) + '</button>'
+						+ '<button type="button" class="rc-cv-btn write" data-cv-write="' + item.cv + '"' + (canWrite ? '' : ' disabled') + '>' + escapeHtml(t('cvWrite')) + '</button>'
 						+ '</div>';
 				}).join('') + '</div>',
-				'  <div class="rc-section-label" style="margin-top:14px;">' + escapeHtml(t('cvManualLabel')) + '</div>',
-				'  <div class="rc-cv-manual-grid">',
-				'    <div><div class="rc-cv-desc" style="margin-bottom:4px;">' + escapeHtml(t('cvNumber')) + '</div><input type="number" id="rc-cv-manual-num" class="rc-input" inputmode="numeric" min="1" max="1024" value="' + state.cv.manualCv + '"></div>',
-				'    <div><div class="rc-cv-desc" style="margin-bottom:4px;">' + escapeHtml(t('cvValue')) + '</div><input type="number" id="rc-cv-manual-val" class="rc-input" inputmode="numeric" min="0" max="255" value="' + state.cv.manualVal + '"></div>',
+				'    </div>',
+				'    <div class="rc-cv-col">',
+				(state.cv.mode === 2
+					? '      <div style="margin-bottom:8px;"><div class="rc-section-label">' + escapeHtml(t('cvPomAddr')) + '</div><input type="number" id="rc-cv-pom-addr" class="rc-input" inputmode="numeric" min="1" max="10239" value="' + state.cv.address + '"></div>'
+					: ''),
+				'      <div class="rc-section-label">' + escapeHtml(t('cvManualLabel')) + ' <span style="color:#38bdf8;font-weight:700;margin-left:6px;">DEC ' + curManVal + ' · ' + curHexStr + '</span></div>',
+				'      <div class="rc-cv-manual-grid">',
+				'        <div><div class="rc-cv-desc" style="margin-bottom:4px;">' + escapeHtml(t('cvNumber')) + '</div><input type="number" id="rc-cv-manual-num" class="rc-input" inputmode="numeric" min="1" max="1024" value="' + state.cv.manualCv + '"' + (progBlocked ? ' disabled' : '') + '></div>',
+				'        <div><div class="rc-cv-desc" style="margin-bottom:4px;">' + (cvFmt === 'hex' ? 'Wert (Hex 00–FF)' : escapeHtml(t('cvValue'))) + '</div><input type="' + (cvFmt === 'hex' ? 'text' : 'number') + '" id="rc-cv-manual-val" class="rc-input" value="' + fmtCvVal(curManVal) + '"' + (progBlocked ? ' disabled' : '') + '></div>',
+				'      </div>',
+				'      <div class="rc-section-label" style="margin-top:8px;">Bits (Bit 7 = 128 … Bit 0 = 1)</div>',
+				'      ' + bitsGridHtml,
+				'      <div class="rc-dir-grid" style="margin-top:10px;margin-bottom:6px;">',
+				'        <button type="button" id="rc-cv-manual-read" class="rc-btn-secondary" style="text-align:center;"' + (((state.cv.mode === 1 && !progBlocked) || (state.cv.mode === 2 && !pomReadBlocked)) ? '' : ' disabled') + '>' + escapeHtml(t('cvReadBtn')) + '</button>',
+				'        <button type="button" id="rc-cv-manual-write" class="rc-btn-primary"' + ((!progBlocked && !pomWriteBlocked) ? '' : ' disabled') + '>' + escapeHtml(t('cvWriteBtn')) + '</button>',
+				'      </div>',
+				'      <div id="rc-cv-status" class="rc-cv-status">' + escapeHtml(state.cv.status || t('cvReady')) + '</div>',
+				'    </div>',
 				'  </div>',
-				'  <div class="rc-dir-grid" style="margin-bottom:4px;">',
-				'    <button type="button" id="rc-cv-manual-read" class="rc-btn-secondary" style="text-align:center;"' + (state.cv.mode === 1 ? '' : ' disabled') + '>' + escapeHtml(t('cvReadBtn')) + '</button>',
-				'    <button type="button" id="rc-cv-manual-write" class="rc-btn-primary">' + escapeHtml(t('cvWriteBtn')) + '</button>',
-				'  </div>',
-				'  <div id="rc-cv-status" class="rc-cv-status">' + escapeHtml(state.cv.status || t('cvReady')) + '</div>',
 				'</div>'
 			].join('\n');
 		}
@@ -5612,7 +6206,299 @@
 		panel.querySelectorAll('[data-moretab]').forEach(function (btn) {
 			btn.addEventListener('click', function () {
 				state.moreTab = btn.getAttribute('data-moretab') || 'overview';
+				if (state.moreTab === 'mfxmap' && state.mfxMap.locoId > 0) {
+					fetchMfxConfig(state.mfxMap.locoId, false);
+				}
 				renderMorePane();
+			});
+		});
+
+		function parseJsonFromHtml(text) {
+			const s = text.indexOf('{');
+			const e = text.lastIndexOf('}');
+			if (s === -1 || e === -1 || e < s) return null;
+			try { return JSON.parse(text.slice(s, e + 1)); } catch (err) { return null; }
+		}
+
+		function fetchMfxConfig(locoId, keepPolling) {
+			if (!locoId) return;
+			fetch('/?cmd=mfxconfigget&loco=' + locoId, { cache: 'no-store' })
+				.then(function (r) { return r.text(); })
+				.then(function (text) {
+					const data = parseJsonFromHtml(text);
+					if (!data || !data.ok) return;
+					state.mfxMap.data = data;
+					if (data.status) state.mfxMap.status = data.status;
+					if (state.moreTab === 'mfxmap') renderMorePane();
+					if ((keepPolling || data.reading) && state.moreTab === 'mfxmap') {
+						if (state.mfxMap.pollTimer) clearTimeout(state.mfxMap.pollTimer);
+						state.mfxMap.pollTimer = setTimeout(function () { fetchMfxConfig(locoId, data.reading); }, 1000);
+					}
+				})
+				.catch(function () {});
+		}
+
+		function writeMfxCvValue(locoId, cvNum, cvIdx, val) {
+			return fetch('/?cmd=mfxconfigwrite&loco=' + locoId + '&cv=' + cvNum + '&index=' + cvIdx + '&value=' + val, { cache: 'no-store' })
+				.then(function (r) { return r.text(); })
+				.then(function (text) { return parseJsonFromHtml(text); });
+		}
+
+		const mfxMapLocoSel = document.getElementById('rc-mfxmap-loco');
+		if (mfxMapLocoSel) {
+			mfxMapLocoSel.addEventListener('change', function () {
+				state.mfxMap.locoId = parseInt(mfxMapLocoSel.value, 10) || 0;
+				state.mfxMap.data = null;
+				state.mfxMap.status = '';
+				const chosen = state.locos.find(function (l) { return !l.isMultipleUnit && l.id === state.mfxMap.locoId; });
+				if (chosen && chosen.protocolName === 'mfx') {
+					fetchMfxConfig(state.mfxMap.locoId, false);
+				} else if (chosen && chosen.protocolName === 'DCC') {
+					state.dccDec = { locoId: chosen.id, values: {}, status: '', reading: false };
+				}
+				renderMorePane();
+			});
+		}
+
+		const dccDecReadBtn = document.getElementById('rc-dccdec-read');
+		if (dccDecReadBtn) {
+			dccDecReadBtn.addEventListener('click', function () {
+				const l = state.locos.find(function (x) { return !x.isMultipleUnit && x.id === state.mfxMap.locoId; });
+				if (!l || l.protocolName !== 'DCC') return;
+				const cid = l.controlId || getDefaultControlId(state.slots.left);
+				if (!cid || !getControlCapabilities(cid).dccPomRead) return;
+				const cvsToRead = [8, 7, 2, 3, 4, 5, 6, 29, 63];
+				state.dccDec.reading = true;
+				state.dccDec.status = 'Lese DCC-Decoder #' + l.address + ' per RailCom (PoM)…';
+				const stEl = document.getElementById('rc-dccdec-status');
+				if (stEl) stEl.textContent = state.dccDec.status;
+				cvsToRead.forEach(function (cvNum, idx) {
+					setTimeout(function () {
+						sendCmd('/?cmd=programread&control=' + cid + '&mode=2&address=' + l.address + '&cv=' + cvNum);
+						if (idx === cvsToRead.length - 1) {
+							setTimeout(function () {
+								state.dccDec.reading = false;
+								state.dccDec.status = 'RailCom-Auslesen für DCC #' + l.address + ' abgeschlossen.';
+								if (state.moreTab === 'mfxmap') renderMorePane();
+							}, 800);
+						}
+					}, idx * 320);
+				});
+			});
+		}
+
+		function showWriteToast(msg, isErr) {
+			let toast = document.getElementById('rc-toast');
+			if (!toast) {
+				toast = document.createElement('div');
+				toast.id = 'rc-toast';
+				toast.className = 'rc-toast';
+				document.body.appendChild(toast);
+			}
+			toast.textContent = msg;
+			toast.classList.toggle('err', !!isErr);
+			toast.classList.add('show');
+			if (toast._timer) clearTimeout(toast._timer);
+			toast._timer = setTimeout(function () { toast.classList.remove('show'); }, 2600);
+		}
+
+		function markWriteBtn(btn, rowEl, ok, toastMsg) {
+			if (btn) {
+				if (!btn._origText) btn._origText = btn.textContent;
+				btn.disabled = false;
+				btn.classList.remove('rc-write-btn-ok', 'rc-write-btn-err');
+				btn.classList.add(ok ? 'rc-write-btn-ok' : 'rc-write-btn-err');
+				btn.textContent = ok ? '✓ Gespeichert' : 'Fehler';
+				if (btn._resetTimer) clearTimeout(btn._resetTimer);
+				btn._resetTimer = setTimeout(function () {
+					btn.classList.remove('rc-write-btn-ok', 'rc-write-btn-err');
+					btn.textContent = btn._origText || t('cvWrite');
+				}, 2400);
+			}
+			if (rowEl && ok) {
+				rowEl.classList.add('rc-write-row-ok');
+				setTimeout(function () { rowEl.classList.remove('rc-write-row-ok'); }, 1800);
+			}
+			if (toastMsg) showWriteToast(toastMsg, !ok);
+		}
+
+		panel.querySelectorAll('[data-dccp-write]').forEach(function (btn) {
+			btn.addEventListener('click', function () {
+				const cvNum = parseInt(btn.getAttribute('data-dccp-write'), 10);
+				const l = state.locos.find(function (x) { return !x.isMultipleUnit && x.id === state.mfxMap.locoId; });
+				if (!l || l.protocolName !== 'DCC') return;
+				const cid = l.controlId || getDefaultControlId(state.slots.left);
+				if (!cid || !getControlCapabilities(cid).dccPomWrite) return;
+				const inp = document.getElementById('rc-dccp-val-' + cvNum);
+				if (!inp || inp.value === '') return;
+				const val = Math.max(0, Math.min(255, parseInt(inp.value, 10) || 0));
+				inp.value = String(val);
+				state.dccDec.values[cvNum] = val;
+				state.dccDec.status = '✓ CV ' + cvNum + ' = ' + val + ' per DCC PoM an Lok #' + l.address + ' gesendet.';
+				const stEl = document.getElementById('rc-dccdec-status');
+				if (stEl) stEl.textContent = state.dccDec.status;
+				sendCmd('/?cmd=programwrite&control=' + cid + '&mode=2&address=' + l.address + '&cv=' + cvNum + '&value=' + val);
+				markWriteBtn(btn, btn.closest('.rc-mfxmap-param-row'), true, '✓ CV ' + cvNum + ' = ' + val + ' geschrieben (DCC #' + l.address + ')');
+			});
+		});
+
+		const dccCv29Btn = document.getElementById('rc-dcc-cv29-write');
+		if (dccCv29Btn) {
+			dccCv29Btn.addEventListener('click', function () {
+				const l = state.locos.find(function (x) { return !x.isMultipleUnit && x.id === state.mfxMap.locoId; });
+				if (!l || l.protocolName !== 'DCC') return;
+				const cid = l.controlId || getDefaultControlId(state.slots.left);
+				if (!cid || !getControlCapabilities(cid).dccPomWrite) return;
+				const prev = (state.dccDec.values[29] !== undefined) ? state.dccDec.values[29] : (l.address > 127 ? 32 : 0);
+				let next = prev & ~0x0F;
+				if (document.getElementById('rc-dcc-cv29-b0') && document.getElementById('rc-dcc-cv29-b0').checked) next |= 1;
+				if (document.getElementById('rc-dcc-cv29-b1') && document.getElementById('rc-dcc-cv29-b1').checked) next |= 2;
+				if (document.getElementById('rc-dcc-cv29-b2') && document.getElementById('rc-dcc-cv29-b2').checked) next |= 4;
+				if (document.getElementById('rc-dcc-cv29-b3') && document.getElementById('rc-dcc-cv29-b3').checked) next |= 8;
+				state.dccDec.values[29] = next;
+				state.dccDec.status = '✓ CV 29 = ' + next + ' (0x' + next.toString(16).toUpperCase().padStart(2, '0') + ') per PoM an Lok #' + l.address + ' gesendet (Adress-Bit geschützt).';
+				const stEl = document.getElementById('rc-dccdec-status');
+				if (stEl) stEl.textContent = state.dccDec.status;
+				sendCmd('/?cmd=programwrite&control=' + cid + '&mode=2&address=' + l.address + '&cv=29&value=' + next);
+				markWriteBtn(dccCv29Btn, null, true, '✓ CV 29 = ' + next + ' geschrieben (DCC #' + l.address + ')');
+			});
+		}
+
+		const mfxMapReadBtn = document.getElementById('rc-mfxmap-read');
+		if (mfxMapReadBtn) {
+			mfxMapReadBtn.addEventListener('click', function () {
+				const lid = state.mfxMap.locoId;
+				if (!lid) return;
+				state.mfxMap.status = 'Lese mfx-Decoder aus…';
+				renderMorePane();
+				fetch('/?cmd=mfxconfigread&loco=' + lid, { cache: 'no-store' })
+					.then(function (r) { return r.text(); })
+					.then(function (text) {
+						const res = parseJsonFromHtml(text);
+						if (!res || !res.ok) {
+							state.mfxMap.status = 'Fehler: ' + ((res && res.error) || 'Gleisspannung eingeschaltet?');
+							renderMorePane();
+							return;
+						}
+						setTimeout(function () { fetchMfxConfig(lid, true); }, 1200);
+					})
+					.catch(function () {});
+			});
+		}
+
+		panel.querySelectorAll('[data-mfxp-write]').forEach(function (btn) {
+			btn.addEventListener('click', function () {
+				const pi = btn.getAttribute('data-mfxp-write');
+				const cvNum = parseInt(btn.getAttribute('data-cv'), 10);
+				const cvIdx = parseInt(btn.getAttribute('data-idx'), 10);
+				const inp = document.getElementById('rc-mfxp-val-' + pi);
+				if (!inp) return;
+				const val = Math.max(0, Math.min(255, parseInt(inp.value, 10) || 0));
+				inp.value = String(val);
+				if (!btn._origText) btn._origText = btn.textContent;
+				btn.disabled = true;
+				btn.textContent = 'Schreibe…';
+				state.mfxMap.status = 'Schreibe CV ' + cvNum + '[' + cvIdx + '] = ' + val + '…';
+				const stEl = document.getElementById('rc-mfxmap-status');
+				if (stEl) stEl.textContent = state.mfxMap.status;
+				writeMfxCvValue(state.mfxMap.locoId, cvNum, cvIdx, val).then(function (res) {
+					const ok = !!(res && res.ok);
+					state.mfxMap.status = ok
+						? ('✓ CV ' + cvNum + '[' + cvIdx + '] = ' + val + ' in mfx-Decoder geschrieben.')
+						: ('Fehler: ' + ((res && res.error) || 'Schreiben fehlgeschlagen'));
+					if (stEl) stEl.textContent = state.mfxMap.status;
+					markWriteBtn(btn, btn.closest('.rc-mfxmap-param-row'), ok, state.mfxMap.status);
+				}).catch(function () {
+					markWriteBtn(btn, btn.closest('.rc-mfxmap-param-row'), false, 'Fehler beim Schreiben von CV ' + cvNum);
+				});
+			});
+		});
+
+		panel.querySelectorAll('[data-mfxoutview]').forEach(function (btn) {
+			btn.addEventListener('click', function () {
+				state.mfxMap.outView = btn.getAttribute('data-mfxoutview') || 'both';
+				renderMorePane();
+			});
+		});
+
+		panel.querySelectorAll('[data-mfxout-bit]').forEach(function (btn) {
+			btn.addEventListener('click', function () {
+				const fnNr = parseInt(btn.getAttribute('data-mfxout-fn'), 10);
+				const dirKey = btn.getAttribute('data-mfxout-dir');
+				const byteIdx = parseInt(btn.getAttribute('data-mfxout-idx'), 10) || 1;
+				const bit = parseInt(btn.getAttribute('data-mfxout-bit'), 10);
+				const hidden = document.getElementById('rc-mfx-' + dirKey + byteIdx + '-' + fnNr);
+				if (!hidden) return;
+				const cur = Math.max(0, Math.min(255, parseInt(hidden.value, 10) || 0));
+				const next = cur ^ (1 << bit);
+				hidden.value = String(next);
+				btn.classList.toggle('active', (next & (1 << bit)) !== 0);
+				const decEl = document.getElementById('rc-mfx-' + dirKey + byteIdx + 'dec-' + fnNr);
+				if (decEl) decEl.textContent = String(next);
+				const cfg = state.mfxMap.data;
+				if (cfg && cfg.mappings) {
+					const m = cfg.mappings.find(function (x) { return x.nr === fnNr; });
+					if (m) {
+						m[dirKey + byteIdx] = next;
+					}
+				}
+			});
+		});
+
+		panel.querySelectorAll('[data-mfxmap-save]').forEach(function (btn) {
+			btn.addEventListener('click', function () {
+				const nr = parseInt(btn.getAttribute('data-mfxmap-save'), 10);
+				const cfg = state.mfxMap.data;
+				if (!cfg || !cfg.mappings) return;
+				const m = cfg.mappings.find(function (x) { return x.nr === nr; });
+				if (!m) return;
+				const typeSel = document.getElementById('rc-mfx-type-' + nr);
+				const symSel = document.getElementById('rc-mfx-sym-' + nr);
+				const isMoment = typeSel && typeSel.value === '1';
+				const symParts = (symSel ? symSel.value : (m.symbol1 + ',' + m.symbol2)).split(',');
+				const s1 = Math.max(0, Math.min(255, parseInt(symParts[0], 10) || 0));
+				const s2 = Math.max(0, Math.min(255, parseInt(symParts[1], 10) || 0));
+				const writes = [];
+				if (m.symbolCv > 0) {
+					const b1 = (isMoment ? 0x80 : 0) | (m.group & 0x7F);
+					writes.push({ cv: m.symbolCv, idx: 1, val: b1 });
+					writes.push({ cv: m.symbolCv, idx: 2, val: s1 });
+					writes.push({ cv: m.symbolCv, idx: 3, val: s2 });
+				}
+				[1, 2, 3].forEach(function (bi) {
+					const fEl = document.getElementById('rc-mfx-fwd' + bi + '-' + nr);
+					if (fEl && m.forwardCv > 0) {
+						writes.push({ cv: m.forwardCv, idx: bi, val: Math.max(0, Math.min(255, parseInt(fEl.value, 10) || 0)) });
+					}
+					const rEl = document.getElementById('rc-mfx-rev' + bi + '-' + nr);
+					if (rEl && m.reverseCv > 0) {
+						writes.push({ cv: m.reverseCv, idx: bi, val: Math.max(0, Math.min(255, parseInt(rEl.value, 10) || 0)) });
+					}
+				});
+				const stEl = document.getElementById('rc-mfxmap-status');
+				if (!btn._origText) btn._origText = btn.textContent;
+				btn.disabled = true;
+				btn.textContent = 'Schreibe…';
+				state.mfxMap.status = 'Schreibe F' + nr + ' (' + writes.length + ' CVs)…';
+				if (stEl) stEl.textContent = state.mfxMap.status;
+				let allOk = true;
+				let chain = Promise.resolve();
+				writes.forEach(function (w) {
+					chain = chain.then(function () {
+						return writeMfxCvValue(state.mfxMap.locoId, w.cv, w.idx, w.val).then(function (res) {
+							if (!res || !res.ok) allOk = false;
+						}).catch(function () { allOk = false; });
+					}).then(function () {
+						return new Promise(function (r) { setTimeout(r, 150); });
+					});
+				});
+				chain.then(function () {
+					state.mfxMap.status = allOk
+						? ('✓ F' + nr + ' (' + writes.length + ' CVs) in mfx-Decoder geschrieben.')
+						: ('Fehler beim Schreiben von F' + nr + '.');
+					if (stEl) stEl.textContent = state.mfxMap.status;
+					markWriteBtn(btn, btn.closest('tr'), allOk, state.mfxMap.status);
+				});
 			});
 		});
 
@@ -5890,9 +6776,54 @@
 			});
 		});
 
+		function parseCvInputValue(raw) {
+			const s = String(raw == null ? '' : raw).trim();
+			if (!s) return NaN;
+			const isHex = (state.cv.format === 'hex') || /^0x/i.test(s);
+			const n = parseInt(s.replace(/^0x/i, ''), isHex ? 16 : 10);
+			return isNaN(n) ? NaN : Math.max(0, Math.min(255, n));
+		}
+
+		panel.querySelectorAll('[data-cvfmt]').forEach(function (btn) {
+			btn.addEventListener('click', function () {
+				state.cv.format = btn.getAttribute('data-cvfmt') || 'dec';
+				renderMorePane();
+			});
+		});
+
+		panel.querySelectorAll('[data-cv-pick]').forEach(function (btn) {
+			btn.addEventListener('click', function () {
+				const cvNum = parseInt(btn.getAttribute('data-cv-pick'), 10) || 1;
+				state.cv.manualCv = cvNum;
+				if (state.cv.values[cvNum] !== undefined) {
+					state.cv.manualVal = state.cv.values[cvNum];
+				}
+				renderMorePane();
+			});
+		});
+
+		panel.querySelectorAll('[data-cvbit]').forEach(function (btn) {
+			btn.addEventListener('click', function () {
+				const bit = parseInt(btn.getAttribute('data-cvbit'), 10);
+				if (isNaN(bit) || bit < 0 || bit > 7) return;
+				const cur = Math.max(0, Math.min(255, parseInt(state.cv.manualVal, 10) || 0));
+				state.cv.manualVal = cur ^ (1 << bit);
+				renderMorePane();
+			});
+		});
+
+		const cvSingleConfirm = document.getElementById('rc-cv-single-confirm');
+		if (cvSingleConfirm) {
+			cvSingleConfirm.addEventListener('change', function () {
+				state.cv.singleLocoConfirmed = !!cvSingleConfirm.checked;
+				renderMorePane();
+			});
+		}
+
 		panel.querySelectorAll('[data-cvmode]').forEach(function (btn) {
 			btn.addEventListener('click', function () {
-				state.cv.mode = parseInt(btn.getAttribute('data-cvmode'), 10) || 1;
+				state.cv.mode = parseInt(btn.getAttribute('data-cvmode'), 10) || 2;
+				state.cv.singleLocoConfirmed = false;
 				renderMorePane();
 			});
 		});
@@ -5915,11 +6846,15 @@
 			btn.addEventListener('click', function () {
 				const cvNum = parseInt(btn.getAttribute('data-cv-write'), 10);
 				const input = document.getElementById('rc-cv-val-' + cvNum);
-				if (!input || input.value === '') {
+				const parsed = input ? parseCvInputValue(input.value) : NaN;
+				if (isNaN(parsed)) {
 					setCvStatus(t('cvEnterValue') + ' ' + cvNum);
 					return;
 				}
-				sendCvWrite(cvNum, input.value);
+				if ((state.cv.mode === 1 || state.cv.mode === 4) && !window.confirm('Programmiergleis-Modus (nicht lokspezifisch): Ist wirklich nur EINE Lok auf dem Gleis?\n\nCV ' + cvNum + ' = ' + parsed + ' (0x' + parsed.toString(16).toUpperCase().padStart(2, '0') + ') schreiben?')) {
+					return;
+				}
+				sendCvWrite(cvNum, parsed);
 			});
 		});
 
@@ -5933,8 +6868,9 @@
 		}
 		if (mVal) {
 			mVal.addEventListener('change', function () {
-				state.cv.manualVal = Math.max(0, Math.min(255, parseInt(mVal.value, 10) || 0));
-				mVal.value = String(state.cv.manualVal);
+				const parsed = parseCvInputValue(mVal.value);
+				state.cv.manualVal = isNaN(parsed) ? 0 : parsed;
+				renderMorePane();
 			});
 		}
 		const mRead = document.getElementById('rc-cv-manual-read');
@@ -5948,8 +6884,13 @@
 		if (mWrite) {
 			mWrite.addEventListener('click', function () {
 				state.cv.manualCv = Math.max(1, Math.min(1024, parseInt(mNum.value, 10) || 1));
-				state.cv.manualVal = Math.max(0, Math.min(255, parseInt(mVal.value, 10) || 0));
-				sendCvWrite(state.cv.manualCv, state.cv.manualVal);
+				const parsed = mVal ? parseCvInputValue(mVal.value) : state.cv.manualVal;
+				const val = isNaN(parsed) ? 0 : parsed;
+				state.cv.manualVal = val;
+				if ((state.cv.mode === 1 || state.cv.mode === 4) && !window.confirm('Programmiergleis-Modus (nicht lokspezifisch): Ist wirklich nur EINE Lok auf dem Gleis?\n\nCV ' + state.cv.manualCv + ' = ' + val + ' (0x' + val.toString(16).toUpperCase().padStart(2, '0') + ') schreiben?')) {
+					return;
+				}
+				sendCvWrite(state.cv.manualCv, val);
 			});
 		}
 	}
@@ -6081,11 +7022,14 @@
 				state.signals = Array.isArray(data.signals) ? data.signals : [];
 				state.accessories = Array.isArray(data.accessories) ? data.accessories : [];
 				state.routes = Array.isArray(data.routes) ? data.routes : [];
+				state.tracks = Array.isArray(data.tracks) ? data.tracks : [];
+				state.anyAutoMode = !!data.anyAutoMode;
 				state.remoteLocos = (data.remoteLocos && typeof data.remoteLocos === 'object') ? data.remoteLocos : {};
 				updateConnectionHeader();
 				updateBoosterButtons();
 				if (state.uiMode === 'modern') {
 					applyLayout();
+					updateLayoutAddressBadges();
 				}
 				if (typeof callback === 'function') callback();
 			})
@@ -6561,6 +7505,12 @@
 						state.cv.values[cvNum] = cvVal;
 						state.cv.manualCv = cvNum;
 						state.cv.manualVal = cvVal;
+						state.dccDec.values[cvNum] = cvVal;
+						const dccInp = document.getElementById('rc-dccp-val-' + cvNum);
+						if (dccInp) dccInp.value = String(cvVal);
+						if (state.moreTab === 'mfxmap' && (cvNum === 8 || cvNum === 7 || cvNum === 29)) {
+							renderMorePane();
+						}
 						const qInput = document.getElementById('rc-cv-val-' + cvNum);
 						if (qInput) qInput.value = String(cvVal);
 						const mNumEl = document.getElementById('rc-cv-manual-num');
