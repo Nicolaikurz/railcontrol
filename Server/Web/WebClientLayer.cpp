@@ -63,6 +63,8 @@ namespace Server { namespace Web
 		commands.Add("layout", [this](const Arguments& arguments) { HandleLayout(arguments); });
 		commands.Add("movegroup", [this](const Arguments& arguments) { HandleMoveGroup(arguments); });
 		commands.Add("rotate", [this](const Arguments& arguments) { HandleRotate(arguments); });
+		commands.Add("planxmlexport", [this](const Arguments&) { HandlePlanXmlExport(); });
+		commands.Add("layercreatejson", [this](const Arguments& arguments) { HandleLayerCreateJson(arguments); });
 	}
 
 	void WebClientLayer::HandleLayerEdit(const map<string, string>& arguments)
@@ -350,6 +352,172 @@ namespace Server { namespace Web
 		string result;
 		manager.LayoutItemRotate(ObjectIdentifier(arguments), result);
 		client.ReplyHtmlWithHeaderAndParagraph(result);
+	}
+
+	namespace
+	{
+		string EscapeXmlAttr(const string& in)
+		{
+			string out;
+			out.reserve(in.size());
+			for (const char c : in)
+			{
+				switch (c)
+				{
+					case '&': out += "&amp;"; break;
+					case '<': out += "&lt;"; break;
+					case '>': out += "&gt;"; break;
+					case '"': out += "&quot;"; break;
+					case '\'': out += "&apos;"; break;
+					default: out += c; break;
+				}
+			}
+			return out;
+		}
+
+		const char* RotationToRocrailOri(const LayoutItem::LayoutRotation rot)
+		{
+			switch (rot)
+			{
+				case LayoutItem::Rotation0: return "north";
+				case LayoutItem::Rotation90: return "west";
+				case LayoutItem::Rotation180: return "south";
+				case LayoutItem::Rotation270: return "east";
+				default: return "west";
+			}
+		}
+
+		const char* ProtocolToRocrailProt(const Protocol p)
+		{
+			if (p == ProtocolDCC) return "N";
+			if (p == ProtocolMM || p == ProtocolMM1 || p == ProtocolMM2 || p == ProtocolMFX) return "M";
+			return "D";
+		}
+	}
+
+	void WebClientLayer::HandleLayerCreateJson(const map<string, string>& arguments)
+	{
+		const string name = Utils::Utils::GetStringMapEntry(arguments, "name", "Import");
+		string result;
+		if (!manager.LayerSave(LayerNone, name, result))
+		{
+			client.ReplyHtmlWithHeader(HtmlTag().AddContent("{\"ok\":false,\"error\":\"" + EscapeXmlAttr(result) + "\"}"));
+			return;
+		}
+		LayerID createdId = LayerNone;
+		for (const auto& entry : manager.LayerListByName())
+		{
+			if (entry.first == name)
+			{
+				createdId = entry.second;
+				break;
+			}
+			if (entry.second > createdId)
+			{
+				createdId = entry.second;
+			}
+		}
+		client.ReplyHtmlWithHeader(HtmlTag().AddContent("{\"ok\":true,\"id\":" + to_string(static_cast<unsigned int>(createdId)) + "}"));
+	}
+
+	void WebClientLayer::HandlePlanXmlExport()
+	{
+		string xml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n";
+		xml += "<plan title=\"RailControl\" rocrailversion=\"2.1\" healthy=\"true\">\n";
+
+		map<LayerID, int> layerToZ;
+		int zIdx = 0;
+		for (const auto& entry : manager.LayerListByName())
+		{
+			const LayerID lid = entry.second;
+			layerToZ[lid] = zIdx;
+			xml += "  <zlevel title=\"" + EscapeXmlAttr(entry.first) + "\" z=\"" + to_string(zIdx) + "\"/>\n";
+			++zIdx;
+		}
+		if (layerToZ.empty())
+		{
+			layerToZ[LayerUndeletable] = 0;
+			xml += "  <zlevel title=\"Ebene 1\" z=\"0\"/>\n";
+		}
+
+		xml += "  <tklist>\n";
+		for (const auto& entry : manager.TrackList())
+		{
+			const Track* tr = entry.second;
+			if (!tr || tr->GetVisible() != LayoutItem::VisibleYes) continue;
+			const auto zit = layerToZ.find(static_cast<LayerID>(tr->GetPosZ()));
+			if (zit == layerToZ.end()) continue;
+			const char* ttype = "straight";
+			if (tr->GetTrackType() == TrackTypeTurn) ttype = "curve";
+			else if (tr->GetTrackType() == TrackTypeEnd) ttype = "buffer";
+			xml += "    <tk id=\"tk" + to_string(tr->GetID())
+				+ "\" type=\"" + ttype
+				+ "\" x=\"" + to_string(static_cast<int>(tr->GetPosX()))
+				+ "\" y=\"" + to_string(static_cast<int>(tr->GetPosY()))
+				+ "\" z=\"" + to_string(zit->second)
+				+ "\" ori=\"" + RotationToRocrailOri(tr->GetRotation()) + "\"/>\n";
+		}
+		xml += "  </tklist>\n";
+
+		xml += "  <swlist>\n";
+		for (const auto& entry : manager.SwitchList())
+		{
+			const Switch* sw = entry.second;
+			if (!sw || sw->GetVisible() != LayoutItem::VisibleYes) continue;
+			const auto zit = layerToZ.find(static_cast<LayerID>(sw->GetPosZ()));
+			if (zit == layerToZ.end()) continue;
+			const char* stype = "left";
+			if (sw->GetAccessoryType() == SwitchTypeRight) stype = "right";
+			else if (sw->GetAccessoryType() == SwitchTypeThreeWay) stype = "threeway";
+			else if (sw->GetAccessoryType() == SwitchTypeMaerklinLeft || sw->GetAccessoryType() == SwitchTypeMaerklinRight) stype = "dcrossing";
+			xml += "    <sw id=\"" + EscapeXmlAttr(sw->GetName())
+				+ "\" type=\"" + stype
+				+ "\" x=\"" + to_string(static_cast<int>(sw->GetPosX()))
+				+ "\" y=\"" + to_string(static_cast<int>(sw->GetPosY()))
+				+ "\" z=\"" + to_string(zit->second)
+				+ "\" ori=\"" + RotationToRocrailOri(sw->GetRotation())
+				+ "\" addr1=\"" + to_string(sw->GetAddress())
+				+ "\" prot=\"" + ProtocolToRocrailProt(sw->GetProtocol()) + "\""
+				+ (sw->GetInverted() ? " inv=\"true\"" : "") + "/>\n";
+		}
+		xml += "  </swlist>\n";
+
+		xml += "  <sglist>\n";
+		for (const auto& entry : manager.SignalList())
+		{
+			const Signal* sig = entry.second;
+			if (!sig || sig->GetVisible() != LayoutItem::VisibleYes) continue;
+			const auto zit = layerToZ.find(static_cast<LayerID>(sig->GetPosZ()));
+			if (zit == layerToZ.end()) continue;
+			xml += "    <sg id=\"" + EscapeXmlAttr(sig->GetName())
+				+ "\" type=\"light\" signal=\"main\" aspects=\"2\""
+				+ " x=\"" + to_string(static_cast<int>(sig->GetPosX()))
+				+ "\" y=\"" + to_string(static_cast<int>(sig->GetPosY()))
+				+ "\" z=\"" + to_string(zit->second)
+				+ "\" ori=\"" + RotationToRocrailOri(sig->GetRotation())
+				+ "\" addr=\"" + to_string(sig->GetAddress())
+				+ "\" prot=\"" + ProtocolToRocrailProt(sig->GetProtocol()) + "\"/>\n";
+		}
+		xml += "  </sglist>\n";
+
+		xml += "  <fblist>\n";
+		for (const auto& entry : manager.FeedbackList())
+		{
+			const Feedback* fb = entry.second;
+			if (!fb || fb->GetVisible() != LayoutItem::VisibleYes) continue;
+			const auto zit = layerToZ.find(static_cast<LayerID>(fb->GetPosZ()));
+			if (zit == layerToZ.end()) continue;
+			xml += "    <fb id=\"" + EscapeXmlAttr(fb->GetName())
+				+ "\" x=\"" + to_string(static_cast<int>(fb->GetPosX()))
+				+ "\" y=\"" + to_string(static_cast<int>(fb->GetPosY()))
+				+ "\" z=\"" + to_string(zit->second)
+				+ "\" ori=\"" + RotationToRocrailOri(fb->GetRotation())
+				+ "\" addr=\"" + to_string(fb->GetPin()) + "\"/>\n";
+		}
+		xml += "  </fblist>\n";
+		xml += "</plan>\n";
+
+		client.ReplyHtmlWithHeader(HtmlTag().AddContent(xml));
 	}
 }} // namespace Server::Web
 

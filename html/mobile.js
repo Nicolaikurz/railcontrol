@@ -1124,7 +1124,7 @@
 			values: {},
 			status: ''
 		},
-		dccDec: { locoId: 0, values: {}, status: '', reading: false },
+		dccDec: { locoId: 0, profile: 'nmra', values: {}, status: '', reading: false },
 		layoutZoom: parseFloat(localStorage.getItem('rc_layout_zoom') || '1') || 1,
 		layoutManualZoom: false,
 		layoutRotate90: localStorage.getItem('rc_layout_rotate90') === '1',
@@ -5587,6 +5587,22 @@
 				'    <button type="button" class="rc-obj-tile" data-popup="controllist">' + getLegacyMenuIcon('controllist', 'gear') + '<span>' + escapeHtml(t('btnControls')) + '</span></button>',
 				'  </div>',
 				'</div>',
+				(isDesktopOrTablet()
+					? [
+						'<div class="rc-card">',
+						'  <div class="rc-card-head-row">',
+						'    <h2 class="rc-card-title">Gleisplan Import &amp; Export (Rocrail / RailBench plan.xml)</h2>',
+						'  </div>',
+						'  <div style="font-size:12px;color:var(--rc-text-muted);margin-bottom:10px;">Import legt neue Ebenen an – bestehende Gleise, Loks und Einstellungen bleiben unberührt.</div>',
+						'  <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">',
+						'    <input type="file" id="rc-planxml-file" accept=".xml,text/xml,application/xml" style="display:none;">',
+						'    <button type="button" id="rc-planxml-import-btn" class="rc-btn-primary" style="width:auto;">' + rcIcon('save') + ' plan.xml importieren</button>',
+						'    <button type="button" id="rc-planxml-export-btn" class="rc-btn-secondary" style="width:auto;">' + rcIcon('route') + ' plan.xml exportieren</button>',
+						'  </div>',
+						'  <div id="rc-planxml-status" class="rc-cv-status" style="margin-top:8px;">Bereit (kompatibel mit RailBench &amp; Rocrail plan.xml).</div>',
+						'</div>'
+					].join('\n')
+					: ''),
 				((state.cameras && state.cameras.length > 0)
 					? [
 						'<div class="rc-card">',
@@ -6012,44 +6028,104 @@
 				].join('\n');
 			} else if (selLoco && selProto === 'DCC') {
 				if (state.dccDec.locoId !== selLoco.id) {
-					state.dccDec = { locoId: selLoco.id, values: {}, status: '', reading: false };
+					state.dccDec = { locoId: selLoco.id, profile: 'nmra', values: {}, status: '', reading: false };
 				}
 				const dv = state.dccDec.values || {};
 				const mfrId = dv[8];
-				const mfrNames = { 131: 'Märklin', 145: 'Zimo', 151: 'ESU', 99: 'Lenz', 141: 'Uhlenbrock', 162: 'Piko', 97: 'Doehler & Haass', 157: 'Kühn' };
+				const mfrNames = { 62: 'Tams', 131: 'Märklin', 145: 'Zimo', 151: 'ESU', 99: 'Lenz', 141: 'Uhlenbrock', 162: 'Piko', 97: 'Doehler & Haass', 157: 'Kühn' };
+				if (mfrId === 145 && state.dccDec.profile === 'nmra') state.dccDec.profile = 'zimo';
+				if (mfrId === 62 && state.dccDec.profile === 'nmra') state.dccDec.profile = 'tams';
 				const mfrLabel = (mfrId !== undefined) ? ((mfrNames[mfrId] || ('Hersteller #' + mfrId)) + (dv[7] !== undefined ? (' · Ver. ' + dv[7]) : '')) : '';
-				const volCv = (mfrId === 145) ? 266 : 63;
-				const dccParams = [
-					{ label: 'Anfahrverzögerung (ABV)', cv: 3 },
-					{ label: 'Bremsverzögerung', cv: 4 },
-					{ label: 'Mindestgeschwindigkeit (Vmin)', cv: 2 },
-					{ label: 'Mittengeschwindigkeit (Vmid)', cv: 6 },
-					{ label: 'Höchstgeschwindigkeit (Vmax)', cv: 5 },
-					{ label: 'Gesamtlautstärke' + (mfrId === 145 ? ' (Zimo)' : ''), cv: volCv }
+				const prof = state.dccDec.profile || 'nmra';
+				const dccProfileParams = {
+					nmra: [
+						{ label: 'Anfahrverzögerung (ABV)', cv: 3 },
+						{ label: 'Bremsverzögerung', cv: 4 },
+						{ label: 'Mindestgeschwindigkeit (Vmin)', cv: 2 },
+						{ label: 'Mittengeschwindigkeit (Vmid)', cv: 6 },
+						{ label: 'Höchstgeschwindigkeit (Vmax)', cv: 5 },
+						{ label: 'Gesamtlautstärke', cv: 63 }
+					],
+					zimo: [
+						{ label: 'Anfahrverzögerung (ABV)', cv: 3 },
+						{ label: 'Bremsverzögerung', cv: 4 },
+						{ label: 'Mindestgeschwindigkeit (Vmin)', cv: 2 },
+						{ label: 'Mittengeschwindigkeit (Vmid)', cv: 6 },
+						{ label: 'Höchstgeschwindigkeit (Vmax)', cv: 5 },
+						{ label: 'Referenzspannung (Zimo)', cv: 57 },
+						{ label: 'Ausgänge dimmen (Zimo)', cv: 60 },
+						{ label: 'Gesamtlautstärke (Zimo)', cv: 266 }
+					],
+					tams: [
+						{ label: 'Anfahrspannung (Vmin)', cv: 2 },
+						{ label: 'Anfahrverzögerung (ABV)', cv: 3 },
+						{ label: 'Bremsverzögerung', cv: 4 },
+						{ label: 'Höchstgeschwindigkeit (Vmax)', cv: 5 },
+						{ label: 'Mittengeschwindigkeit (Vmid)', cv: 6 },
+						{ label: 'Tams Konfiguration (Lastreg.)', cv: 49 },
+						{ label: 'Motorregelung P-Anteil', cv: 50 },
+						{ label: 'Motorregelung I-Anteil', cv: 51 }
+					]
+				};
+				const dccParams = dccProfileParams[prof] || dccProfileParams.nmra;
+				const nmraMapRows = [
+					{ key: 'F0v', desc: 'F0 Vorwärts', cv: 33, def: 1 },
+					{ key: 'F0r', desc: 'F0 Rückwärts', cv: 34, def: 2 },
+					{ key: 'F1', desc: 'Funktion 1', cv: 35, def: 4 },
+					{ key: 'F2', desc: 'Funktion 2', cv: 36, def: 8 },
+					{ key: 'F3', desc: 'Funktion 3', cv: 37, def: 16 },
+					{ key: 'F4', desc: 'Funktion 4', cv: 38, def: 32 },
+					{ key: 'F5', desc: 'Funktion 5', cv: 39, def: 0 },
+					{ key: 'F6', desc: 'Funktion 6', cv: 40, def: 0 },
+					{ key: 'F7', desc: 'Funktion 7', cv: 41, def: 0 },
+					{ key: 'F8', desc: 'Funktion 8', cv: 42, def: 0 },
+					{ key: 'F9', desc: 'Funktion 9', cv: 43, def: 0 },
+					{ key: 'F10', desc: 'Funktion 10', cv: 44, def: 0 },
+					{ key: 'F11', desc: 'Funktion 11', cv: 45, def: 0 },
+					{ key: 'F12', desc: 'Funktion 12', cv: 46, def: 0 }
 				];
+				const dccOutLabels = ['LV', 'LH', 'A1', 'A2', 'A3', 'A4', 'A5', 'A6'];
 				const cv29Val = (dv[29] !== undefined) ? dv[29] : 14;
 				const canReadDcc = selCaps.dccPomRead;
 				const canWriteDcc = selCaps.dccPomWrite;
+				const dccMapTableRows = nmraMapRows.map(function (row) {
+					const curVal = (dv[row.cv] !== undefined) ? dv[row.cv] : row.def;
+					const chips = dccOutLabels.map(function (lbl, bit) {
+						const on = (curVal & (1 << bit)) !== 0;
+						return '<button type="button" class="rc-mfx-out-bit' + (on ? ' active' : '') + '" data-dccmap-cv="' + row.cv + '" data-dccmap-bit="' + bit + '"' + (canWriteDcc ? '' : ' disabled') + '>' + lbl + '</button>';
+					}).join('');
+					return '<tr>'
+						+ '<td class="rc-mfxmap-col-fn">' + row.key + '<div class="rc-mfxmap-col-cv">CV ' + row.cv + '</div></td>'
+						+ '<td style="font-size:12px;color:var(--rc-text-muted);">' + escapeHtml(row.desc) + '</td>'
+						+ '<td><div class="rc-mfx-out-row"><div class="rc-mfx-out-bits">' + chips + '</div><span class="rc-mfx-out-dec" id="rc-dccmap-dec-' + row.cv + '">' + curVal + '</span><input type="hidden" id="rc-dccmap-val-' + row.cv + '" value="' + curVal + '"></div></td>'
+						+ '<td class="rc-mfxmap-col-act"><button type="button" class="rc-cv-btn write rc-mfxmap-write-btn" data-dccmap-write="' + row.cv + '"' + (canWriteDcc ? '' : ' disabled') + '>' + escapeHtml(t('cvWrite')) + '</button></td>'
+						+ '</tr>';
+				}).join('');
 				bodyHtml = [
 					'<div class="rc-card">',
 					'  <div class="rc-card-head-row">',
 					'    <h2 class="rc-card-title">Lok-Decoder (DCC PoM · Desktop)</h2>',
 					'    <span class="rc-prog-badge safe">&#10003; 100 % Lokspezifisch (DCC #' + selLoco.address + ' · Adress-CVs gesperrt)</span>',
 					'  </div>',
-					'  <div style="display:flex;gap:8px;align-items:center;margin-bottom:10px;">',
-					'    <select id="rc-mfxmap-loco" class="rc-select" style="flex:1;">' + selOpts + '</select>',
+					'  <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px;">',
+					'    <select id="rc-mfxmap-loco" class="rc-select" style="flex:1;min-width:220px;">' + selOpts + '</select>',
+					'    <div class="rc-cv-fmt-seg">',
+					'      <button type="button" class="rc-cv-fmt-btn' + (prof === 'nmra' ? ' active' : '') + '" data-dccprof="nmra">Standard / ESU</button>',
+					'      <button type="button" class="rc-cv-fmt-btn' + (prof === 'zimo' ? ' active' : '') + '" data-dccprof="zimo">Zimo</button>',
+					'      <button type="button" class="rc-cv-fmt-btn' + (prof === 'tams' ? ' active' : '') + '" data-dccprof="tams">Tams</button>',
+					'    </div>',
 					'    <button type="button" id="rc-dccdec-read" class="rc-btn-primary" style="width:auto;white-space:nowrap;"' + (canReadDcc ? '' : ' disabled') + '>' + rcIcon('search') + ' Aus Decoder lesen (RailCom)</button>',
 					'  </div>',
 					(!canReadDcc
-						? '  <div class="rc-prog-alert warn" style="margin-bottom:8px;"><strong>&#128274; Auslesen blockiert:</strong> Deine Zentrale unterstützt kein <strong>RailCom (PoM-Read)</strong>. Ein Wechsel auf das Programmiergleis ist hier gesperrt, damit keine anderen Loks beeinflusst werden. <strong>Lokspezifisches Schreiben (PoM)</strong> für Lok #' + selLoco.address + ' ist sicher verfügbar.</div>'
+						? '  <div class="rc-prog-alert warn" style="margin-bottom:8px;"><strong>Auslesen blockiert:</strong> Zentrale unterstützt kein <strong>RailCom (PoM-Read)</strong>. Schreiben per <strong>DCC PoM</strong> für Lok #' + selLoco.address + ' ist 100 % lokspezifisch aktiv (Adress-CVs sind gesperrt).</div>'
 						: ''),
 					(!canWriteDcc
-						? '  <div class="rc-prog-alert danger" style="margin-bottom:8px;"><strong>&#9940; Schreiben blockiert:</strong> Zentrale unterstützt kein lokspezifisches DCC PoM-Schreiben.</div>'
+						? '  <div class="rc-prog-alert danger" style="margin-bottom:8px;"><strong>Schreiben blockiert:</strong> Zentrale unterstützt kein lokspezifisches DCC PoM-Schreiben.</div>'
 						: ''),
-					'  <div id="rc-dccdec-status" class="rc-cv-status">' + escapeHtml(state.dccDec.status || (mfrLabel ? ('Erkannt: ' + mfrLabel) : ('Bereit für lokspezifisches DCC PoM an Adresse #' + selLoco.address + ' (Adress-CVs sind geschützt).'))) + '</div>',
+					'  <div id="rc-dccdec-status" class="rc-cv-status">' + escapeHtml(state.dccDec.status || (mfrLabel ? ('Erkannt: ' + mfrLabel) : ('Profil: ' + prof.toUpperCase() + ' · Bereit für lokspezifisches DCC PoM an Adresse #' + selLoco.address + '.'))) + '</div>',
 					'</div>',
 					'<div class="rc-card">',
-					'  <div class="rc-card-head-row"><h2 class="rc-card-title">DCC-Fahreigenschaften (PoM · Adresse #' + selLoco.address + ')</h2>' + (mfrLabel ? ('<span style="font-size:12px;color:var(--rc-text-muted);">' + escapeHtml(mfrLabel) + '</span>') : '') + '</div>',
+					'  <div class="rc-card-head-row"><h2 class="rc-card-title">DCC-Parameter (' + (prof === 'zimo' ? 'Zimo' : (prof === 'tams' ? 'Tams' : 'Standard / NMRA')) + ' · PoM #' + selLoco.address + ')</h2>' + (mfrLabel ? ('<span style="font-size:12px;color:var(--rc-text-muted);">' + escapeHtml(mfrLabel) + '</span>') : '') + '</div>',
 					'  <div class="rc-mfxmap-params">',
 					dccParams.map(function (p) {
 						const curV = (dv[p.cv] !== undefined) ? String(dv[p.cv]) : '';
@@ -6072,9 +6148,13 @@
 					'    <label class="rc-dcc-cv29-opt"><input type="checkbox" id="rc-dcc-cv29-b3"' + ((cv29Val & 8) ? ' checked' : '') + '><span>Bit 3: RailCom aktivieren</span></label>',
 					'  </div>',
 					'  <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:10px;">',
-					'    <span style="font-size:11px;color:var(--rc-text-muted);">&#128274; Bit 5 (kurze/lange Adresse) wird automatisch beibehalten und nie verändert.</span>',
+					'    <span style="font-size:11px;color:var(--rc-text-muted);">Bit 5 (kurze/lange Adresse) wird automatisch beibehalten und nie verändert.</span>',
 					'    <button type="button" id="rc-dcc-cv29-write" class="rc-cv-btn write rc-mfxmap-write-btn"' + (canWriteDcc ? '' : ' disabled') + '>CV 29 schreiben</button>',
 					'  </div>',
+					'</div>',
+					'<div class="rc-card">',
+					'  <div class="rc-card-head-row"><h2 class="rc-card-title">NMRA Funktionsmapping-Tabelle (CV 33–46 · Tams / Zimo / Standard)</h2><span style="font-size:12px;color:var(--rc-text-muted);">Direkt per PoM schreibbar</span></div>',
+					'  <div class="rc-mfxmap-table-wrap"><table class="rc-mfxmap-table"><colgroup><col style="width:82px;"><col style="width:150px;"><col><col style="width:104px;"></colgroup><thead><tr><th>Taste</th><th>Beschreibung</th><th>Ausgänge (LV · LH · A1–A6)</th><th style="text-align:right;">Aktion</th></tr></thead><tbody>' + dccMapTableRows + '</tbody></table></div>',
 					'</div>'
 				].join('\n');
 			} else {
@@ -6096,25 +6176,34 @@
 				].join('\n');
 			}
 		} else {
+			const isDeskCv = isDesktopOrTablet();
+			if (!isDeskCv) {
+				state.cv.mode = 2; // Smartphone: ausschliesslich lokspezifisches PoM (Hauptgleis)
+			}
 			const onlineLocos = state.locos.filter(function (l) { return !l.isMultipleUnit && l.mfxOnline === 1; });
-			const isBroadcastMode = (state.cv.mode === 1 || state.cv.mode === 4);
+			const isBroadcastMode = isDeskCv && (state.cv.mode === 1 || state.cv.mode === 4);
 			const progTooMany = isBroadcastMode && onlineLocos.length > 1;
 			const progNeedsConfirm = isBroadcastMode && !progTooMany && !state.cv.singleLocoConfirmed;
 			const progBlocked = progTooMany || progNeedsConfirm;
 			const cvCaps = getControlCapabilities(getDefaultControlId(state.slots.left));
 			const pomReadBlocked = (state.cv.mode === 2 && !cvCaps.dccPomRead);
 			const pomWriteBlocked = (state.cv.mode === 2 && !cvCaps.dccPomWrite);
+			const visibleStdCvs = (state.cv.mode === 2)
+				? (isDeskCv
+					? STANDARD_CVS.filter(function (it) { return it.cv !== 1; })
+					: STANDARD_CVS.filter(function (it) { return it.cv === 2 || it.cv === 3 || it.cv === 4 || it.cv === 5; }))
+				: STANDARD_CVS;
 			let safetyBannerHtml = '';
 			if (progTooMany) {
 				const names = onlineLocos.map(function (l) { return l.name; }).join(', ');
-				safetyBannerHtml = '<div class="rc-prog-alert danger"><strong>&#9940; Programmiergleis komplett gesperrt:</strong> Es sind aktuell <strong>' + onlineLocos.length + ' Loks</strong> auf dem Gleis erkannt (' + escapeHtml(names) + '). Lesen &amp; Schreiben sind blockiert! Bitte andere Loks vom Gleis nehmen oder <strong>PoM (Hauptgleis)</strong> / <strong>Lok-Decoder</strong> nutzen.</div>';
+				safetyBannerHtml = '<div class="rc-prog-alert danger"><strong>Programmiergleis komplett gesperrt:</strong> Es sind aktuell <strong>' + onlineLocos.length + ' Loks</strong> auf dem Gleis erkannt (' + escapeHtml(names) + '). Lesen &amp; Schreiben sind blockiert! Bitte andere Loks vom Gleis nehmen oder <strong>PoM (Hauptgleis)</strong> / <strong>Lok-Decoder</strong> nutzen.</div>';
 			} else if (isBroadcastMode) {
 				safetyBannerHtml = '<div class="rc-prog-alert warn">'
-					+ '<div><strong>&#128274; Programmiergleis (nicht lokspezifisch):</strong> Änderungen betreffen <strong>alle</strong> Loks auf dem Gleis! Lesen &amp; Schreiben bleiben gesperrt, bis bestätigt ist:</div>'
+					+ '<div><strong>Programmiergleis (nicht lokspezifisch):</strong> Änderungen betreffen <strong>alle</strong> Loks auf dem Gleis! Lesen &amp; Schreiben bleiben gesperrt, bis bestätigt ist:</div>'
 					+ '<label class="rc-prog-confirm"><input type="checkbox" id="rc-cv-single-confirm"' + (state.cv.singleLocoConfirmed ? ' checked' : '') + '><span>Ich bestätige: Es steht wirklich <strong>NUR EINE Lok</strong> auf dem Gleis.</span></label>'
 					+ '</div>';
 			} else {
-				safetyBannerHtml = '<div class="rc-prog-alert safe"><strong>&#10003; 100 % Lokspezifisch (PoM Hauptgleis):</strong> Nur Lok #' + state.cv.address + ' wird angesprochen – andere Loks bleiben unberührt.'
+				safetyBannerHtml = '<div class="rc-prog-alert safe"><strong>100 % Lokspezifisch (PoM Hauptgleis):</strong> Nur Lok #' + state.cv.address + ' wird angepasst (Fahrverhalten · keine Adress-Änderung).'
 					+ (pomReadBlocked ? ' <span style="color:#fde68a;">(Auslesen gesperrt: Zentrale ohne RailCom)</span>' : ' (RailCom-Lesen aktiv)')
 					+ '</div>';
 			}
@@ -6153,16 +6242,23 @@
 				'      <button type="button" class="rc-cv-btn" data-popup="program">' + escapeHtml(t('btnNativeProg')) + '</button>',
 				'    </div>',
 				'  </div>',
-				'  <div class="rc-proto-grid">',
-				'    <button type="button" class="rc-proto-btn' + (state.cv.mode === 1 ? ' active' : '') + '" data-cvmode="1">' + escapeHtml(t('cvModeDcc')) + '</button>',
-				'    <button type="button" class="rc-proto-btn' + (state.cv.mode === 2 ? ' active' : '') + '" data-cvmode="2">' + escapeHtml(t('cvModePom')) + '</button>',
-				'    <button type="button" class="rc-proto-btn' + (state.cv.mode === 4 ? ' active' : '') + '" data-cvmode="4">' + escapeHtml(t('cvModeMm')) + '</button>',
-				'  </div>',
+				(isDeskCv
+					? [
+						'  <div class="rc-proto-grid">',
+						'    <button type="button" class="rc-proto-btn' + (state.cv.mode === 1 ? ' active' : '') + '" data-cvmode="1">' + escapeHtml(t('cvModeDcc')) + '</button>',
+						'    <button type="button" class="rc-proto-btn' + (state.cv.mode === 2 ? ' active' : '') + '" data-cvmode="2">' + escapeHtml(t('cvModePom')) + '</button>',
+						'    <button type="button" class="rc-proto-btn' + (state.cv.mode === 4 ? ' active' : '') + '" data-cvmode="4">' + escapeHtml(t('cvModeMm')) + '</button>',
+						'  </div>'
+					].join('\n')
+					: ''),
 				'  ' + safetyBannerHtml,
+				(!isDeskCv
+					? '  <div style="margin-bottom:10px;"><div class="rc-section-label">' + escapeHtml(t('cvPomAddr')) + '</div><input type="number" id="rc-cv-pom-addr" class="rc-input" inputmode="numeric" min="1" max="10239" value="' + state.cv.address + '"></div>'
+					: ''),
 				'  <div class="rc-cv-split">',
 				'    <div class="rc-cv-col">',
-				'      <div class="rc-section-label">' + escapeHtml(t('cvQuickLabel')) + '</div>',
-				'      <div id="rc-cv-quick-list">' + STANDARD_CVS.map(function (item) {
+				'      <div class="rc-section-label">' + escapeHtml(isDeskCv ? t('cvQuickLabel') : 'Fahrverhalten (PoM Hauptgleis)') + '</div>',
+				'      <div id="rc-cv-quick-list">' + visibleStdCvs.map(function (item) {
 					const rawV = state.cv.values[item.cv];
 					const dispV = fmtCvVal(rawV);
 					const canRead = ((state.cv.mode === 1 && !progBlocked) || (state.cv.mode === 2 && !pomReadBlocked));
@@ -6175,23 +6271,27 @@
 						+ '</div>';
 				}).join('') + '</div>',
 				'    </div>',
-				'    <div class="rc-cv-col">',
-				(state.cv.mode === 2
-					? '      <div style="margin-bottom:8px;"><div class="rc-section-label">' + escapeHtml(t('cvPomAddr')) + '</div><input type="number" id="rc-cv-pom-addr" class="rc-input" inputmode="numeric" min="1" max="10239" value="' + state.cv.address + '"></div>'
-					: ''),
-				'      <div class="rc-section-label">' + escapeHtml(t('cvManualLabel')) + ' <span style="color:#38bdf8;font-weight:700;margin-left:6px;">DEC ' + curManVal + ' · ' + curHexStr + '</span></div>',
-				'      <div class="rc-cv-manual-grid">',
-				'        <div><div class="rc-cv-desc" style="margin-bottom:4px;">' + escapeHtml(t('cvNumber')) + '</div><input type="number" id="rc-cv-manual-num" class="rc-input" inputmode="numeric" min="1" max="1024" value="' + state.cv.manualCv + '"' + (progBlocked ? ' disabled' : '') + '></div>',
-				'        <div><div class="rc-cv-desc" style="margin-bottom:4px;">' + (cvFmt === 'hex' ? 'Wert (Hex 00–FF)' : escapeHtml(t('cvValue'))) + '</div><input type="' + (cvFmt === 'hex' ? 'text' : 'number') + '" id="rc-cv-manual-val" class="rc-input" value="' + fmtCvVal(curManVal) + '"' + (progBlocked ? ' disabled' : '') + '></div>',
-				'      </div>',
-				'      <div class="rc-section-label" style="margin-top:8px;">Bits (Bit 7 = 128 … Bit 0 = 1)</div>',
-				'      ' + bitsGridHtml,
-				'      <div class="rc-dir-grid" style="margin-top:10px;margin-bottom:6px;">',
-				'        <button type="button" id="rc-cv-manual-read" class="rc-btn-secondary" style="text-align:center;"' + (((state.cv.mode === 1 && !progBlocked) || (state.cv.mode === 2 && !pomReadBlocked)) ? '' : ' disabled') + '>' + escapeHtml(t('cvReadBtn')) + '</button>',
-				'        <button type="button" id="rc-cv-manual-write" class="rc-btn-primary"' + ((!progBlocked && !pomWriteBlocked) ? '' : ' disabled') + '>' + escapeHtml(t('cvWriteBtn')) + '</button>',
-				'      </div>',
-				'      <div id="rc-cv-status" class="rc-cv-status">' + escapeHtml(state.cv.status || t('cvReady')) + '</div>',
-				'    </div>',
+				(isDeskCv
+					? [
+						'    <div class="rc-cv-col">',
+						(state.cv.mode === 2
+							? '      <div style="margin-bottom:8px;"><div class="rc-section-label">' + escapeHtml(t('cvPomAddr')) + '</div><input type="number" id="rc-cv-pom-addr" class="rc-input" inputmode="numeric" min="1" max="10239" value="' + state.cv.address + '"></div>'
+							: ''),
+						'      <div class="rc-section-label">' + escapeHtml(t('cvManualLabel')) + ' <span style="color:#38bdf8;font-weight:700;margin-left:6px;">DEC ' + curManVal + ' · ' + curHexStr + '</span></div>',
+						'      <div class="rc-cv-manual-grid">',
+						'        <div><div class="rc-cv-desc" style="margin-bottom:4px;">' + escapeHtml(t('cvNumber')) + '</div><input type="number" id="rc-cv-manual-num" class="rc-input" inputmode="numeric" min="1" max="1024" value="' + state.cv.manualCv + '"' + (progBlocked ? ' disabled' : '') + '></div>',
+						'        <div><div class="rc-cv-desc" style="margin-bottom:4px;">' + (cvFmt === 'hex' ? 'Wert (Hex 00–FF)' : escapeHtml(t('cvValue'))) + '</div><input type="' + (cvFmt === 'hex' ? 'text' : 'number') + '" id="rc-cv-manual-val" class="rc-input" value="' + fmtCvVal(curManVal) + '"' + (progBlocked ? ' disabled' : '') + '></div>',
+						'      </div>',
+						'      <div class="rc-section-label" style="margin-top:8px;">Bits (Bit 7 = 128 … Bit 0 = 1)</div>',
+						'      ' + bitsGridHtml,
+						'      <div class="rc-dir-grid" style="margin-top:10px;margin-bottom:6px;">',
+						'        <button type="button" id="rc-cv-manual-read" class="rc-btn-secondary" style="text-align:center;"' + (((state.cv.mode === 1 && !progBlocked) || (state.cv.mode === 2 && !pomReadBlocked)) ? '' : ' disabled') + '>' + escapeHtml(t('cvReadBtn')) + '</button>',
+						'        <button type="button" id="rc-cv-manual-write" class="rc-btn-primary"' + ((!progBlocked && !pomWriteBlocked) ? '' : ' disabled') + '>' + escapeHtml(t('cvWriteBtn')) + '</button>',
+						'      </div>',
+						'      <div id="rc-cv-status" class="rc-cv-status">' + escapeHtml(state.cv.status || t('cvReady')) + '</div>',
+						'    </div>'
+					].join('\n')
+					: '    <div id="rc-cv-status" class="rc-cv-status" style="margin-top:8px;">' + escapeHtml(state.cv.status || t('cvReady')) + '</div>'),
 				'  </div>',
 				'</div>'
 			].join('\n');
@@ -6321,6 +6421,47 @@
 			}
 			if (toastMsg) showWriteToast(toastMsg, !ok);
 		}
+
+		panel.querySelectorAll('[data-dccprof]').forEach(function (btn) {
+			btn.addEventListener('click', function () {
+				state.dccDec.profile = btn.getAttribute('data-dccprof') || 'nmra';
+				renderMorePane();
+			});
+		});
+
+		panel.querySelectorAll('[data-dccmap-bit]').forEach(function (btn) {
+			btn.addEventListener('click', function () {
+				const cvNum = parseInt(btn.getAttribute('data-dccmap-cv'), 10);
+				const bit = parseInt(btn.getAttribute('data-dccmap-bit'), 10);
+				const hidden = document.getElementById('rc-dccmap-val-' + cvNum);
+				if (!hidden) return;
+				const cur = Math.max(0, Math.min(255, parseInt(hidden.value, 10) || 0));
+				const next = cur ^ (1 << bit);
+				hidden.value = String(next);
+				btn.classList.toggle('active', (next & (1 << bit)) !== 0);
+				const decEl = document.getElementById('rc-dccmap-dec-' + cvNum);
+				if (decEl) decEl.textContent = String(next);
+				state.dccDec.values[cvNum] = next;
+			});
+		});
+
+		panel.querySelectorAll('[data-dccmap-write]').forEach(function (btn) {
+			btn.addEventListener('click', function () {
+				const cvNum = parseInt(btn.getAttribute('data-dccmap-write'), 10);
+				const l = state.locos.find(function (x) { return !x.isMultipleUnit && x.id === state.mfxMap.locoId; });
+				if (!l || l.protocolName !== 'DCC') return;
+				const cid = l.controlId || getDefaultControlId(state.slots.left);
+				if (!cid || !getControlCapabilities(cid).dccPomWrite) return;
+				const hidden = document.getElementById('rc-dccmap-val-' + cvNum);
+				const val = Math.max(0, Math.min(255, parseInt(hidden ? hidden.value : '0', 10) || 0));
+				state.dccDec.values[cvNum] = val;
+				state.dccDec.status = '✓ CV ' + cvNum + ' = ' + val + ' per DCC PoM an Lok #' + l.address + ' gesendet.';
+				const stEl = document.getElementById('rc-dccdec-status');
+				if (stEl) stEl.textContent = state.dccDec.status;
+				sendCmd('/?cmd=programwrite&control=' + cid + '&mode=2&address=' + l.address + '&cv=' + cvNum + '&value=' + val);
+				markWriteBtn(btn, btn.closest('tr'), true, '✓ CV ' + cvNum + ' = ' + val + ' geschrieben (DCC #' + l.address + ')');
+			});
+		});
 
 		panel.querySelectorAll('[data-dccp-write]').forEach(function (btn) {
 			btn.addEventListener('click', function () {
@@ -6506,6 +6647,161 @@
 		const qrOpenBtn = document.getElementById('rc-qr-open-btn');
 		if (qrThumb) qrThumb.addEventListener('click', openQrModal);
 		if (qrOpenBtn) qrOpenBtn.addEventListener('click', openQrModal);
+
+		const planXmlExportBtn = document.getElementById('rc-planxml-export-btn');
+		if (planXmlExportBtn) {
+			planXmlExportBtn.addEventListener('click', function () {
+				const stEl = document.getElementById('rc-planxml-status');
+				if (stEl) stEl.textContent = 'Exportiere Gleisplan als plan.xml…';
+				fetch('/?cmd=planxmlexport', { cache: 'no-store' })
+					.then(function (r) { return r.text(); })
+					.then(function (text) {
+						const s = text.indexOf('<?xml');
+						const e = text.lastIndexOf('</plan>');
+						if (s === -1 || e === -1) {
+							if (stEl) stEl.textContent = 'Fehler beim Exportieren der plan.xml.';
+							return;
+						}
+						const xml = text.slice(s, e + 7) + '\n';
+						const blob = new Blob([xml], { type: 'application/xml;charset=utf-8' });
+						const url = URL.createObjectURL(blob);
+						const a = document.createElement('a');
+						a.href = url;
+						a.download = 'plan.xml';
+						document.body.appendChild(a);
+						a.click();
+						setTimeout(function () { a.remove(); URL.revokeObjectURL(url); }, 300);
+						if (stEl) stEl.textContent = '✓ plan.xml erfolgreich heruntergeladen.';
+						showWriteToast('✓ Gleisplan als plan.xml exportiert', false);
+					})
+					.catch(function () {
+						if (stEl) stEl.textContent = 'Fehler beim Export.';
+					});
+			});
+		}
+
+		const planXmlImportBtn = document.getElementById('rc-planxml-import-btn');
+		const planXmlFile = document.getElementById('rc-planxml-file');
+		if (planXmlImportBtn && planXmlFile) {
+			planXmlImportBtn.addEventListener('click', function () { planXmlFile.click(); });
+			planXmlFile.addEventListener('change', function () {
+				const file = planXmlFile.files && planXmlFile.files[0];
+				if (!file) return;
+				const stEl = document.getElementById('rc-planxml-status');
+				const reader = new FileReader();
+				reader.onload = function () {
+					const raw = String(reader.result || '');
+					const doc = new DOMParser().parseFromString(raw, 'application/xml');
+					const planEl = doc.querySelector('plan');
+					if (!planEl) {
+						if (stEl) stEl.textContent = 'Ungültige Datei: Kein <plan>-Element gefunden.';
+						return;
+					}
+					const title = planEl.getAttribute('title') || file.name.replace(/\.xml$/i, '') || 'Import';
+					const zlevels = Array.from(doc.querySelectorAll('zlevel'));
+					const zNames = {};
+					zlevels.forEach(function (zl) {
+						const z = parseInt(zl.getAttribute('z') || '0', 10) || 0;
+						zNames[z] = zl.getAttribute('title') || ('Ebene ' + (z + 1));
+					});
+					const tks = Array.from(doc.querySelectorAll('tk'));
+					const sws = Array.from(doc.querySelectorAll('sw'));
+					const sgs = Array.from(doc.querySelectorAll('sg'));
+					const fbs = Array.from(doc.querySelectorAll('fb'));
+					const usedZs = {};
+					tks.concat(sws, sgs, fbs).forEach(function (el) {
+						const z = parseInt(el.getAttribute('z') || '0', 10) || 0;
+						usedZs[z] = true;
+					});
+					const zList = Object.keys(usedZs).map(function (k) { return parseInt(k, 10); }).sort(function (a, b) { return a - b; });
+					if (zList.length === 0) {
+						if (stEl) stEl.textContent = 'Keine Gleis-, Weichen- oder Signal-Elemente in der XML gefunden.';
+						return;
+					}
+					function oriToRot(ori) {
+						const o = String(ori || 'west').toLowerCase();
+						if (o === 'north') return 0;
+						if (o === 'west') return 1;
+						if (o === 'south') return 2;
+						if (o === 'east') return 3;
+						return 1;
+					}
+					const cid = getDefaultControlId(state.slots.left) || 0;
+					const zToLayerId = {};
+					let chain = Promise.resolve();
+					if (stEl) stEl.textContent = 'Lege ' + zList.length + ' neue Ebene(n) an…';
+					zList.forEach(function (z) {
+						const lname = title + (zList.length > 1 ? (' · ' + (zNames[z] || ('Ebene ' + (z + 1)))) : '');
+						chain = chain.then(function () {
+							return fetch('/?cmd=layercreatejson&name=' + encodeURIComponent(lname), { cache: 'no-store' })
+								.then(function (r) { return r.text(); })
+								.then(function (txt) {
+									const res = parseJsonFromHtml(txt);
+									if (res && res.ok && res.id > 0) zToLayerId[z] = res.id;
+								});
+						});
+					});
+					const tasks = [];
+					tks.forEach(function (el, idx) {
+						const z = parseInt(el.getAttribute('z') || '0', 10) || 0;
+						const x = Math.max(0, parseInt(el.getAttribute('x') || '0', 10) || 0);
+						const y = Math.max(0, parseInt(el.getAttribute('y') || '0', 10) || 0);
+						const ttype = el.getAttribute('type') === 'curve' ? 1 : (el.getAttribute('type') === 'buffer' ? 2 : 0);
+						const rot = oriToRot(el.getAttribute('ori'));
+						const name = el.getAttribute('id') || ('T' + (idx + 1));
+						tasks.push(function () {
+							const lid = zToLayerId[z] || 1;
+							return fetch('/?cmd=tracksave&track=0&name=' + encodeURIComponent(name) + '&showname=0&posx=' + x + '&posy=' + y + '&posz=' + lid + '&rotation=' + rot + '&tracktype=' + ttype + '&length=1', { cache: 'no-store' });
+						});
+					});
+					sws.forEach(function (el, idx) {
+						const z = parseInt(el.getAttribute('z') || '0', 10) || 0;
+						const x = Math.max(0, parseInt(el.getAttribute('x') || '0', 10) || 0);
+						const y = Math.max(0, parseInt(el.getAttribute('y') || '0', 10) || 0);
+						const st = el.getAttribute('type') || 'left';
+						const swType = st === 'right' ? 1 : (st === 'threeway' ? 2 : (st === 'dcrossing' ? 3 : 0));
+						const rot = oriToRot(el.getAttribute('ori'));
+						const name = el.getAttribute('id') || ('W' + (idx + 1));
+						const addr = Math.max(1, parseInt(el.getAttribute('addr1') || '0', 10) || (idx + 1));
+						const prot = (el.getAttribute('prot') || '').toUpperCase() === 'N' ? 5 : 9;
+						const inv = (el.getAttribute('inv') || '').toLowerCase() === 'true' ? '&inverted=1' : '';
+						tasks.push(function () {
+							const lid = zToLayerId[z] || 1;
+							return fetch('/?cmd=switchsave&switch=0&name=' + encodeURIComponent(name) + '&type=' + swType + '&control=' + cid + '&protocol=' + prot + '&address=' + addr + '&posx=' + x + '&posy=' + y + '&posz=' + lid + '&rotation=' + rot + '&duration=250' + inv, { cache: 'no-store' });
+						});
+					});
+					sgs.forEach(function (el, idx) {
+						const z = parseInt(el.getAttribute('z') || '0', 10) || 0;
+						const x = Math.max(0, parseInt(el.getAttribute('x') || '0', 10) || 0);
+						const y = Math.max(0, parseInt(el.getAttribute('y') || '0', 10) || 0);
+						const rot = oriToRot(el.getAttribute('ori'));
+						const name = el.getAttribute('id') || ('S' + (idx + 1));
+						const addr = Math.max(1, parseInt(el.getAttribute('addr') || '0', 10) || (idx + 1));
+						const prot = (el.getAttribute('prot') || '').toUpperCase() === 'N' ? 5 : 9;
+						tasks.push(function () {
+							const lid = zToLayerId[z] || 1;
+							return fetch('/?cmd=signalsave&signal=0&name=' + encodeURIComponent(name) + '&control=' + cid + '&protocol=' + prot + '&address=' + addr + '&posx=' + x + '&posy=' + y + '&posz=' + lid + '&rotation=' + rot + '&duration=250', { cache: 'no-store' });
+						});
+					});
+					let done = 0;
+					tasks.forEach(function (fn) {
+						chain = chain.then(function () {
+							return fn().then(function () {
+								done++;
+								if (stEl) stEl.textContent = 'Importiere ' + done + ' / ' + tasks.length + ' Elemente…';
+							}).catch(function () {});
+						});
+					});
+					chain.then(function () {
+						if (stEl) stEl.textContent = '✓ Import abgeschlossen: ' + done + ' Elemente auf ' + zList.length + ' neuer Ebene angelegt.';
+						showWriteToast('✓ plan.xml importiert (' + done + ' Elemente)', false);
+						planXmlFile.value = '';
+						setTimeout(function () { refreshUiStatus(); }, 400);
+					});
+				};
+				reader.readAsText(file);
+			});
+		}
 
 		const moreCamOpenBtn = document.getElementById('rc-more-cam-open-btn');
 		if (moreCamOpenBtn) {
@@ -6851,10 +7147,16 @@
 					setCvStatus(t('cvEnterValue') + ' ' + cvNum);
 					return;
 				}
+				if (state.cv.mode === 2 && (cvNum === 1 || cvNum === 17 || cvNum === 18)) {
+					setCvStatus('Adress-CV ' + cvNum + ' ist im PoM-Modus geschützt.');
+					markWriteBtn(btn, btn.closest('.rc-cv-row'), false, 'Adress-CV ' + cvNum + ' im PoM gesperrt');
+					return;
+				}
 				if ((state.cv.mode === 1 || state.cv.mode === 4) && !window.confirm('Programmiergleis-Modus (nicht lokspezifisch): Ist wirklich nur EINE Lok auf dem Gleis?\n\nCV ' + cvNum + ' = ' + parsed + ' (0x' + parsed.toString(16).toUpperCase().padStart(2, '0') + ') schreiben?')) {
 					return;
 				}
 				sendCvWrite(cvNum, parsed);
+				markWriteBtn(btn, btn.closest('.rc-cv-row'), true, '✓ CV ' + cvNum + ' = ' + parsed + ' geschrieben');
 			});
 		});
 
@@ -6887,10 +7189,16 @@
 				const parsed = mVal ? parseCvInputValue(mVal.value) : state.cv.manualVal;
 				const val = isNaN(parsed) ? 0 : parsed;
 				state.cv.manualVal = val;
+				if (state.cv.mode === 2 && (state.cv.manualCv === 1 || state.cv.manualCv === 17 || state.cv.manualCv === 18)) {
+					setCvStatus('Adress-CV ' + state.cv.manualCv + ' ist im PoM-Modus geschützt.');
+					markWriteBtn(mWrite, null, false, 'Adress-CV ' + state.cv.manualCv + ' im PoM gesperrt');
+					return;
+				}
 				if ((state.cv.mode === 1 || state.cv.mode === 4) && !window.confirm('Programmiergleis-Modus (nicht lokspezifisch): Ist wirklich nur EINE Lok auf dem Gleis?\n\nCV ' + state.cv.manualCv + ' = ' + val + ' (0x' + val.toString(16).toUpperCase().padStart(2, '0') + ') schreiben?')) {
 					return;
 				}
 				sendCvWrite(state.cv.manualCv, val);
+				markWriteBtn(mWrite, null, true, '✓ CV ' + state.cv.manualCv + ' = ' + val + ' geschrieben');
 			});
 		}
 	}

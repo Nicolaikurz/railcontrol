@@ -5867,22 +5867,39 @@ body.rc-modern-ui .rc-mfx-dot-inline {
 	font-size: 12px !important;
 }
 
-.rc-prog-confirm {
-	display: flex;
+body.rc-modern-ui #rc-modern-app label.rc-prog-confirm {
+	display: flex !important;
 	align-items: center;
-	gap: 8px;
-	margin-top: 8px;
+	gap: 10px;
+	width: auto !important;
+	max-width: 100% !important;
+	height: auto !important;
+	float: none !important;
+	margin: 10px 0 0 !important;
+	padding: 8px 10px;
+	border-radius: 8px;
+	background: rgba(0, 0, 0, 0.22);
 	cursor: pointer;
 	font-size: 12px;
+	line-height: 1.4;
 	color: #fef3c7;
+	text-align: left;
 }
 
-.rc-prog-confirm input[type="checkbox"] {
-	width: 16px;
-	height: 16px;
+body.rc-modern-ui #rc-modern-app label.rc-prog-confirm input[type="checkbox"] {
+	width: 18px !important;
+	height: 18px !important;
+	min-width: 18px !important;
+	margin: 0 !important;
+	padding: 0 !important;
+	flex: 0 0 18px !important;
 	accent-color: #f59e0b;
 	cursor: pointer;
-	flex-shrink: 0;
+}
+
+body.rc-modern-ui #rc-modern-app label.rc-prog-confirm span {
+	flex: 1 1 auto;
+	white-space: normal;
 }
 
 .rc-dcc-cv29-grid {
@@ -5891,10 +5908,14 @@ body.rc-modern-ui .rc-mfx-dot-inline {
 	gap: 8px;
 }
 
-.rc-dcc-cv29-opt {
-	display: flex;
+body.rc-modern-ui #rc-modern-app label.rc-dcc-cv29-opt {
+	display: flex !important;
 	align-items: center;
 	gap: 8px;
+	width: auto !important;
+	height: auto !important;
+	float: none !important;
+	margin: 0 !important;
 	padding: 9px 12px;
 	background: var(--rc-bg-elevated);
 	border: 1px solid var(--rc-border);
@@ -5903,12 +5924,14 @@ body.rc-modern-ui .rc-mfx-dot-inline {
 	cursor: pointer;
 }
 
-.rc-dcc-cv29-opt input[type="checkbox"] {
-	width: 16px;
-	height: 16px;
+body.rc-modern-ui #rc-modern-app label.rc-dcc-cv29-opt input[type="checkbox"] {
+	width: 16px !important;
+	height: 16px !important;
+	min-width: 16px !important;
+	margin: 0 !important;
+	flex: 0 0 16px !important;
 	accent-color: #0284c7;
 	cursor: pointer;
-	flex-shrink: 0;
 }
 
 .rc-mfxmap-dir-cell {
