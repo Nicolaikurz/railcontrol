@@ -205,6 +205,10 @@ namespace Server { namespace Web
 		typeOptions[DataModel::TrackTypeCrossingLeft] = Languages::TextCrossingLeft;
 		typeOptions[DataModel::TrackTypeCrossingRight] = Languages::TextCrossingRight;
 		typeOptions[DataModel::TrackTypeCrossingSymetric] = Languages::TextCrossingSymetric;
+		typeOptions[DataModel::TrackTypeDoubleTurn] = Languages::TextDoubleTurn;
+		typeOptions[DataModel::TrackTypeCrossing90] = Languages::TextCrossing90;
+		typeOptions[DataModel::TrackTypeTurntable] = Languages::TextTurntable;
+		typeOptions[DataModel::TrackTypeTransferTable] = Languages::TextTransferTable;
 
 		HtmlTag mainContent("div");
 		mainContent.AddId("tab_main");

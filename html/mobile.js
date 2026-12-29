@@ -6980,17 +6980,42 @@
 					idx: idx,
 					name: el.getAttribute('id') || ('S' + (idx + 1)),
 					z: parseInt(el.getAttribute('z') || '0', 10) || 0,
-					x: Math.max(0, parseInt(el.getAttribute('x') || '0', 10) || 0),
-					y: Math.max(0, parseInt(el.getAttribute('y') || '0', 10) || 0),
+					x: parseInt(el.getAttribute('x') || '0', 10) || 0,
+					y: parseInt(el.getAttribute('y') || '0', 10) || 0,
 					rot: oriToRot(el.getAttribute('ori')),
 					addr: Math.max(1, parseInt(el.getAttribute('addr') || '0', 10) || (idx + 1)),
 					prot: (el.getAttribute('prot') || '').toUpperCase() === 'N' ? 5 : 9
 				};
 			});
+			const feedbacks = Array.from(doc.querySelectorAll('fb')).map(function (el, idx) {
+				return {
+					idx: idx,
+					name: el.getAttribute('id') || ('RM' + (idx + 1)),
+					z: parseInt(el.getAttribute('z') || '0', 10) || 0,
+					x: parseInt(el.getAttribute('x') || '0', 10) || 0,
+					y: parseInt(el.getAttribute('y') || '0', 10) || 0,
+					rot: oriToRot(el.getAttribute('ori')),
+					addr: Math.max(1, parseInt(el.getAttribute('addr') || '0', 10) || (idx + 1))
+				};
+			});
+			const allItems = tracks.concat(switches, signals, feedbacks);
+			// Shift per-layer coordinates if an external Rocrail plan.xml uses negative x/y.
+			const minByZ = {};
+			allItems.forEach(function (item) {
+				if (!minByZ[item.z]) minByZ[item.z] = { x: item.x, y: item.y };
+				if (item.x < minByZ[item.z].x) minByZ[item.z].x = item.x;
+				if (item.y < minByZ[item.z].y) minByZ[item.z].y = item.y;
+			});
+			allItems.forEach(function (item) {
+				const ox = minByZ[item.z].x < 0 ? (1 - minByZ[item.z].x) : 0;
+				const oy = minByZ[item.z].y < 0 ? (1 - minByZ[item.z].y) : 0;
+				item.x = Math.max(0, item.x + ox);
+				item.y = Math.max(0, item.y + oy);
+			});
 			const usedZs = {};
-			tracks.concat(switches, signals).forEach(function (item) { usedZs[item.z] = true; });
+			allItems.forEach(function (item) { usedZs[item.z] = true; });
 			const zList = Object.keys(usedZs).map(function (k) { return parseInt(k, 10); }).sort(function (a, b) { return a - b; });
-			return { title: title, zNames: zNames, zList: zList, tracks: tracks, switches: switches, signals: signals };
+			return { title: title, zNames: zNames, zList: zList, tracks: tracks, switches: switches, signals: signals, feedbacks: feedbacks };
 		}
 
 		function buildPlanPreviewSvg(parsed, activeZ, selectedSwIdx) {
@@ -7000,8 +7025,10 @@
 			const layerTracks = parsed.tracks.filter(function (t) { return t.z === activeZ; });
 			const layerSwitches = parsed.switches.filter(function (s) { return s.z === activeZ; });
 			const layerSignals = parsed.signals.filter(function (s) { return s.z === activeZ; });
+			const layerFeedbacks = (parsed.feedbacks || []).filter(function (f) { return f.z === activeZ; });
 			layerTracks.forEach(function (t) { maxX = Math.max(maxX, t.x + t.size + 1); maxY = Math.max(maxY, t.y + t.size + 1); });
 			layerSwitches.forEach(function (s) { maxX = Math.max(maxX, s.x + 2); maxY = Math.max(maxY, s.y + 2); });
+			layerFeedbacks.forEach(function (f) { maxX = Math.max(maxX, f.x + 2); maxY = Math.max(maxY, f.y + 2); });
 			const W = maxX * edge;
 			const H = maxY * edge;
 			const parts = [
@@ -7045,6 +7072,12 @@
 				const sx = sg.x * edge + 18;
 				const sy = sg.y * edge + 18;
 				parts.push('<circle cx="' + sx + '" cy="' + sy + '" r="6" fill="#22c55e" stroke="#0f172a" stroke-width="1.5"/>');
+			});
+
+			layerFeedbacks.forEach(function (fb) {
+				const fx = fb.x * edge + 11;
+				const fy = fb.y * edge + 11;
+				parts.push('<rect x="' + fx + '" y="' + fy + '" width="14" height="14" rx="3" fill="#f59e0b" stroke="#0f172a" stroke-width="1.5"/>');
 			});
 
 			layerSwitches.forEach(function (sw) {
@@ -7113,6 +7146,7 @@
 						+ '    <option value="2"' + (sw.swType === 2 ? ' selected' : '') + '>Dreiwegweiche</option>'
 						+ '    <option value="3"' + (sw.swType === 3 ? ' selected' : '') + '>DKW</option>'
 						+ '  </select>'
+						+ '  <button type="button" class="rc-btn-secondary" data-pi-rot="' + sw.idx + '" title="Weiche um 90° drehen" style="padding:4px 8px;font-size:12px;">&#8635; 90&deg;</button>'
 						+ '  <label class="rc-planimport-inv"><input type="checkbox" data-pi-inv="' + sw.idx + '"' + (sw.inv ? ' checked' : '') + '> Inv.</label>'
 						+ '</div>'
 						+ '<div class="rc-planimport-row-right">'
@@ -7130,7 +7164,7 @@
 				'<div class="rc-planimport-head">',
 				'  <div>',
 				'    <h3 class="rc-planimport-title">Gleisplan importieren: ' + escapeHtml(parsed.title) + '</h3>',
-				'    <div style="font-size:12px;color:var(--rc-text-muted);">' + parsed.zList.length + ' Ebene(n) · ' + parsed.tracks.length + ' Gleise · ' + parsed.switches.length + ' Weichen · ' + parsed.signals.length + ' Signale</div>',
+				'    <div style="font-size:12px;color:var(--rc-text-muted);">' + parsed.zList.length + ' Ebene(n) · ' + parsed.tracks.length + ' Gleise · ' + parsed.switches.length + ' Weichen · ' + parsed.signals.length + ' Signale · ' + (parsed.feedbacks ? parsed.feedbacks.length : 0) + ' Rückmelder</div>',
 				'  </div>',
 				'  <div class="rc-planimport-tabs">' + tabsHtml + '</div>',
 				'</div>',
@@ -7204,6 +7238,13 @@
 					if (sw) { sw.swType = parseInt(sel.value, 10) || 0; selectSwitch(idx, false); }
 				});
 			});
+			box.querySelectorAll('[data-pi-rot]').forEach(function (btn) {
+				const idx = parseInt(btn.getAttribute('data-pi-rot'), 10);
+				btn.addEventListener('click', function () {
+					const sw = parsed.switches.find(function (s) { return s.idx === idx; });
+					if (sw) { sw.rot = (sw.rot + 1) % 4; selectSwitch(idx, false); }
+				});
+			});
 			box.querySelectorAll('[data-pi-inv]').forEach(function (chk) {
 				const idx = parseInt(chk.getAttribute('data-pi-inv'), 10);
 				chk.addEventListener('change', function () {
@@ -7266,6 +7307,12 @@
 					tasks.push(function () {
 						const lid = zToLayerId[sg.z] || 1;
 						return fetch('/?cmd=signalsave&signal=0&name=' + encodeURIComponent(sg.name) + '&control=' + cid + '&protocol=' + sg.prot + '&address=' + sg.addr + '&posx=' + sg.x + '&posy=' + sg.y + '&posz=' + lid + '&rotation=' + sg.rot + '&duration=250', { cache: 'no-store' });
+					});
+				});
+				(parsed.feedbacks || []).forEach(function (fb) {
+					tasks.push(function () {
+						const lid = zToLayerId[fb.z] || 1;
+						return fetch('/?cmd=feedbacksave&feedback=0&name=' + encodeURIComponent(fb.name) + '&control=' + cid + '&pin=' + fb.addr + '&visible=1&posx=' + fb.x + '&posy=' + fb.y + '&posz=' + lid + '&rotation=' + fb.rot, { cache: 'no-store' });
 					});
 				});
 				let done = 0;
