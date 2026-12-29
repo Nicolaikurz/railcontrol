@@ -22,6 +22,7 @@ along with RailControl; see the file LICENCE. If not see
 #include <string>
 
 #include "Server/Web/ResponseHtmlFull.h"
+#include "Version.h"
 
 namespace Server { namespace Web
 {
@@ -43,12 +44,22 @@ namespace Server { namespace Web
 		std::stringstream body;
 		body << "<!DOCTYPE html>";
 
+		const std::string assetVer = "?v=" + std::to_string(GetVersionInfoCompileTimestamp());
 		HtmlTag head("head");
 		head.AddChildTag(HtmlTag("title").AddId("title").AddContent(response.title));
-		head.AddChildTag(HtmlTag("link").AddAttribute("rel", "stylesheet").AddAttribute("type", "text/css").AddAttribute("href", "/style.css"));
+		head.AddChildTag(HtmlTag("link").AddAttribute("rel", "stylesheet").AddAttribute("type", "text/css").AddAttribute("href", "/style.css" + assetVer));
+		head.AddChildTag(HtmlTag("link").AddAttribute("rel", "stylesheet").AddAttribute("type", "text/css").AddAttribute("href", "/mobile.css" + assetVer));
 		head.AddChildTag(HtmlTag("script").AddAttribute("type", "application/javascript").AddAttribute("src", "/nosleep.js"));
-		head.AddChildTag(HtmlTag("script").AddAttribute("type", "application/javascript").AddAttribute("src", "/javascript.js"));
-		head.AddChildTag(HtmlTag("meta").AddAttribute("name", "viewport").AddAttribute("content", "width=device-width, initial-scale=1.0, minimum-scale=1.0, maximum-scale=1.0"));
+		head.AddChildTag(HtmlTag("script").AddAttribute("type", "application/javascript").AddAttribute("src", "/javascript.js" + assetVer));
+		head.AddChildTag(HtmlTag("script").AddAttribute("type", "application/javascript").AddAttribute("src", "/mobile.js" + assetVer));
+		head.AddChildTag(HtmlTag("meta").AddAttribute("name", "viewport").AddAttribute("content", "width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"));
+		head.AddChildTag(HtmlTag("meta").AddAttribute("name", "theme-color").AddAttribute("content", "#0d1117"));
+		head.AddChildTag(HtmlTag("meta").AddAttribute("name", "apple-mobile-web-app-capable").AddAttribute("content", "yes"));
+		head.AddChildTag(HtmlTag("meta").AddAttribute("name", "apple-mobile-web-app-title").AddAttribute("content", "RailControl"));
+		head.AddChildTag(HtmlTag("meta").AddAttribute("name", "apple-mobile-web-app-status-bar-style").AddAttribute("content", "black"));
+		head.AddChildTag(HtmlTag("link").AddAttribute("rel", "apple-touch-icon").AddAttribute("sizes", "180x180").AddAttribute("href", "/apple-touch-icon.png"));
+		head.AddChildTag(HtmlTag("link").AddAttribute("rel", "icon").AddAttribute("type", "image/png").AddAttribute("sizes", "192x192").AddAttribute("href", "/icon-192.png"));
+		head.AddChildTag(HtmlTag("link").AddAttribute("rel", "manifest").AddAttribute("href", "/manifest.json"));
 		head.AddChildTag(HtmlTag("meta").AddAttribute("name", "robots").AddAttribute("content", "noindex,nofollow"));
 
 		body << HtmlTag("html").AddChildTag(head).AddChildTag(response.content);

@@ -18,14 +18,27 @@ along with RailControl; see the file LICENCE. If not see
 <http://www.gnu.org/licenses/>.
 */
 
+#include <algorithm>
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <fstream>
+#include <locale>
 #include <map>
+#include <mutex>
+#include <set>
 #include <sstream>
 #include <string>
 #include <unistd.h>
 #include <vector>
+#ifdef __linux__
+#include <arpa/inet.h>
+#include <dirent.h>
+#include <limits.h>
+#include <ifaddrs.h>
+#include <net/if.h>
+#endif
 
 #include "DataModel/DataModel.h"
 #include "DataModel/LocoConfig.h"
@@ -42,11 +55,13 @@ along with RailControl; see the file LICENCE. If not see
 #include "Server/Web/HtmlTagImage.h"
 #include "Server/Web/HtmlTagInputHidden.h"
 #include "Server/Web/HtmlTagInputImageWithLabel.h"
+#include "Server/Web/HtmlTagSignal.h"
 #include "Server/Web/HtmlTagInputIntegerWithLabel.h"
 #include "Server/Web/HtmlTagInputSliderLocoSpeed.h"
 #include "Server/Web/HtmlTagInputTextWithLabel.h"
 #include "Server/Web/WebClientLoco.h"
 #include "Server/Web/WebClientStatic.h"
+#include "Utils/Integer.h"
 #include "Utils/Utils.h"
 
 using namespace DataModel;
@@ -71,7 +86,764 @@ namespace Server { namespace Web
 		commands.Add("locorelease", [this](const Arguments& arguments) { HandleLocoRelease(arguments); });
 		commands.Add("locoaddtimetable", [this](const Arguments& arguments) { HandleLocoAddTimeTable(arguments); });
 		commands.Add("locoselector", [this](const Arguments& arguments) { HandleLocoSelector(arguments); });
+		commands.Add("locodirectspeed", [this](const Arguments& arguments) { HandleLocoDirectSpeed(arguments); });
+		commands.Add("locodirectorientation", [this](const Arguments& arguments) { HandleLocoDirectOrientation(arguments); });
+		commands.Add("locodirectfunction", [this](const Arguments& arguments) { HandleLocoDirectFunction(arguments); });
+		commands.Add("uilanguage", [this](const Arguments& arguments) { HandleUiLanguage(arguments); });
+		commands.Add("camerasettings", [this](const Arguments& arguments) { HandleCameraSettings(arguments); });
+		commands.Add("uistatus", [this](const Arguments& arguments) { HandleUiStatus(arguments); });
 		commands.Add("checklocoaddress", [this](const Arguments& arguments) { HandleCheckLocoAddress(arguments); });
+	}
+
+	Protocol WebClientLoco::ParseProtocolArgument(const string& raw)
+	{
+		const string lower = Utils::Utils::StringToLower(raw);
+		if (lower == "mm")
+		{
+			return ProtocolMM;
+		}
+		if (lower == "mm1")
+		{
+			return ProtocolMM1;
+		}
+		if (lower == "mm2")
+		{
+			return ProtocolMM2;
+		}
+		if (lower == "dcc")
+		{
+			return ProtocolDCC;
+		}
+		if (lower == "mfx")
+		{
+			return ProtocolMFX;
+		}
+		const int numeric = Utils::Integer::StringToInteger(raw, ProtocolNone);
+		if (numeric > ProtocolNone && numeric <= ProtocolEnd)
+		{
+			return static_cast<Protocol>(numeric);
+		}
+		return ProtocolNone;
+	}
+
+	string WebClientLoco::EscapeJsonString(const string& input)
+	{
+		string out;
+		out.reserve(input.size() + 8);
+		for (const char c : input)
+		{
+			switch (c)
+			{
+				case '"': out += "\\\""; break;
+				case '\\': out += "\\\\"; break;
+				case '\b': out += "\\b"; break;
+				case '\f': out += "\\f"; break;
+				case '\n': out += "\\n"; break;
+				case '\r': out += "\\r"; break;
+				case '\t': out += "\\t"; break;
+				default:
+					if (static_cast<unsigned char>(c) < 0x20)
+					{
+						out += ' ';
+					}
+					else
+					{
+						out += c;
+					}
+					break;
+			}
+		}
+		return out;
+	}
+
+	void WebClientLoco::HandleLocoDirectSpeed(const map<string, string>& arguments)
+	{
+		ControlID controlID = Utils::Utils::GetIntegerMapEntry(arguments, "control", ControlIdNone);
+		if (controlID == ControlIdNone)
+		{
+			controlID = manager.GetPossibleControlForLoco();
+		}
+		const Protocol protocol = ParseProtocolArgument(Utils::Utils::GetStringMapEntry(arguments, "protocol"));
+		const Address address = Utils::Utils::GetIntegerMapEntry(arguments, "address", AddressNone);
+		const Speed speed = Utils::Utils::GetIntegerMapEntry(arguments, "speed", MinSpeed);
+		if (controlID == ControlIdNone || protocol == ProtocolNone || address == AddressNone)
+		{
+			client.ReplyHtmlWithHeaderAndParagraph("Invalid direct loco parameters");
+			return;
+		}
+		const bool ok = manager.LocoDirectSpeed(controlID, protocol, address, speed);
+		client.ReplyHtmlWithHeaderAndParagraph(ok ? "Direct speed set" : "Direct speed failed");
+	}
+
+	void WebClientLoco::HandleLocoDirectOrientation(const map<string, string>& arguments)
+	{
+		ControlID controlID = Utils::Utils::GetIntegerMapEntry(arguments, "control", ControlIdNone);
+		if (controlID == ControlIdNone)
+		{
+			controlID = manager.GetPossibleControlForLoco();
+		}
+		const Protocol protocol = ParseProtocolArgument(Utils::Utils::GetStringMapEntry(arguments, "protocol"));
+		const Address address = Utils::Utils::GetIntegerMapEntry(arguments, "address", AddressNone);
+		const Orientation orientation = (Utils::Utils::GetBoolMapEntry(arguments, "on") ? OrientationRight : OrientationLeft);
+		if (controlID == ControlIdNone || protocol == ProtocolNone || address == AddressNone)
+		{
+			client.ReplyHtmlWithHeaderAndParagraph("Invalid direct loco parameters");
+			return;
+		}
+		const bool ok = manager.LocoDirectOrientation(controlID, protocol, address, orientation);
+		client.ReplyHtmlWithHeaderAndParagraph(ok ? "Direct orientation set" : "Direct orientation failed");
+	}
+
+	void WebClientLoco::HandleLocoDirectFunction(const map<string, string>& arguments)
+	{
+		ControlID controlID = Utils::Utils::GetIntegerMapEntry(arguments, "control", ControlIdNone);
+		if (controlID == ControlIdNone)
+		{
+			controlID = manager.GetPossibleControlForLoco();
+		}
+		const Protocol protocol = ParseProtocolArgument(Utils::Utils::GetStringMapEntry(arguments, "protocol"));
+		const Address address = Utils::Utils::GetIntegerMapEntry(arguments, "address", AddressNone);
+		const DataModel::LocoFunctionNr function = static_cast<DataModel::LocoFunctionNr>(Utils::Utils::GetIntegerMapEntry(arguments, "function", 0));
+		const DataModel::LocoFunctionState state = static_cast<DataModel::LocoFunctionState>(Utils::Utils::GetBoolMapEntry(arguments, "on"));
+		if (controlID == ControlIdNone || protocol == ProtocolNone || address == AddressNone)
+		{
+			client.ReplyHtmlWithHeaderAndParagraph("Invalid direct loco parameters");
+			return;
+		}
+		const bool ok = manager.LocoDirectFunctionState(controlID, protocol, address, function, state);
+		client.ReplyHtmlWithHeaderAndParagraph(ok ? "Direct function set" : "Direct function failed");
+	}
+
+	void WebClientLoco::HandleUiLanguage(const map<string, string>& arguments)
+	{
+		const string raw = Utils::Utils::StringToLower(Utils::Utils::GetStringMapEntry(arguments, "language", "en"));
+		Languages::Language lang = Languages::EN;
+		if (raw == "de" || raw == "1")
+		{
+			lang = Languages::DE;
+		}
+		else if (raw == "es" || raw == "2")
+		{
+			lang = Languages::ES;
+		}
+		manager.SettingsSave(lang,
+			Logger::Logger::GetLogLevel(),
+			manager.GetDefaultClientUrl(),
+			manager.GetStartupInitLocos(),
+			manager.GetDefaultAccessoryDuration(),
+			manager.GetExecuteAccessory(),
+			manager.GetAutoAddFeedback(),
+			manager.GetStopOnFeedbackInFreeTrack(),
+			manager.GetSelectRouteApproach(),
+			manager.GetNrOfTracksToReserve());
+		client.ReplyHtmlWithHeaderAndParagraph("Language updated");
+	}
+
+	namespace
+	{
+		struct ActiveClientSelection
+		{
+			std::chrono::steady_clock::time_point lastSeen;
+			std::set<unsigned int> locoIds;
+		};
+
+		std::mutex activeClientsMutex;
+		std::map<std::string, ActiveClientSelection> activeClients;
+
+		struct CameraConfigEntry
+		{
+			std::string name;
+			std::string url;
+			int rot = 0;
+		};
+
+		std::mutex cameraConfigMutex;
+		bool cameraConfigLoaded = false;
+		std::vector<CameraConfigEntry> cameraConfigs;
+
+		std::string GetCameraConfigPath()
+		{
+			const char* xdg = std::getenv("XDG_CONFIG_HOME");
+			if (xdg != nullptr && xdg[0] != '\0')
+			{
+				return std::string(xdg) + "/railcontrol/camera.conf";
+			}
+			const char* home = std::getenv("HOME");
+			if (home != nullptr && home[0] != '\0')
+			{
+				return std::string(home) + "/.config/railcontrol/camera.conf";
+			}
+			return "camera.conf";
+		}
+
+		std::string SanitizeCameraName(const std::string& raw, const size_t fallbackIndex);
+
+		struct DetectedUsbCamera
+		{
+			std::string device;
+			std::string name;
+			unsigned int index;
+		};
+
+		std::vector<DetectedUsbCamera> ScanDetectedUsbCameras()
+		{
+			std::vector<DetectedUsbCamera> result;
+#ifdef __linux__
+			DIR* dir = opendir("/sys/class/video4linux");
+			if (!dir)
+			{
+				return result;
+			}
+			std::vector<std::pair<int, DetectedUsbCamera>> found;
+			struct dirent* ent = nullptr;
+			while ((ent = readdir(dir)) != nullptr)
+			{
+				const std::string dname(ent->d_name);
+				if (dname.rfind("video", 0) != 0 || dname.size() <= 5)
+				{
+					continue;
+				}
+				const int devNum = std::atoi(dname.c_str() + 5);
+				const std::string base = "/sys/class/video4linux/" + dname;
+				std::ifstream idxFile(base + "/index");
+				std::string idxStr;
+				if (!idxFile.is_open() || !std::getline(idxFile, idxStr) || idxStr != "0")
+				{
+					continue;
+				}
+				char resolved[PATH_MAX];
+				const std::string devLink = base + "/device";
+				if (realpath(devLink.c_str(), resolved) == nullptr)
+				{
+					continue;
+				}
+				const std::string realPath(resolved);
+				if (realPath.find("/usb") == std::string::npos)
+				{
+					continue;
+				}
+				std::string camName = dname;
+				std::ifstream nameFile(base + "/name");
+				if (nameFile.is_open())
+				{
+					std::string rawName;
+					if (std::getline(nameFile, rawName) && !rawName.empty())
+					{
+						const size_t colonPos = rawName.find(": ");
+						if (colonPos != std::string::npos && rawName.substr(0, colonPos) == rawName.substr(colonPos + 2))
+						{
+							rawName = rawName.substr(0, colonPos);
+						}
+						camName = SanitizeCameraName(rawName, found.size() + 1);
+					}
+				}
+				DetectedUsbCamera cam;
+				cam.device = "/dev/" + dname;
+				cam.name = camName;
+				cam.index = 0;
+				found.emplace_back(devNum, cam);
+			}
+			closedir(dir);
+			std::sort(found.begin(), found.end(), [](const std::pair<int, DetectedUsbCamera>& a, const std::pair<int, DetectedUsbCamera>& b) {
+				return a.first < b.first;
+			});
+			for (size_t i = 0; i < found.size(); ++i)
+			{
+				found[i].second.index = static_cast<unsigned int>(i + 1);
+				result.push_back(found[i].second);
+			}
+#endif
+			return result;
+		}
+
+		bool IsSafeCameraUrl(const std::string& url)
+		{
+			if (url.empty() || url.size() > 512)
+			{
+				return false;
+			}
+			if (url.find('\r') != std::string::npos || url.find('\n') != std::string::npos || url.find('\t') != std::string::npos)
+			{
+				return false;
+			}
+			return url[0] == '/' || url.rfind("http://", 0) == 0 || url.rfind("https://", 0) == 0;
+		}
+
+		std::string SanitizeCameraName(const std::string& raw, const size_t fallbackIndex)
+		{
+			std::string out;
+			for (char c : raw)
+			{
+				if (c == '\r' || c == '\n' || c == '\t') continue;
+				out.push_back(c);
+				if (out.size() >= 48) break;
+			}
+			while (!out.empty() && out.front() == ' ') out.erase(out.begin());
+			while (!out.empty() && out.back() == ' ') out.pop_back();
+			if (out.empty())
+			{
+				return "Kamera " + std::to_string(fallbackIndex);
+			}
+			return out;
+		}
+
+		void LoadCameraConfigLocked()
+		{
+			if (cameraConfigLoaded)
+			{
+				return;
+			}
+			cameraConfigLoaded = true;
+			std::ifstream in(GetCameraConfigPath());
+			if (!in.is_open())
+			{
+				return;
+			}
+			std::string line;
+			std::string legacyUrl;
+			int legacyRot = 0;
+			while (std::getline(in, line))
+			{
+				if (line.rfind("cam=", 0) == 0)
+				{
+					const std::string rest = line.substr(4);
+					const size_t t1 = rest.find('\t');
+					const size_t t2 = (t1 != std::string::npos) ? rest.find('\t', t1 + 1) : std::string::npos;
+					if (t1 != std::string::npos && t2 != std::string::npos)
+					{
+						const int r = std::atoi(rest.substr(0, t1).c_str());
+						const std::string url = rest.substr(t1 + 1, t2 - t1 - 1);
+						const std::string name = rest.substr(t2 + 1);
+						if (IsSafeCameraUrl(url))
+						{
+							CameraConfigEntry e;
+							e.rot = (r == 90 || r == 180 || r == 270) ? r : 0;
+							e.url = url;
+							e.name = SanitizeCameraName(name, cameraConfigs.size() + 1);
+							cameraConfigs.push_back(e);
+						}
+					}
+				}
+				else if (line.rfind("url=", 0) == 0)
+				{
+					legacyUrl = line.substr(4);
+				}
+				else if (line.rfind("rot=", 0) == 0)
+				{
+					const int r = std::atoi(line.substr(4).c_str());
+					legacyRot = (r == 90 || r == 180 || r == 270) ? r : 0;
+				}
+			}
+			if (cameraConfigs.empty() && IsSafeCameraUrl(legacyUrl))
+			{
+				CameraConfigEntry e;
+				e.name = "Kamera 1";
+				e.url = legacyUrl;
+				e.rot = legacyRot;
+				cameraConfigs.push_back(e);
+			}
+		}
+
+		void SaveCameraConfigLocked()
+		{
+			std::ofstream out(GetCameraConfigPath(), std::ios::trunc);
+			if (!out.is_open())
+			{
+				return;
+			}
+			for (const auto& cam : cameraConfigs)
+			{
+				out << "cam=" << cam.rot << "\t" << cam.url << "\t" << cam.name << "\n";
+			}
+		}
+
+		std::string GetPrimaryLanIp()
+		{
+#ifdef __linux__
+			struct ifaddrs* ifaddr = nullptr;
+			if (getifaddrs(&ifaddr) != 0 || ifaddr == nullptr)
+			{
+				return "";
+			}
+			std::string bestIp;
+			int bestScore = -1;
+			for (struct ifaddrs* ifa = ifaddr; ifa != nullptr; ifa = ifa->ifa_next)
+			{
+				if (ifa->ifa_addr == nullptr || ifa->ifa_addr->sa_family != AF_INET)
+				{
+					continue;
+				}
+				if ((ifa->ifa_flags & IFF_UP) == 0 || (ifa->ifa_flags & IFF_LOOPBACK) != 0)
+				{
+					continue;
+				}
+				char buf[INET_ADDRSTRLEN] = {0};
+				const struct sockaddr_in* sa = reinterpret_cast<const struct sockaddr_in*>(ifa->ifa_addr);
+				if (inet_ntop(AF_INET, &(sa->sin_addr), buf, sizeof(buf)) == nullptr)
+				{
+					continue;
+				}
+				const std::string ip(buf);
+				if (ip.rfind("127.", 0) == 0 || ip.rfind("169.254.", 0) == 0)
+				{
+					continue;
+				}
+				const std::string name = ifa->ifa_name ? std::string(ifa->ifa_name) : "";
+				const bool isVirtual = (name.rfind("docker", 0) == 0 || name.rfind("br-", 0) == 0
+					|| name.rfind("veth", 0) == 0 || name.rfind("virbr", 0) == 0 || name.rfind("tun", 0) == 0);
+				const bool isPrivate = (ip.rfind("192.168.", 0) == 0 || ip.rfind("10.", 0) == 0 || ip.rfind("172.", 0) == 0);
+				int score = 1;
+				if (isPrivate)
+				{
+					score += 2;
+				}
+				if (!isVirtual)
+				{
+					score += 4;
+				}
+				if (score > bestScore)
+				{
+					bestScore = score;
+					bestIp = ip;
+				}
+			}
+			freeifaddrs(ifaddr);
+			return bestIp;
+#else
+			return "";
+#endif
+		}
+	}
+
+	void WebClientLoco::HandleUiStatus(const map<string, string>& arguments)
+	{
+		const Languages::Language curLang = Languages::GetDefaultLanguage();
+		const char* langCode = (curLang == Languages::DE ? "de" : (curLang == Languages::ES ? "es" : "en"));
+		const string lanIp = GetPrimaryLanIp();
+		std::vector<CameraConfigEntry> curCameras;
+		{
+			std::lock_guard<std::mutex> lock(cameraConfigMutex);
+			LoadCameraConfigLocked();
+			curCameras = cameraConfigs;
+		}
+		std::ostringstream json;
+		json.imbue(std::locale::classic());
+		json << "{\"booster\":" << (manager.Booster() == BoosterStateGo ? "true" : "false")
+			<< ",\"globalMute\":false"
+			<< ",\"language\":\"" << langCode << "\""
+			<< ",\"lanIp\":\"" << EscapeJsonString(lanIp) << "\""
+			<< ",\"canPowerOff\":false"
+			<< ",\"cameras\":[";
+		for (size_t i = 0; i < curCameras.size(); ++i)
+		{
+			if (i > 0) json << ",";
+			json << "{\"name\":\"" << EscapeJsonString(curCameras[i].name) << "\""
+				<< ",\"url\":\"" << EscapeJsonString(curCameras[i].url) << "\""
+				<< ",\"rot\":" << curCameras[i].rot << "}";
+		}
+		const std::vector<DetectedUsbCamera> detectedCams = ScanDetectedUsbCameras();
+		json << "],\"detectedCameras\":[";
+		for (size_t i = 0; i < detectedCams.size(); ++i)
+		{
+			if (i > 0) json << ",";
+			const unsigned int camIdx = detectedCams[i].index;
+			const std::string suggestedUrl = "/cam" + std::to_string(camIdx) + "/stream";
+			json << "{\"device\":\"" << EscapeJsonString(detectedCams[i].device) << "\""
+				<< ",\"name\":\"" << EscapeJsonString(detectedCams[i].name) << "\""
+				<< ",\"port\":" << (8090 + camIdx)
+				<< ",\"suggestedUrl\":\"" << suggestedUrl << "\"}";
+		}
+		json << "]"
+			<< ",\"mfxMasterEnabled\":false"
+			<< ",\"trackProtocols\":7"
+			<< ",\"telemetry\":{"
+			<< "\"hasVoltage\":false,\"voltage\":0,\"hasCurrent\":false,\"current\":0,\"hasTemp\":false,\"temp\":0"
+			<< "},\"discovered\":{"
+			<< "\"seq\":0,\"protocol\":\"\",\"address\":0"
+			<< "},\"mfxStatus\":{"
+			<< "\"seq\":0,\"active\":false,\"progress\":0,\"text\":\"\""
+			<< "},\"controls\":[";
+
+		const map<ControlID,string> controlNames = manager.ControlListNames(Hardware::CapabilityLoco);
+		bool firstControl = true;
+		for (const auto& entry : controlNames)
+		{
+			if (!firstControl)
+			{
+				json << ",";
+			}
+			firstControl = false;
+			const Hardware::Capabilities caps = manager.GetCapabilities(entry.first);
+			const bool capMfxRead = (caps & Hardware::CapabilityProgramMfxRead) != 0;
+			const bool capMfxWrite = (caps & Hardware::CapabilityProgramMfxWrite) != 0;
+			const bool capDccPomRead = (caps & Hardware::CapabilityProgramDccPomLocoRead) != 0;
+			const bool capDccPomWrite = (caps & Hardware::CapabilityProgramDccPomLocoWrite) != 0;
+			json << "{\"id\":" << static_cast<unsigned int>(entry.first)
+				<< ",\"name\":\"" << EscapeJsonString(entry.second)
+				<< "\",\"mfxRead\":" << (capMfxRead ? "true" : "false")
+				<< ",\"mfxWrite\":" << (capMfxWrite ? "true" : "false")
+				<< ",\"dccPomRead\":" << (capDccPomRead ? "true" : "false")
+				<< ",\"dccPomWrite\":" << (capDccPomWrite ? "true" : "false")
+				<< ",\"protocols\":[";
+			const map<string,Protocol> protocols = manager.LocoProtocolsOfControl(entry.first);
+			bool firstProtocol = true;
+			for (const auto& proto : protocols)
+			{
+				if (!firstProtocol)
+				{
+					json << ",";
+				}
+				firstProtocol = false;
+				json << "{\"id\":" << static_cast<unsigned int>(proto.second)
+					<< ",\"name\":\"" << EscapeJsonString(proto.first) << "\"}";
+			}
+			json << "]}";
+		}
+
+		json << "],\"locos\":[";
+		auto appendLocoJson = [&](const LocoConfig& loco, const bool isMultipleUnit, bool& firstEntry)
+		{
+			if (!firstEntry)
+			{
+				json << ",";
+			}
+			firstEntry = false;
+			const Protocol proto = isMultipleUnit ? ProtocolMultipleUnit : loco.GetProtocol();
+			const string protoName = Utils::Utils::ProtocolToString(proto);
+			const unsigned int combinedId = isMultipleUnit
+				? static_cast<unsigned int>(MultipleUnitIdPrefix | loco.GetLocoID())
+				: static_cast<unsigned int>(loco.GetLocoID());
+			const int onlineState = -1;
+			json << "{\"id\":" << combinedId
+				<< ",\"isMultipleUnit\":" << (isMultipleUnit ? "true" : "false")
+				<< ",\"rawId\":" << static_cast<unsigned int>(loco.GetLocoID())
+				<< ",\"name\":\"" << EscapeJsonString(loco.GetName()) << "\""
+				<< ",\"controlId\":" << static_cast<unsigned int>(loco.GetControlID())
+				<< ",\"address\":" << static_cast<unsigned int>(loco.GetAddress())
+				<< ",\"protocol\":" << static_cast<unsigned int>(proto)
+				<< ",\"protocolName\":\"" << EscapeJsonString(protoName) << "\""
+				<< ",\"speed\":" << loco.GetSpeed()
+				<< ",\"maxSpeed\":" << loco.GetMaxSpeed()
+				<< ",\"travelSpeed\":" << loco.GetTravelSpeed()
+				<< ",\"reducedSpeed\":" << loco.GetReducedSpeed()
+				<< ",\"creepingSpeed\":" << loco.GetCreepingSpeed()
+				<< ",\"orientation\":" << (loco.GetOrientation() == OrientationRight ? 1 : 0)
+				<< ",\"propulsion\":" << static_cast<unsigned int>(loco.GetPropulsion())
+				<< ",\"mfxOnline\":" << onlineState
+				<< ",\"hasImage\":" << (!isMultipleUnit && !loco.GetImage().empty() ? "true" : "false")
+				<< ",\"functions\":[";
+			const vector<DataModel::LocoFunctionEntry> funcs = loco.GetFunctionStates();
+			bool firstFunc = true;
+			for (const auto& fn : funcs)
+			{
+				if (!firstFunc)
+				{
+					json << ",";
+				}
+				firstFunc = false;
+				json << "{\"nr\":" << static_cast<unsigned int>(fn.nr)
+					<< ",\"icon\":" << static_cast<unsigned int>(fn.icon)
+					<< ",\"type\":" << static_cast<unsigned int>(fn.type)
+					<< ",\"state\":" << (fn.state == DataModel::LocoFunctionStateOn ? "true" : "false");
+				if (fn.icon != DataModel::LocoFunctionIconNone && fn.icon != DataModel::LocoFunctionIconDefault)
+				{
+					const string svg = DataModel::LocoFunctions::GetLocoFunctionIcon(fn.nr, fn.icon);
+					if (svg.compare(0, 4, "<svg") == 0)
+					{
+						json << ",\"svg\":\"" << EscapeJsonString(svg) << "\"";
+					}
+				}
+				json << "}";
+			}
+			json << "]}";
+		};
+
+		const map<string,LocoID> locoIds = manager.LocoIdsByName();
+		bool firstLoco = true;
+		for (const auto& entry : locoIds)
+		{
+			const LocoConfig loco = manager.GetLoco(entry.second);
+			if (loco.GetLocoID() != entry.second)
+			{
+				continue;
+			}
+			appendLocoJson(loco, false, firstLoco);
+		}
+		const map<string,LocoConfig> muConfigs = manager.MultipleUnitConfigByName();
+		for (const auto& entry : muConfigs)
+		{
+			const LocoConfig& mu = entry.second;
+			if (mu.GetLocoID() == MultipleUnitNone)
+			{
+				continue;
+			}
+			appendLocoJson(mu, true, firstLoco);
+		}
+
+		// Weichen, Signale, Zubehoer & Fahrstrassen fuer das Schaltpult
+		json << "],\"switches\":[";
+		bool firstSwitch = true;
+		for (const auto& entry : manager.SwitchList())
+		{
+			const DataModel::Switch* sw = entry.second;
+			if (!sw) continue;
+			if (!firstSwitch) json << ",";
+			firstSwitch = false;
+			json << "{\"id\":" << static_cast<unsigned int>(sw->GetID())
+				<< ",\"name\":\"" << EscapeJsonString(sw->GetName()) << "\""
+				<< ",\"address\":" << static_cast<unsigned int>(sw->GetAddress())
+				<< ",\"protocolName\":\"" << EscapeJsonString(Utils::Utils::ProtocolToString(sw->GetProtocol())) << "\""
+				<< ",\"type\":" << static_cast<unsigned int>(sw->GetAccessoryType())
+				<< ",\"state\":" << static_cast<unsigned int>(sw->GetAccessoryState())
+				<< "}";
+		}
+
+		json << "],\"signals\":[";
+		bool firstSignal = true;
+		for (const auto& entry : manager.SignalList())
+		{
+			const DataModel::Signal* sig = entry.second;
+			if (!sig) continue;
+			if (!firstSignal) json << ",";
+			firstSignal = false;
+			json << "{\"id\":" << static_cast<unsigned int>(sig->GetID())
+				<< ",\"name\":\"" << EscapeJsonString(sig->GetName()) << "\""
+				<< ",\"address\":" << static_cast<unsigned int>(sig->GetAddress())
+				<< ",\"protocolName\":\"" << EscapeJsonString(Utils::Utils::ProtocolToString(sig->GetProtocol())) << "\""
+				<< ",\"type\":" << static_cast<unsigned int>(sig->GetAccessoryType())
+				<< ",\"state\":" << static_cast<unsigned int>(sig->GetAccessoryState())
+				<< ",\"svg\":\"" << EscapeJsonString(HtmlTagSignal::GetSignalImage(sig->GetAccessoryState(), sig)) << "\""
+				<< "}";
+		}
+
+		json << "],\"accessories\":[";
+		bool firstAcc = true;
+		for (const auto& entry : manager.AccessoryList())
+		{
+			const DataModel::Accessory* acc = entry.second;
+			if (!acc) continue;
+			if (!firstAcc) json << ",";
+			firstAcc = false;
+			json << "{\"id\":" << static_cast<unsigned int>(acc->GetID())
+				<< ",\"name\":\"" << EscapeJsonString(acc->GetName()) << "\""
+				<< ",\"address\":" << static_cast<unsigned int>(acc->GetAddress())
+				<< ",\"protocolName\":\"" << EscapeJsonString(Utils::Utils::ProtocolToString(acc->GetProtocol())) << "\""
+				<< ",\"type\":" << static_cast<unsigned int>(acc->GetAccessoryType())
+				<< ",\"state\":" << static_cast<unsigned int>(acc->GetAccessoryState())
+				<< "}";
+		}
+
+		json << "],\"routes\":[";
+		bool firstRoute = true;
+		for (const auto& entry : manager.RouteList())
+		{
+			const DataModel::Route* rt = entry.second;
+			if (!rt) continue;
+			if (!firstRoute) json << ",";
+			firstRoute = false;
+			json << "{\"id\":" << static_cast<unsigned int>(rt->GetID())
+				<< ",\"name\":\"" << EscapeJsonString(rt->GetName()) << "\""
+				<< ",\"inUse\":" << (rt->IsInUse() ? "true" : "false")
+				<< "}";
+		}
+
+		string anyAutoLocoName;
+		const bool anyAutoMode = manager.IsAnyLocoBaseInAutoMode(anyAutoLocoName);
+		json << "],\"anyAutoMode\":" << (anyAutoMode ? "true" : "false") << ",\"tracks\":[";
+		bool firstTrack = true;
+		for (const auto& entry : manager.TrackListByName())
+		{
+			const DataModel::Track* tr = entry.second;
+			if (!tr) continue;
+			if (tr->GetMainID() != TrackNone) continue;
+			if (tr->GetName().empty()) continue;
+			if (!firstTrack) json << ",";
+			firstTrack = false;
+			const DataModel::ObjectIdentifier locoIdent = tr->GetLocoBase();
+			const bool hasLoco = (locoIdent.GetObjectID() != ObjectNone);
+			const string locoName = hasLoco ? manager.GetLocoBaseName(locoIdent) : "";
+			const bool locoAuto = hasLoco ? manager.GetLocoBase(locoIdent).IsInUse() : false;
+			json << "{\"id\":" << static_cast<unsigned int>(tr->GetID())
+				<< ",\"name\":\"" << EscapeJsonString(tr->GetName()) << "\""
+				<< ",\"blocked\":" << (tr->GetBlocked() ? "true" : "false")
+				<< ",\"inUse\":" << (tr->IsInUse() ? "true" : "false")
+				<< ",\"hasLoco\":" << (hasLoco ? "true" : "false")
+				<< ",\"locoName\":\"" << EscapeJsonString(locoName) << "\""
+				<< ",\"locoAuto\":" << (locoAuto ? "true" : "false")
+				<< "}";
+		}
+
+		// Multi-Device Presence: aktive Lok-Auswahl anderer Clients (Timeout 20s, sofortiges Loeschen bei leave=1)
+		const string clientId = Utils::Utils::GetStringMapEntry(arguments, "client");
+		const bool hasLeave = (arguments.find("leave") != arguments.end());
+		const bool hasSelected = (arguments.find("selected") != arguments.end());
+		const string selectedRaw = Utils::Utils::GetStringMapEntry(arguments, "selected");
+
+		map<unsigned int, unsigned int> remoteCounts;
+		{
+			std::lock_guard<std::mutex> lock(activeClientsMutex);
+			const auto now = std::chrono::steady_clock::now();
+			const auto timeout = std::chrono::seconds(20);
+			for (auto it = activeClients.begin(); it != activeClients.end(); )
+			{
+				if ((now - it->second.lastSeen) > timeout)
+				{
+					it = activeClients.erase(it);
+				}
+				else
+				{
+					++it;
+				}
+			}
+
+			if (!clientId.empty())
+			{
+				if (hasLeave || (hasSelected && selectedRaw.empty()))
+				{
+					activeClients.erase(clientId);
+				}
+				else if (hasSelected)
+				{
+					std::set<unsigned int> ids;
+					std::stringstream ss(selectedRaw);
+					string token;
+					while (std::getline(ss, token, ','))
+					{
+						if (token.empty()) continue;
+						const int val = std::atoi(token.c_str());
+						if (val > 0) ids.insert(static_cast<unsigned int>(val));
+					}
+					if (ids.empty())
+					{
+						activeClients.erase(clientId);
+					}
+					else
+					{
+						activeClients[clientId] = { now, ids };
+					}
+				}
+			}
+
+			for (const auto& entry : activeClients)
+			{
+				if (!clientId.empty() && entry.first == clientId) continue;
+				for (const unsigned int lid : entry.second.locoIds)
+				{
+					remoteCounts[lid] += 1;
+				}
+			}
+		}
+
+		json << "],\"remoteLocos\":{";
+		bool firstRemote = true;
+		for (const auto& rc : remoteCounts)
+		{
+			if (!firstRemote) json << ",";
+			firstRemote = false;
+			json << "\"" << rc.first << "\":" << rc.second;
+		}
+		json << "}}";
+		client.ReplyHtmlWithHeader(HtmlTag().AddContent(json.str()));
 	}
 
 	void WebClientLoco::HandleCheckLocoAddress(const map<string, string>& arguments)
@@ -454,9 +1226,9 @@ namespace Server { namespace Web
 			if (locoId == LocoNone)
 			{
 				locoArgument["control"] = to_string(locoConfig.GetControlID());
-				locoArgument["matchkey"] = locoConfig.GetMatchKey();
+				locoArgument["matchkey"] = Utils::Utils::UrlEncode(locoConfig.GetMatchKey());
 				row.AddChildTag(HtmlTag("td").AddChildTag(HtmlTagButtonPopupWide(Languages::TextImport, "locoedit_0", locoArgument, "locolist")));
-				row.AddChildTag(HtmlTag("td").AddContent("&nbsp;"));
+				row.AddChildTag(HtmlTag("td").AddChildTag(HtmlTagButtonPopupWide(Languages::TextDelete, "lococachedelete_0", locoArgument, "locolist")));
 				row.AddChildTag(HtmlTag("td").AddContent("&nbsp;"));
 			}
 			else
@@ -529,6 +1301,51 @@ namespace Server { namespace Web
 		}
 
 		client.ReplyResponse(WebClientReply::ResponseInfo, Languages::TextLocoDeleted, name);
+	}
+
+	void WebClientLoco::HandleCameraSettings(const map<string, string>& arguments)
+	{
+		const string action = Utils::Utils::GetStringMapEntry(arguments, "action", "add");
+		std::lock_guard<std::mutex> lock(cameraConfigMutex);
+		LoadCameraConfigLocked();
+		if (action == "clear")
+		{
+			cameraConfigs.clear();
+		}
+		else if (action == "delete")
+		{
+			const int idx = Utils::Utils::GetIntegerMapEntry(arguments, "index", -1);
+			if (idx >= 0 && static_cast<size_t>(idx) < cameraConfigs.size())
+			{
+				cameraConfigs.erase(cameraConfigs.begin() + idx);
+			}
+		}
+		else if (action == "rotate")
+		{
+			const int idx = Utils::Utils::GetIntegerMapEntry(arguments, "index", -1);
+			const int r = Utils::Utils::GetIntegerMapEntry(arguments, "rot", 0);
+			if (idx >= 0 && static_cast<size_t>(idx) < cameraConfigs.size())
+			{
+				cameraConfigs[static_cast<size_t>(idx)].rot = (r == 90 || r == 180 || r == 270) ? r : 0;
+			}
+		}
+		else
+		{
+			std::string url = Utils::Utils::GetStringMapEntry(arguments, "url");
+			while (!url.empty() && (url.front() == ' ' || url.front() == '\t')) url.erase(url.begin());
+			while (!url.empty() && (url.back() == ' ' || url.back() == '\t')) url.pop_back();
+			if (IsSafeCameraUrl(url) && cameraConfigs.size() < 12)
+			{
+				const int r = Utils::Utils::GetIntegerMapEntry(arguments, "rot", 0);
+				CameraConfigEntry entry;
+				entry.url = url;
+				entry.rot = (r == 90 || r == 180 || r == 270) ? r : 0;
+				entry.name = SanitizeCameraName(Utils::Utils::GetStringMapEntry(arguments, "name"), cameraConfigs.size() + 1);
+				cameraConfigs.push_back(entry);
+			}
+		}
+		SaveCameraConfigLocked();
+		client.ReplyHtmlWithHeaderAndParagraph("OK");
 	}
 
 	void WebClientLoco::HandleLocoSelector(const map<string,string>& arguments)

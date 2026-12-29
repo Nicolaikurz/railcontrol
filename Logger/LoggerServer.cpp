@@ -71,5 +71,42 @@ namespace Logger
 		{
 			client->Send(text);
 		}
+		if (text.find("HTTP request:") == std::string::npos
+			&& text.find("HTTP Anfrage:") == std::string::npos
+			&& text.find("Petición HTTP:") == std::string::npos)
+		{
+			std::string line = text;
+			while (!line.empty() && (line.back() == '\n' || line.back() == '\r'))
+			{
+				line.pop_back();
+			}
+			if (!line.empty())
+			{
+				history.push_back(std::move(line));
+				if (history.size() > 600)
+				{
+					history.pop_front();
+				}
+			}
+		}
+	}
+
+	std::string LoggerServer::GetRecentLogs() const
+	{
+		std::lock_guard<std::mutex> guard(clientMutex);
+		std::string out;
+		out.reserve(history.size() * 80);
+		for (const auto& line : history)
+		{
+			out += line;
+			out += '\n';
+		}
+		return out;
+	}
+
+	void LoggerServer::ClearRecentLogs()
+	{
+		std::lock_guard<std::mutex> guard(clientMutex);
+		history.clear();
 	}
 }

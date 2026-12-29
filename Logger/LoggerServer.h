@@ -20,6 +20,7 @@ along with RailControl; see the file LICENCE. If not see
 
 #pragma once
 
+#include <deque>
 #include <fstream>
 #include <mutex>
 #include <string>
@@ -43,6 +44,9 @@ namespace Logger
 			Logger* GetLogger(const std::string& component);
 
 			void Send(const std::string& text);
+
+			std::string GetRecentLogs() const;
+			void ClearRecentLogs();
 
 			static inline LoggerServer& Instance()
 			{
@@ -85,7 +89,8 @@ namespace Logger
 			bool consoleLoggerStarted;
 			std::vector<LoggerClient*> clients;
 			std::vector<Logger*> loggers;
+			std::deque<std::string> history;
 
-			std::mutex clientMutex;
+			mutable std::mutex clientMutex;
 	};
 }

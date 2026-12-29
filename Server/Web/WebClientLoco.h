@@ -55,9 +55,17 @@ namespace Server { namespace Web
 			void HandleLocoRelease(const std::map<std::string,std::string>& arguments);
 			void HandleLocoAddTimeTable(const std::map<std::string,std::string>& arguments);
 			void HandleLocoSelector(const std::map<std::string,std::string>& arguments);
+			void HandleLocoDirectSpeed(const std::map<std::string,std::string>& arguments);
+			void HandleLocoDirectOrientation(const std::map<std::string,std::string>& arguments);
+			void HandleLocoDirectFunction(const std::map<std::string,std::string>& arguments);
+			void HandleUiLanguage(const std::map<std::string,std::string>& arguments);
+			void HandleCameraSettings(const std::map<std::string,std::string>& arguments);
+			void HandleUiStatus(const std::map<std::string, std::string>& arguments);
 			void HandleCheckLocoAddress(const std::map<std::string,std::string>& arguments);
 
 		private:
+			static Protocol ParseProtocolArgument(const std::string& raw);
+			static std::string EscapeJsonString(const std::string& input);
 			static std::string ReformatLocoImage(const std::string& image,
 				const unsigned int width,
 				const unsigned int height,

@@ -51,7 +51,11 @@ namespace DataModel
 		TrackTypeLink = 6,
 		TrackTypeCrossingLeft = 7,
 		TrackTypeCrossingRight = 8,
-		TrackTypeCrossingSymetric = 9
+		TrackTypeCrossingSymetric = 9,
+		TrackTypeDoubleTurn = 10,
+		TrackTypeCrossing90 = 11,
+		TrackTypeTurntable = 12,
+		TrackTypeTransferTable = 13
 	};
 
 	enum SelectRouteApproach : unsigned char
@@ -124,6 +128,15 @@ namespace DataModel
 			inline void SetTrackType(const TrackType type)
 			{
 				this->trackType = type;
+				if (type == TrackTypeTurntable || type == TrackTypeTransferTable)
+				{
+					SetWidth(3);
+					SetHeight(3);
+				}
+				else
+				{
+					SetWidth(Width1);
+				}
 			}
 
 			// locoAddress: address of a loco detected on the feedback (e.g. by RailCom), AddressNone if unknown.

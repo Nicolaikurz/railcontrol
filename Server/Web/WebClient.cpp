@@ -208,7 +208,8 @@ namespace Server { namespace Web
 					ParseUrlEncodedArguments(body, arguments);
 				}
 			}
-			keepalive = (GetHeader(headers, "Connection", "close").compare("keep-alive") == 0);
+			const string connectionHeader = Utils::Utils::StringToLower(GetHeader(headers, "Connection", "keep-alive"));
+			keepalive = (connectionHeader.compare("close") != 0);
 			logger->Info(Languages::TextHttpRequest, method, GetUriWithArguments(method, uri, arguments));
 			if (!postFile.empty())
 			{
@@ -479,10 +480,12 @@ namespace Server { namespace Web
 
 	void WebClient::DeliverFile(const string& virtualFile)
 	{
+		const size_t queryPos = virtualFile.find('?');
+		const string cleanFile = (queryPos == string::npos) ? virtualFile : virtualFile.substr(0, queryPos);
 		string realFile;
 		FILE* filePointer = nullptr;
 #ifdef HTML_DATA_PATH
-		realFile = string(HTML_DATA_PATH) + virtualFile;
+		realFile = string(HTML_DATA_PATH) + cleanFile;
 		filePointer = fopen(realFile.c_str(), "r");
 		if (!filePointer)
 #endif
@@ -490,19 +493,19 @@ namespace Server { namespace Web
 			char workingDir[128];
 			if (getcwd(workingDir, sizeof(workingDir)))
 			{
-				realFile = string(workingDir) + "/html" + virtualFile;
+				realFile = string(workingDir) + "/html" + cleanFile;
 				filePointer = fopen(realFile.c_str(), "r");
 			}
 		}
 		if (!filePointer)
 		{
-			ResponseHtmlNotFound response(virtualFile);
+			ResponseHtmlNotFound response(cleanFile);
 			connection->Send(response);
-			logger->Info(Languages::TextFileNotFound, virtualFile);
+			logger->Info(Languages::TextFileNotFound, cleanFile);
 			return;
 		}
 
-		DeliverFileInternal(filePointer, realFile.c_str(), virtualFile);
+		DeliverFileInternal(filePointer, realFile.c_str(), cleanFile);
 		fclose(filePointer);
 	}
 
@@ -537,6 +540,10 @@ namespace Server { namespace Web
 			{
 				contentType = "application/x-font-ttf";
 			}
+		}
+		else if (length > 5 && virtualFile.compare(length - 5, 5, ".json") == 0)
+		{
+			contentType = "application/manifest+json";
 		}
 		else if (length > 3 && virtualFile[length - 3] == '.' && virtualFile[length - 2] == 'j' && virtualFile[length - 1] == 's')
 		{
@@ -587,6 +594,7 @@ namespace Server { namespace Web
 		commands.Add("shutdown", [this](const Arguments&) { HandleShutdown(); });
 		commands.Add("exportdatabase", [this](const Arguments&) { HandleExportDatabase(); });
 		commands.Add("booster", [this](const Arguments& arguments) { HandleBooster(arguments); });
+		commands.Add("getlog", [this](const Arguments& arguments) { HandleGetLog(arguments); });
 		commands.Add("stopallimmediately", [this](const Arguments&) { manager.LocoBaseStopAllImmediately(ControlTypeWebServer); });
 		commands.Add("startall", [this](const Arguments&) { manager.LocoBaseStartAll(); });
 		commands.Add("stopall", [this](const Arguments&) { manager.LocoBaseStopAll(); });
@@ -661,6 +669,15 @@ namespace Server { namespace Web
 			ReplyHtmlWithHeaderAndParagraph(Languages::TextTurningBoosterOff);
 			manager.Booster(ControlTypeWebServer, BoosterStateStop);
 		}
+	}
+
+	void WebClient::HandleGetLog(const map<string, string>& arguments)
+	{
+		if (Utils::Utils::GetBoolMapEntry(arguments, "clear", false))
+		{
+			Logger::LoggerServer::Instance().ClearRecentLogs();
+		}
+		connection->Send(ResponseCsv(Logger::LoggerServer::Instance().GetRecentLogs()));
 	}
 
 	void WebClient::HandleSlaveAdd(const map<string, string>& arguments)
@@ -758,11 +775,9 @@ namespace Server { namespace Web
 			}
 
 			string s;
-			bool ok = server.NextUpdate(updateID, s);
+			bool ok = server.WaitForNextUpdate(updateID, s, run);
 			if (!ok)
 			{
-				// FIXME: use signaling instead of sleep
-				Utils::Utils::SleepForMilliseconds(100);
 				continue;
 			}
 
