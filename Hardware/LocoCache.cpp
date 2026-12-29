@@ -72,8 +72,21 @@ namespace Hardware
 	LocoID LocoCache::Delete(const std::string& matchKey)
 	{
 		LocoID locoId = Get(matchKey).GetLocoID();
-		manager->LocoRemoveMatchKey(locoId);
-		entries.erase(matchKey);
+		if (locoId != LocoNone)
+		{
+			manager->LocoRemoveMatchKey(locoId);
+		}
+		if (entries.erase(matchKey) == 0)
+		{
+			for (auto it = entries.begin(); it != entries.end(); ++it)
+			{
+				if (it->second.GetMatchKey() == matchKey || it->second.GetName() == matchKey)
+				{
+					entries.erase(it);
+					break;
+				}
+			}
+		}
 		return locoId;
 	}
 

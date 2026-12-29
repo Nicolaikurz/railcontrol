@@ -1088,6 +1088,567 @@ function onClickProgramReadMfx()
 	return false;
 }
 
+var legacyMfxPollTimer = null;
+var legacyMfxCfgCache = null;
+
+function setLegacyMfxStatus(msg)
+{
+	var el = document.getElementById('mfx_prog_status');
+	if (el)
+	{
+		el.textContent = msg || '';
+		el.style.display = msg ? 'block' : 'none';
+	}
+}
+
+function onClickProgramScanMfx()
+{
+	var controlElement = document.getElementById('s_controlmfx');
+	var control = controlElement ? controlElement.value : '0';
+	setLegacyMfxStatus('mfx-Suche gestartet…');
+	fireRequestAndForget('?cmd=locodiscover&control=' + encodeURIComponent(control) + '&mode=mfx');
+	return false;
+}
+
+function onChangeLegacyMfxLoco()
+{
+	var sel = document.getElementById('s_legacy_mfx_loco');
+	if (!sel || !sel.value) return;
+	fetchLegacyMfxConfig(sel.value, false);
+}
+
+function onClickLegacyMfxConfigRead()
+{
+	var sel = document.getElementById('s_legacy_mfx_loco');
+	if (!sel || !sel.value) return false;
+	var lid = sel.value;
+	setLegacyMfxStatus('Lese mfx-Decoder aus…');
+	fetch('/?cmd=mfxconfigread&loco=' + encodeURIComponent(lid), { cache: 'no-store' })
+		.then(function(r) { return r.text(); })
+		.then(function() {
+			if (legacyMfxPollTimer) clearTimeout(legacyMfxPollTimer);
+			legacyMfxPollTimer = setTimeout(function() { fetchLegacyMfxConfig(lid, true); }, 1200);
+		})
+		.catch(function() { setLegacyMfxStatus('Fehler beim Auslesen.'); });
+	return false;
+}
+
+function fetchLegacyMfxConfig(lid, pollWhileReading)
+{
+	fetch('/?cmd=mfxconfigget&loco=' + encodeURIComponent(lid), { cache: 'no-store' })
+		.then(function(r) { return r.text(); })
+		.then(function(txt) {
+			var s = txt.indexOf('{');
+			var e = txt.lastIndexOf('}');
+			if (s < 0 || e < s) return;
+			var cfg = JSON.parse(txt.slice(s, e + 1));
+			legacyMfxCfgCache = cfg;
+			if (cfg.status) setLegacyMfxStatus(cfg.status + (cfg.reading && cfg.progress >= 0 ? (' (' + cfg.progress + '%)') : ''));
+			renderLegacyMfxEditor(lid, cfg);
+			if (pollWhileReading && cfg.reading)
+			{
+				if (legacyMfxPollTimer) clearTimeout(legacyMfxPollTimer);
+				legacyMfxPollTimer = setTimeout(function() { fetchLegacyMfxConfig(lid, true); }, 1200);
+			}
+		})
+		.catch(function() {});
+}
+
+function renderLegacyMfxEditor(lid, cfg)
+{
+	var host = document.getElementById('legacy_mfx_editor');
+	if (!host) return;
+	if (!cfg || !cfg.cached)
+	{
+		host.innerHTML = '<p style="margin:6px 0;color:#444;">Noch nicht ausgelesen — klicke auf „Aus Decoder lesen“.</p>';
+		return;
+	}
+	var html = '';
+	if (cfg.nameCv > 0)
+	{
+		var safeName = String(cfg.name || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+		html += '<div class="legacy_mfx_row">'
+			+ '<label for="legacy_mfx_name">Lokname (CV ' + cfg.nameCv + '[1..16]):</label>'
+			+ '<input type="text" id="legacy_mfx_name" maxlength="16" value="' + safeName + '">'
+			+ '<button type="button" class="wide_button" onclick="writeLegacyMfxName(' + lid + ',' + cfg.nameCv + ',this);return false;">Schreiben</button>'
+			+ '</div>';
+	}
+	var params = [];
+	if (cfg.accelBrakeCv > 0)
+	{
+		params.push({ lbl: 'ABV (Anfahrverz.)', cv: cfg.accelBrakeCv, idx: 1, val: cfg.accel });
+		params.push({ lbl: 'Bremsverzögerung', cv: cfg.accelBrakeCv, idx: 2, val: cfg.brake });
+	}
+	if (cfg.speedCv > 0)
+	{
+		params.push({ lbl: 'Vmin', cv: cfg.speedCv, idx: 1, val: cfg.vmin });
+		params.push({ lbl: 'Vmax', cv: cfg.speedCv, idx: 2, val: cfg.vmax });
+	}
+	if (cfg.trimCv > 0)
+	{
+		params.push({ lbl: 'Vorwärts-Trimmung', cv: cfg.trimCv, idx: 1, val: cfg.trimFwd });
+		params.push({ lbl: 'Rückwärts-Trimmung', cv: cfg.trimCv, idx: 2, val: cfg.trimRev });
+	}
+	if (cfg.volumeCv > 0)
+	{
+		params.push({ lbl: 'Gesamtlautstärke', cv: cfg.volumeCv, idx: 1, val: cfg.volume });
+	}
+	for (var i = 0; i < params.length; ++i)
+	{
+		var p = params[i];
+		html += '<div class="legacy_mfx_row">'
+			+ '<label for="legacy_mfx_p_' + i + '">' + p.lbl + ' (CV ' + p.cv + '[' + p.idx + ']):</label>'
+			+ '<input type="number" id="legacy_mfx_p_' + i + '" min="0" max="255" value="' + p.val + '">'
+			+ '<button type="button" class="wide_button" onclick="writeLegacyMfxParam(' + lid + ',' + p.cv + ',' + p.idx + ',\'legacy_mfx_p_' + i + '\',this);return false;">Schreiben</button>'
+			+ '</div>';
+	}
+
+	if (Array.isArray(cfg.hardwareOutputs) && cfg.hardwareOutputs.length > 0)
+	{
+		var hwModes = ['Aus', 'Dauer / Dimmer', 'Blinken', 'Blinken inv.', 'Blitzlicht', 'Doppelblitz', 'Feuerbüchse', 'Kupplung/Telex', 'Rauch', 'Weich'];
+		html += '<hr><h3 style="margin:6px 0;">Hardware-Ausgänge (Block 0x06 · Dimmer &amp; Effekte)</h3>'
+			+ '<div class="legacy_mfx_map_wrap"><table class="legacy_mfx_map_tbl"><thead><tr><th>Ausgang</th><th>Modus</th><th>Helligkeit</th><th>Periode</th><th></th></tr></thead><tbody>';
+		for (var hi = 0; hi < cfg.hardwareOutputs.length; ++hi)
+		{
+			var ho = cfg.hardwareOutputs[hi];
+			var hLbl = ho.nr === 0 ? 'LV' : (ho.nr === 1 ? 'LH' : ('AUX' + (ho.nr - 1)));
+			var hmOpts = '';
+			var hmFound = false;
+			for (var hmi = 0; hmi < hwModes.length; ++hmi)
+			{
+				var sel = (hmi === (ho.mode || 0));
+				if (sel) hmFound = true;
+				hmOpts += '<option value="' + hmi + '"' + (sel ? ' selected' : '') + '>' + hwModes[hmi] + '</option>';
+			}
+			if (!hmFound) hmOpts = '<option value="' + (ho.mode || 0) + '" selected>Modus #' + (ho.mode || 0) + '</option>' + hmOpts;
+			html += '<tr><td><b>' + hLbl + '</b> <span style="font-size:11px;color:#555;">CV ' + ho.cv + '</span></td>'
+				+ '<td><select id="legacy_mfx_hwm_' + ho.nr + '" class="legacy_mfx_sel">' + hmOpts + '</select></td>'
+				+ '<td><input type="number" id="legacy_mfx_hwi_' + ho.nr + '" min="0" max="255" value="' + (ho.intensity || 0) + '" style="width:60px;"></td>'
+				+ '<td><input type="number" id="legacy_mfx_hwp_' + ho.nr + '" min="0" max="255" value="' + (ho.period || 0) + '" style="width:60px;"></td>'
+				+ '<td><button type="button" class="wide_button" style="font-size:11px;" onclick="writeLegacyMfxHwOut(' + lid + ',' + ho.nr + ',' + ho.cv + ',' + (ho.modeIdx || 1) + ',' + (ho.intensityIdx || 2) + ',' + (ho.periodIdx || 3) + ',this);return false;">Schreiben</button></td></tr>';
+		}
+		html += '</tbody></table></div>';
+	}
+
+	var hasNativeMsd3 = Array.isArray(cfg.msd3Mappings) && cfg.msd3Mappings.length > 0;
+	if (hasNativeMsd3)
+	{
+		html += '<hr><h3 style="margin:6px 0;">mSD3 Funktionsmapping (direkt über mfx · Hauptgleis)</h3>'
+			+ '<div class="legacy_mfx_map_wrap"><table class="legacy_mfx_map_tbl"><thead><tr><th>Zeile</th><th>Auslöser (F)</th><th>Bedingung</th><th>Ereignis</th><th></th></tr></thead><tbody>';
+		for (var ri = 0; ri < cfg.msd3Mappings.length; ++ri)
+		{
+			var r = cfg.msd3Mappings[ri];
+			if (r.trigger === 255 && r.event === 255) continue;
+			html += '<tr><td><b>#' + (r.row + 1) + '</b> <span style="font-size:11px;color:#555;">CV ' + r.cv + '[' + r.idx + ']</span></td>'
+				+ '<td><input type="number" id="legacy_msd3_t_' + r.row + '" min="0" max="255" value="' + r.trigger + '" style="width:55px;"></td>'
+				+ '<td><input type="number" id="legacy_msd3_c_' + r.row + '" min="0" max="255" value="' + r.cond + '" style="width:55px;"></td>'
+				+ '<td><input type="number" id="legacy_msd3_e_' + r.row + '" min="0" max="255" value="' + r.event + '" style="width:55px;"></td>'
+				+ '<td><button type="button" class="wide_button" style="font-size:11px;" onclick="writeLegacyMsd3Rule(' + lid + ',' + r.row + ',' + r.cv + ',' + r.idx + ',this);return false;">Schreiben</button></td></tr>';
+		}
+		html += '</tbody></table></div>';
+	}
+
+	if ((cfg.mappingVersion || 1) >= 2 && !hasNativeMsd3)
+	{
+		var onCnt = (typeof cfg.mfxOnlineCount === 'number') ? cfg.mfxOnlineCount : 0;
+		var blocked = onCnt > 1;
+		var defType = (cfg.manufacturer === 151) ? 'esu' : 'msd3';
+		html += '<hr><h3 style="margin:6px 0;">DCC-Programmiergleis Mapping (mSD3 &amp; ESU LokPilot 5)</h3>';
+		if (blocked)
+		{
+			html += '<div style="padding:6px 8px;background:#f8d7da;border:1px solid #d9534f;color:#721c24;font-size:12px;margin-bottom:6px;">'
+				+ '<b>Gesperrt:</b> ' + onCnt + ' mfx-Loks auf dem Gleis erkannt. Für DCC-Direktprogrammierung darf nur 1 Lok auf dem Gleis stehen! '
+				+ '<button type="button" class="wide_button" style="font-size:11px;margin-left:6px;" onclick="recheckLegacyDccTrack(' + lid + ',this);return false;">Gleis erneut prüfen</button></div>';
+		}
+		else
+		{
+			html += '<div style="padding:6px 8px;background:#fff3cd;border:1px solid #f0ad4e;color:#856404;font-size:12px;margin-bottom:6px;">'
+				+ '<label style="cursor:pointer;"><input type="checkbox" id="legacy_dccmap_confirm" onchange="toggleLegacyDccMapBtns(this.checked);"> Bestätige: Nur <b>1 Lok</b> steht auf dem Gleis (' + onCnt + ' mfx erkannt)</label> '
+				+ '<button type="button" class="wide_button" style="font-size:11px;margin-left:6px;" onclick="recheckLegacyDccTrack(' + lid + ',this);return false;">Gleis prüfen</button></div>';
+		}
+		html += '<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:6px;font-size:12px;">'
+			+ '<select id="legacy_dccmap_type" class="legacy_mfx_sel"><option value="msd3"' + (defType === 'msd3' ? ' selected' : '') + '>Märklin mSD3 (0–79)</option><option value="esu"' + (defType === 'esu' ? ' selected' : '') + '>ESU LokPilot 5 (0–71)</option></select>'
+			+ 'Zeile: <input type="number" id="legacy_dccmap_row" min="0" max="79" value="0" style="width:55px;">'
+			+ '<button type="button" id="legacy_dccmap_read" class="wide_button" disabled onclick="readLegacyDccMapping(' + lid + ',this);return false;">Zeile lesen</button>'
+			+ '<button type="button" id="legacy_dccmap_write" class="wide_button" disabled onclick="writeLegacyDccMapping(' + lid + ',this);return false;">Zeile schreiben</button>'
+			+ '</div>'
+			+ '<div id="legacy_dccmap_fields" style="font-size:12px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;">'
+			+ 'Auslöser/CtrlA: <input type="number" id="legacy_dccmap_v1" min="0" max="255" value="0" style="width:55px;"> '
+			+ 'Bed./OutK: <input type="number" id="legacy_dccmap_v2" min="0" max="255" value="0" style="width:55px;"> '
+			+ 'Ereignis/OutL: <input type="number" id="legacy_dccmap_v3" min="0" max="255" value="0" style="width:55px;">'
+			+ '</div>'
+			+ '<div id="legacy_dccmap_status" style="font-size:11px;color:#333;margin-top:4px;"></div>';
+	}
+
+	if (Array.isArray(cfg.mappings) && cfg.mappings.length > 0)
+	{
+		var ver = cfg.mappingVersion || 1;
+		var symPresets = [
+			{ s1: 0, s2: 0, t: 'Aus / Kein Symbol' },
+			{ s1: 3, s2: 192, t: 'Spitzensignal (beide)' },
+			{ s1: 3, s2: 0, t: 'Licht / Spitzensignal' },
+			{ s1: 3, s2: 128, t: 'Führerstand 1' },
+			{ s1: 3, s2: 64, t: 'Führerstand 2' },
+			{ s1: 3, s2: 16, t: 'Schlusslicht (rot)' },
+			{ s1: 3, s2: 32, t: 'Schlusslicht hinten' },
+			{ s1: 35, s2: 0, t: 'Fernlicht vorn' },
+			{ s1: 35, s2: 64, t: 'Fernlicht hinten' },
+			{ s1: 4, s2: 0, t: 'Innenbeleuchtung' },
+			{ s1: 4, s2: 1, t: 'Innenlicht 1' },
+			{ s1: 4, s2: 2, t: 'Innenlicht 2' },
+			{ s1: 5, s2: 9, t: 'Feuerbüchse' },
+			{ s1: 8, s2: 0, t: 'Fahrgeräusch / Sound' },
+			{ s1: 44, s2: 1, t: 'Sound aus / Stumm' },
+			{ s1: 10, s2: 0, t: 'Rangiergang' },
+			{ s1: 11, s2: 0, t: 'ABV aus' },
+			{ s1: 36, s2: 0, t: 'Glocke' },
+			{ s1: 37, s2: 0, t: 'Horn' },
+			{ s1: 37, s2: 32, t: 'Horn (lang)' },
+			{ s1: 37, s2: 16, t: 'Horn (kurz)' },
+			{ s1: 38, s2: 0, t: 'Pfeife' },
+			{ s1: 7, s2: 8, t: 'Pfeife 2' },
+			{ s1: 7, s2: 1, t: 'Bremsenquietschen' },
+			{ s1: 34, s2: 0, t: 'Pantograph' },
+			{ s1: 32, s2: 0, t: 'Telex / Kupplung' },
+			{ s1: 7, s2: 5, t: 'Kupplung (Sound)' },
+			{ s1: 7, s2: 6, t: 'Schienenstoß' },
+			{ s1: 40, s2: 0, t: 'Lüfter / Bremse' }
+		];
+		var outLabels = ['LV', 'LH', 'A1', 'A2', 'A3', 'A4', 'A5', 'A6'];
+		var b2Labels = ['B0', 'B1', 'S1', 'S2', 'S3', 'S4', 'S5', 'S6'];
+		var b3Labels = ['S7', 'S8', 'S9', 'S10', 'S11', 'S12', 'S13', 'S14'];
+		html += '<hr><div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;">'
+			+ '<h3 style="margin:6px 0;">mfx-Funktionsmapping (Block v' + ver + ')</h3>'
+			+ (ver <= 1 ? '<label style="font-size:12px;cursor:pointer;"><input type="checkbox" id="legacy_mfx_show_snd" checked onchange="toggleLegacyMfxSoundRows(this.checked);"> Sound &amp; Logik (B2/B3) anzeigen</label>' : '')
+			+ '</div>';
+		html += '<div class="legacy_mfx_map_wrap"><table class="legacy_mfx_map_tbl">'
+			+ '<thead><tr><th>Taste</th><th>Modus &amp; Symbol</th><th>Ausgänge / Sound &amp; Logik</th></tr></thead><tbody>';
+		for (var mi = 0; mi < cfg.mappings.length; ++mi)
+		{
+			var m = cfg.mappings[mi];
+			var curKey = (m.symbol1 || 0) + '/' + (m.symbol2 || 0);
+			var foundPreset = false;
+			var optsHtml = '';
+			for (var pi = 0; pi < symPresets.length; ++pi)
+			{
+				var sp = symPresets[pi];
+				var k = sp.s1 + '/' + sp.s2;
+				var sel = (k === curKey);
+				if (sel) foundPreset = true;
+				optsHtml += '<option value="' + k + '"' + (sel ? ' selected' : '') + '>' + sp.t + '</option>';
+			}
+			if (!foundPreset)
+			{
+				optsHtml = '<option value="' + curKey + '" selected>Decoder-Symbol (' + curKey + ')</option>' + optsHtml;
+			}
+			var outHtml = '';
+			if (m.forwardCv > 0 && m.reverseCv > 0)
+			{
+				var bitRow = function(lbl, kind, val, names, clsExtra) {
+					var r = '<div class="legacy_mfx_bits' + (clsExtra ? (' ' + clsExtra) : '') + '"><span class="legacy_mfx_dir">' + lbl + '</span>';
+					for (var bi = 0; bi < 8; ++bi)
+					{
+						var isOn = ((val || 0) & (1 << bi)) !== 0;
+						r += '<button type="button" class="legacy_mfx_bit' + (isOn ? ' active' : '') + '" data-lmfx-bit="' + kind + '" data-mi="' + mi + '" data-b="' + bi + '" onclick="toggleLegacyMfxBit(this);return false;">' + names[bi] + '</button>';
+					}
+					return r + '</div>';
+				};
+				outHtml += bitRow('Vor', 'f1', m.fwd1, outLabels, '')
+					+ bitRow('Rück', 'r1', m.rev1, outLabels, '')
+					+ bitRow('Vor L', 'f2', m.fwd2, b2Labels, 'legacy_mfx_snd_row')
+					+ bitRow('Rück L', 'r2', m.rev2, b2Labels, 'legacy_mfx_snd_row')
+					+ bitRow('Vor S', 'f3', m.fwd3, b3Labels, 'legacy_mfx_snd_row')
+					+ bitRow('Rück S', 'r3', m.rev3, b3Labels, 'legacy_mfx_snd_row');
+			}
+			else
+			{
+				outHtml = '<span style="color:#555;font-size:12px;">Block v' + ver + ' (nur Symbol/Typ im mfx-Block)</span>';
+			}
+			html += '<tr>'
+				+ '<td style="white-space:nowrap;"><b>F' + m.nr + '</b> <span style="font-size:11px;color:#555;">CV ' + m.symbolCv + '</span><br>'
+				+ '<button type="button" class="wide_button" style="margin-top:4px;font-size:11px;" onclick="writeLegacyMfxMapping(' + lid + ',' + mi + ',this);return false;">Schreiben</button></td>'
+				+ '<td><select id="legacy_mfx_mode_' + mi + '" class="legacy_mfx_sel" style="margin-bottom:3px;width:100%;"><option value="0"' + (!m.moment ? ' selected' : '') + '>Schalter</option><option value="1"' + (m.moment ? ' selected' : '') + '>Taster</option></select><br>'
+				+ '<select id="legacy_mfx_sym_' + mi + '" class="legacy_mfx_sel" style="width:100%;">' + optsHtml + '</select></td>'
+				+ '<td>' + outHtml + '</td>'
+				+ '</tr>';
+		}
+		html += '</tbody></table></div>';
+	}
+	host.innerHTML = html;
+}
+
+function toggleLegacyMfxSoundRows(show)
+{
+	var host = document.getElementById('legacy_mfx_editor');
+	if (!host) return;
+	host.querySelectorAll('.legacy_mfx_snd_row').forEach(function(el) {
+		el.style.display = show ? '' : 'none';
+	});
+}
+
+function writeLegacyMfxHwOut(lid, nr, cv, modeIdx, intIdx, perIdx, btn)
+{
+	var m = parseInt((document.getElementById('legacy_mfx_hwm_' + nr) || {}).value, 10) || 0;
+	var inten = parseInt((document.getElementById('legacy_mfx_hwi_' + nr) || {}).value, 10) || 0;
+	var per = parseInt((document.getElementById('legacy_mfx_hwp_' + nr) || {}).value, 10) || 0;
+	if (btn) { btn.disabled = true; btn.textContent = '…'; }
+	var writes = [{ idx: modeIdx || 1, val: m }, { idx: intIdx || 2, val: inten }, { idx: perIdx || 3, val: per }];
+	var okCnt = 0;
+	var chain = Promise.resolve();
+	writes.forEach(function(w) {
+		chain = chain.then(function() {
+			return fetch('/?cmd=mfxconfigwrite&loco=' + lid + '&cv=' + cv + '&index=' + w.idx + '&value=' + w.val + '&verify=1')
+				.then(function(r) { return r.json(); })
+				.then(function(d) { if (d && d.ok && d.verified) okCnt++; }).catch(function() {});
+		});
+	});
+	chain.then(function() {
+		if (btn) {
+			btn.disabled = false;
+			btn.textContent = (okCnt === writes.length) ? '✓ OK' : '! Prüfen';
+			setTimeout(function() { if (btn) btn.textContent = 'Schreiben'; }, 2500);
+		}
+	});
+}
+
+function writeLegacyMsd3Rule(lid, row, cv, idx, btn)
+{
+	var t = parseInt((document.getElementById('legacy_msd3_t_' + row) || {}).value, 10) || 0;
+	var c = parseInt((document.getElementById('legacy_msd3_c_' + row) || {}).value, 10) || 0;
+	var e = parseInt((document.getElementById('legacy_msd3_e_' + row) || {}).value, 10) || 0;
+	if (btn) { btn.disabled = true; btn.textContent = '…'; }
+	var writes = [{ idx: idx, val: t }, { idx: idx + 1, val: c }, { idx: idx + 2, val: e }];
+	var okCnt = 0;
+	var chain = Promise.resolve();
+	writes.forEach(function(w) {
+		chain = chain.then(function() {
+			return fetch('/?cmd=mfxconfigwrite&loco=' + lid + '&cv=' + cv + '&index=' + w.idx + '&value=' + w.val + '&verify=1')
+				.then(function(r) { return r.json(); })
+				.then(function(d) { if (d && d.ok && d.verified) okCnt++; }).catch(function() {});
+		});
+	});
+	chain.then(function() {
+		if (btn) {
+			btn.disabled = false;
+			btn.textContent = (okCnt === writes.length) ? '✓ OK' : '! Prüfen';
+			setTimeout(function() { if (btn) btn.textContent = 'Schreiben'; }, 2500);
+		}
+	});
+}
+
+function toggleLegacyDccMapBtns(checked)
+{
+	var r = document.getElementById('legacy_dccmap_read');
+	var w = document.getElementById('legacy_dccmap_write');
+	if (r) r.disabled = !checked;
+	if (w) w.disabled = !checked;
+}
+
+function recheckLegacyDccTrack(lid, btn)
+{
+	if (btn) { btn.disabled = true; btn.textContent = 'Prüfe…'; }
+	fetch('/?cmd=mfxverify').catch(function() {});
+	setTimeout(function() { legacyMfxLoadConfig(lid); }, 2500);
+}
+
+function readLegacyDccMapping(lid, btn)
+{
+	var type = (document.getElementById('legacy_dccmap_type') || {}).value || 'msd3';
+	var row = parseInt((document.getElementById('legacy_dccmap_row') || {}).value, 10) || 0;
+	var st = document.getElementById('legacy_dccmap_status');
+	if (btn) btn.disabled = true;
+	if (st) st.textContent = 'Lese Zeile ' + row + '…';
+	fetch('/?cmd=dccmappingread&loco=' + lid + '&type=' + encodeURIComponent(type) + '&row=' + row + '&confirm=1')
+		.then(function(r) { return r.json(); })
+		.then(function(d) {
+			if (btn) btn.disabled = false;
+			if (!d || !d.ok) { if (st) st.textContent = (d && d.error) || 'Fehler beim Lesen'; return; }
+			if (type === 'msd3') {
+				document.getElementById('legacy_dccmap_v1').value = d.trigger || 0;
+				document.getElementById('legacy_dccmap_v2').value = d.cond || 0;
+				document.getElementById('legacy_dccmap_v3').value = d.event || 0;
+				if (st) st.textContent = '✓ mSD3 Zeile ' + row + ' gelesen (Auslöser=' + d.trigger + ', Bed.=' + d.cond + ', Ereignis=' + d.event + ')';
+			} else {
+				document.getElementById('legacy_dccmap_v1').value = d.ctrlA || 0;
+				document.getElementById('legacy_dccmap_v2').value = d.outK || 0;
+				document.getElementById('legacy_dccmap_v3').value = d.outL || 0;
+				if (st) st.textContent = '✓ ESU Zeile ' + row + ' gelesen (CtrlA=' + d.ctrlA + ', OutK=' + d.outK + ', OutL=' + d.outL + ')';
+			}
+		}).catch(function() { if (btn) btn.disabled = false; if (st) st.textContent = 'Netzwerkfehler'; });
+}
+
+function writeLegacyDccMapping(lid, btn)
+{
+	var type = (document.getElementById('legacy_dccmap_type') || {}).value || 'msd3';
+	var row = parseInt((document.getElementById('legacy_dccmap_row') || {}).value, 10) || 0;
+	var v1 = parseInt((document.getElementById('legacy_dccmap_v1') || {}).value, 10) || 0;
+	var v2 = parseInt((document.getElementById('legacy_dccmap_v2') || {}).value, 10) || 0;
+	var v3 = parseInt((document.getElementById('legacy_dccmap_v3') || {}).value, 10) || 0;
+	var st = document.getElementById('legacy_dccmap_status');
+	if (btn) btn.disabled = true;
+	if (st) st.textContent = 'Schreibe Zeile ' + row + '…';
+	var url = '/?cmd=dccmappingwrite&loco=' + lid + '&type=' + encodeURIComponent(type) + '&row=' + row + '&confirm=1'
+		+ (type === 'msd3' ? ('&trigger=' + v1 + '&cond=' + v2 + '&event=' + v3) : ('&ctrlA=' + v1 + '&outK=' + v2 + '&outL=' + v3));
+	fetch(url)
+		.then(function(r) { return r.json(); })
+		.then(function(d) {
+			if (btn) btn.disabled = false;
+			if (!d || !d.ok) { if (st) st.textContent = (d && d.error) || 'Fehler beim Schreiben'; return; }
+			if (st) st.textContent = d.verified ? ('✓ Zeile ' + row + ' geschrieben & verifiziert') : ('! Zeile ' + row + ' geschrieben (Prüfung unvollständig)');
+		}).catch(function() { if (btn) btn.disabled = false; if (st) st.textContent = 'Netzwerkfehler'; });
+}
+
+function toggleLegacyMfxBit(btn)
+{
+	if (!btn) return;
+	btn.classList.toggle('active');
+}
+
+function writeLegacyMfxMapping(lid, mi, btn)
+{
+	if (!legacyMfxCfgCache || !Array.isArray(legacyMfxCfgCache.mappings) || !legacyMfxCfgCache.mappings[mi]) return;
+	var m = legacyMfxCfgCache.mappings[mi];
+	var modeSel = document.getElementById('legacy_mfx_mode_' + mi);
+	var symSel = document.getElementById('legacy_mfx_sym_' + mi);
+	var isMoment = modeSel && modeSel.value === '1';
+	var symParts = (symSel ? symSel.value : ((m.symbol1 || 0) + '/' + (m.symbol2 || 0))).split('/');
+	var sym1 = Math.max(0, Math.min(255, parseInt(symParts[0], 10) || 0));
+	var sym2 = Math.max(0, Math.min(255, parseInt(symParts[1], 10) || 0));
+	var b1 = (isMoment ? 0x80 : 0) | ((m.group || 0) & 0x7F);
+
+	var writes = [];
+	if (m.symbolCv > 0)
+	{
+		writes.push({ cv: m.symbolCv, idx: 1, val: b1 });
+		writes.push({ cv: m.symbolCv, idx: 2, val: sym1 });
+		writes.push({ cv: m.symbolCv, idx: 3, val: sym2 });
+	}
+	if (m.forwardCv > 0 && m.reverseCv > 0)
+	{
+		var masks = { f1: 0, r1: 0, f2: 0, r2: 0, f3: 0, r3: 0 };
+		var host = document.getElementById('legacy_mfx_editor');
+		if (host)
+		{
+			host.querySelectorAll('.legacy_mfx_bit[data-mi="' + mi + '"].active').forEach(function(el) {
+				var bit = parseInt(el.getAttribute('data-b'), 10);
+				var kind = el.getAttribute('data-lmfx-bit');
+				if (isNaN(bit) || bit < 0 || bit > 7 || !masks.hasOwnProperty(kind)) return;
+				masks[kind] |= (1 << bit);
+			});
+		}
+		writes.push({ cv: m.forwardCv, idx: 1, val: masks.f1 });
+		writes.push({ cv: m.forwardCv, idx: 2, val: masks.f2 });
+		writes.push({ cv: m.forwardCv, idx: 3, val: masks.f3 });
+		writes.push({ cv: m.reverseCv, idx: 1, val: masks.r1 });
+		writes.push({ cv: m.reverseCv, idx: 2, val: masks.r2 });
+		writes.push({ cv: m.reverseCv, idx: 3, val: masks.r3 });
+	}
+	if (!writes.length) return;
+	if (btn) { btn.disabled = true; btn.textContent = 'Prüfe…'; }
+	setLegacyMfxStatus('Schreibe F' + m.nr + ' Mapping (' + writes.length + ' CVs)…');
+	var idxW = 0;
+	var okCount = 0;
+	function nextWrite()
+	{
+		if (idxW >= writes.length)
+		{
+			if (btn) { btn.disabled = false; btn.textContent = 'Schreiben'; }
+			setLegacyMfxStatus('✓ F' + m.nr + ' geschrieben (' + okCount + '/' + writes.length + ' verifiziert).');
+			return;
+		}
+		var w = writes[idxW++];
+		fetch('/?cmd=mfxconfigwrite&loco=' + encodeURIComponent(lid) + '&cv=' + w.cv + '&index=' + w.idx + '&value=' + w.val + '&verify=1', { cache: 'no-store' })
+			.then(function(r) { return r.text(); })
+			.then(function(txt) {
+				var s = txt.indexOf('{');
+				var e = txt.lastIndexOf('}');
+				var res = (s >= 0 && e > s) ? JSON.parse(txt.slice(s, e + 1)) : null;
+				if (res && res.verified) okCount++;
+				nextWrite();
+			})
+			.catch(function() { nextWrite(); });
+	}
+	nextWrite();
+}
+
+function writeLegacyMfxParam(lid, cv, idx, inputId, btn)
+{
+	var inp = document.getElementById(inputId);
+	if (!inp) return;
+	var val = Math.max(0, Math.min(255, parseInt(inp.value, 10) || 0));
+	inp.value = String(val);
+	if (btn) { btn.disabled = true; btn.textContent = 'Prüfe…'; }
+	setLegacyMfxStatus('Schreibe & prüfe CV ' + cv + '[' + idx + '] = ' + val + '…');
+	fetch('/?cmd=mfxconfigwrite&loco=' + encodeURIComponent(lid) + '&cv=' + cv + '&index=' + idx + '&value=' + val + '&verify=1', { cache: 'no-store' })
+		.then(function(r) { return r.text(); })
+		.then(function(txt) {
+			var s = txt.indexOf('{');
+			var e = txt.lastIndexOf('}');
+			var res = (s >= 0 && e > s) ? JSON.parse(txt.slice(s, e + 1)) : null;
+			if (res && res.verified) setLegacyMfxStatus('✓ CV ' + cv + '[' + idx + '] = ' + val + ' im Decoder verifiziert.');
+			else if (res && res.mismatch) setLegacyMfxStatus('! Abweichung: CV ' + cv + '[' + idx + '] liest ' + res.actual + ' statt ' + val + '.');
+			else setLegacyMfxStatus('Gesendet (keine Rücklese-Antwort).');
+		})
+		.catch(function() { setLegacyMfxStatus('Fehler beim Schreiben.'); })
+		.finally(function() { if (btn) { btn.disabled = false; btn.textContent = 'Schreiben'; } });
+}
+
+function writeLegacyMfxName(lid, cvNum, btn)
+{
+	var inp = document.getElementById('legacy_mfx_name');
+	if (!inp) return;
+	var rawName = String(inp.value || '').replace(/[^\x20-\x7E]/g, '').trim().slice(0, 16);
+	if (!rawName) { setLegacyMfxStatus('Bitte 1–16 ASCII-Zeichen eingeben.'); return; }
+	inp.value = rawName;
+	var oldName = (legacyMfxCfgCache && legacyMfxCfgCache.name) ? String(legacyMfxCfgCache.name) : '';
+	var bytes = [];
+	for (var i = 0; i < 16; ++i)
+	{
+		var ch = i < rawName.length ? rawName.charCodeAt(i) : 0;
+		var oldCh = i < oldName.length ? oldName.charCodeAt(i) : -1;
+		if (i >= rawName.length || ch !== oldCh)
+		{
+			bytes.push({ idx: i + 1, val: ch, isClear: i >= rawName.length });
+		}
+	}
+	if (bytes.length === 0) { setLegacyMfxStatus('Lokname ist bereits identisch.'); return; }
+	if (btn) btn.disabled = true;
+	var done = 0, okCnt = 0, failCnt = 0, useSpacePad = false;
+	function nextByte()
+	{
+		if (done >= bytes.length)
+		{
+			if (btn) { btn.disabled = false; btn.textContent = 'Schreiben'; }
+			if (failCnt === 0)
+			{
+				if (legacyMfxCfgCache) legacyMfxCfgCache.name = rawName;
+				setLegacyMfxStatus('✓ Lokname „' + rawName + '“ gespeichert & verifiziert (' + okCnt + '/' + bytes.length + ' Bytes).');
+			}
+			else
+			{
+				setLegacyMfxStatus('! Lokname teilweise geschrieben (' + okCnt + ' ok, ' + failCnt + ' Fehler).');
+			}
+			return;
+		}
+		var b = bytes[done];
+		var valToWrite = (b.isClear && useSpacePad) ? 0x20 : b.val;
+		if (btn) btn.textContent = (done + 1) + '/' + bytes.length + '…';
+		setLegacyMfxStatus('Schreibe Lokname-Byte ' + (done + 1) + '/' + bytes.length + ' (CV ' + cvNum + '[' + b.idx + '])…');
+		fetch('/?cmd=mfxconfigwrite&loco=' + encodeURIComponent(lid) + '&cv=' + cvNum + '&index=' + b.idx + '&value=' + valToWrite + '&verify=1', { cache: 'no-store' })
+			.then(function(r) { return r.text(); })
+			.then(function(txt) {
+				var s = txt.indexOf('{');
+				var e = txt.lastIndexOf('}');
+				var res = (s >= 0 && e > s) ? JSON.parse(txt.slice(s, e + 1)) : null;
+				if (res && res.verified) { okCnt++; done++; nextByte(); }
+				else if (b.isClear && !useSpacePad && valToWrite === 0) { useSpacePad = true; nextByte(); }
+				else { failCnt++; done++; nextByte(); }
+			})
+			.catch(function() { failCnt++; done++; nextByte(); });
+	}
+	nextByte();
+}
+
 function onClickProgramWrite()
 {
 	var controlElement = document.getElementById('s_controlraw');

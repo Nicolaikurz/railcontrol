@@ -67,6 +67,8 @@ Manager::Manager(Config& config)
 	defaultAccessoryDuration(DataModel::DefaultAccessoryPulseDuration),
 	executeAccessory(true),
 	autoAddFeedback(false),
+	mfxMasterEnabled(true),
+	trackProtocols(0x07),
 	stopOnFeedbackInFreeTrack(true),
 	selectRouteApproach(DataModel::SelectRouteRandom),
 	nrOfTracksToReserve(DataModel::Loco::ReserveOne),
@@ -105,6 +107,22 @@ Manager::Manager(Config& config)
 	defaultAccessoryDuration = Utils::Integer::StringToInteger(storage->GetSetting("DefaultAccessoryDuration"), 250);
 	executeAccessory = Utils::Utils::StringToBool(storage->GetSetting("ExecuteAccessory"), true);
 	autoAddFeedback = Utils::Utils::StringToBool(storage->GetSetting("AutoAddFeedback"));
+	{
+		const std::string mfxMasterSetting = storage->GetSetting("MfxMasterEnabled");
+		if (!mfxMasterSetting.empty())
+		{
+			mfxMasterEnabled = Utils::Utils::StringToBool(mfxMasterSetting);
+		}
+		const std::string trackProtoSetting = storage->GetSetting("TrackProtocols");
+		if (!trackProtoSetting.empty())
+		{
+			const int parsed = Utils::Integer::StringToInteger(trackProtoSetting, 0x07);
+			if (parsed >= 1 && parsed <= 0x07)
+			{
+				trackProtocols = static_cast<uint8_t>(parsed);
+			}
+		}
+	}
 	stopOnFeedbackInFreeTrack = Utils::Utils::StringToBool(storage->GetSetting("StopOnFeedbackInFreeTrack"), true);
 	selectRouteApproach = static_cast<DataModel::SelectRouteApproach>(Utils::Integer::StringToInteger(storage->GetSetting("SelectRouteApproach")));
 	nrOfTracksToReserve = static_cast<DataModel::Loco::NrOfTracksToReserve>(Utils::Integer::StringToInteger(storage->GetSetting("NrOfTracksToReserve"), 2));
@@ -824,13 +842,83 @@ DataModel::ObjectIdentifier Manager::GetLocoByDccAddress(const Address address) 
 
 Address Manager::GetFreeMfxSid()
 {
-	++lastMfxSid;
+	std::set<Address> usedSids;
+	{
+		std::lock_guard<std::mutex> guard(locoMutex);
+		for (const auto& entry : locos)
+		{
+			const Loco* loco = entry.second;
+			if (loco && loco->GetProtocol() == ProtocolMFX && loco->GetAddress() > 0)
+			{
+				usedSids.insert(loco->GetAddress());
+			}
+		}
+	}
+
+	Address candidate = 1;
+	while (usedSids.count(candidate) > 0 && candidate < 16383)
+	{
+		++candidate;
+	}
+	lastMfxSid = candidate;
 	if (storage)
 	{
 		TransactionGuard storageGuard(storage);
 		storage->SaveSetting("LastMfxSid", to_string(lastMfxSid));
 	}
-	return lastMfxSid;;
+	return candidate;
+}
+
+unsigned int Manager::RenumberMfxLocos()
+{
+	std::vector<Loco*> mfxList;
+	{
+		std::lock_guard<std::mutex> guard(locoMutex);
+		for (const auto& entry : locos)
+		{
+			Loco* loco = entry.second;
+			if (loco && loco->GetProtocol() == ProtocolMFX)
+			{
+				mfxList.push_back(loco);
+			}
+		}
+		std::sort(mfxList.begin(), mfxList.end(), [](const Loco* a, const Loco* b) {
+			return a->GetName() < b->GetName();
+		});
+
+		Address nextSid = 1;
+		for (Loco* loco : mfxList)
+		{
+			loco->SetAddress(nextSid++);
+		}
+		lastMfxSid = static_cast<Address>(mfxList.size());
+	}
+
+	if (storage)
+	{
+		TransactionGuard storageGuard(storage);
+		{
+			std::lock_guard<std::mutex> guard(locoMutex);
+			for (Loco* loco : mfxList)
+			{
+				storage->Save(*loco);
+			}
+		}
+		storage->SaveSetting("LastMfxSid", to_string(lastMfxSid));
+	}
+
+	{
+		std::lock_guard<std::mutex> guard(controlMutex);
+		for (const auto& entry : controls)
+		{
+			if (entry.second)
+			{
+				entry.second->DiscoverLoco(ProtocolMFX);
+			}
+		}
+	}
+
+	return static_cast<unsigned int>(mfxList.size());
 }
 
 string Manager::GetLocoImage(const LocoID locoID) const
@@ -872,6 +960,49 @@ const LocoConfig Manager::GetLocoOfConfigByMatchKey(const ControlID controlId, c
 		return LocoConfig(LocoTypeNone);
 	}
 	return control->GetLocoByMatchKey(matchKey);
+}
+
+void Manager::LocoCacheDelete(const ControlID controlId, const string& matchKey)
+{
+	{
+		Loco* corruptLoco = nullptr;
+		{
+			std::lock_guard<std::mutex> guard(locoMutex);
+			auto it0 = locos.find(LocoNone);
+			if (it0 != locos.end())
+			{
+				corruptLoco = it0->second;
+				locos.erase(it0);
+			}
+		}
+		if (corruptLoco)
+		{
+			if (storage)
+			{
+				TransactionGuard guard(storage);
+				storage->DeleteLoco(LocoNone);
+			}
+			delete corruptLoco;
+		}
+	}
+
+	std::lock_guard<std::mutex> guard(controlMutex);
+	if (controlId == ControlIdNone)
+	{
+		for (auto& entry : controls)
+		{
+			if (entry.second)
+			{
+				entry.second->DeleteCachedLoco(matchKey);
+			}
+		}
+		return;
+	}
+	auto it = controls.find(controlId);
+	if (it != controls.end() && it->second)
+	{
+		it->second->DeleteCachedLoco(matchKey);
+	}
 }
 
 Loco* Manager::GetLocoByMatchKey(const ControlID controlId, const string& matchKey) const
@@ -1040,6 +1171,7 @@ const vector<std::pair<MfxUid,Address>> Manager::LocoMfxUidsSids(const ControlID
 			Loco* loco = l.second;
 			if ((loco->GetProtocol() == ProtocolMFX)
 				&& (loco->GetAddress() != AddressNone)
+				&& (loco->GetMfxUid() != 0)
 				&& (loco->GetControlID() == controlID))
 			{
 				out.emplace_back(loco->GetMfxUid(), loco->GetAddress());
@@ -6044,6 +6176,33 @@ bool Manager::SettingsSave(const Languages::Language language,
 	return true;
 }
 
+void Manager::SetMfxMasterEnabled(const bool enabled)
+{
+	mfxMasterEnabled = enabled;
+	if (!storage)
+	{
+		return;
+	}
+	Storage::TransactionGuard guard(storage);
+	storage->SaveSetting("MfxMasterEnabled", std::to_string(mfxMasterEnabled));
+}
+
+void Manager::SetTrackProtocols(const uint8_t mask)
+{
+	const uint8_t cleanMask = static_cast<uint8_t>(mask & 0x07);
+	if (cleanMask == 0)
+	{
+		return;
+	}
+	trackProtocols = cleanMask;
+	if (!storage)
+	{
+		return;
+	}
+	Storage::TransactionGuard guard(storage);
+	storage->SaveSetting("TrackProtocols", std::to_string(static_cast<unsigned int>(trackProtocols)));
+}
+
 void Manager::DebounceWorker()
 {
 	Utils::Utils::SetThreadName(Languages::GetText(Languages::TextDebouncer));
@@ -6164,12 +6323,13 @@ void Manager::ProgramCheckBooster(const ProgramMode mode)
 	{
 		case ProgramModeDccPomLoco:
 		case ProgramModeDccPomAccessory:
+		case ProgramModeMfx:
 			if (boosterState == BoosterStateGo)
 			{
 				return;
 			}
 			Booster(ControlTypeInternal, BoosterStateGo);
-			Utils::Utils::SleepForMilliseconds(100);
+			Utils::Utils::SleepForMilliseconds(mode == ProgramModeMfx ? 400 : 100);
 			return;
 
 		default:
@@ -6186,6 +6346,20 @@ void Manager::ProgramReadMfx(const ControlID controlID, const Address address)
 	}
 	ProgramCheckBooster(ProgramModeMfx);
 	control->ProgramReadMfx(address);
+}
+
+void Manager::DiscoverLoco(const ControlID controlID, const Protocol protocol)
+{
+	ControlInterface* control = GetControl(controlID);
+	if (!control)
+	{
+		return;
+	}
+	if (protocol == ProtocolMFX)
+	{
+		ProgramCheckBooster(ProgramModeMfx);
+	}
+	control->DiscoverLoco(protocol);
 }
 
 void Manager::ProgramRead(const ControlID controlID, const ProgramMode mode, const Address address, const CvNumber cv)
@@ -6210,12 +6384,62 @@ void Manager::ProgramWrite(const ControlID controlID, const ProgramMode mode, co
 	control->ProgramWrite(mode, address, cv, value);
 }
 
+namespace
+{
+	struct PendingDccCvRead
+	{
+		bool active = false;
+		bool received = false;
+		CvNumber cv = 0;
+		CvValue value = 0;
+	};
+	std::mutex dccCvReadMutex;
+	std::condition_variable dccCvReadCond;
+	PendingDccCvRead dccCvReadState;
+}
+
+void Manager::BeginDccCvRead(const CvNumber cv)
+{
+	std::lock_guard<std::mutex> lock(dccCvReadMutex);
+	dccCvReadState.active = true;
+	dccCvReadState.received = false;
+	dccCvReadState.cv = cv;
+	dccCvReadState.value = 0;
+}
+
+bool Manager::WaitDccCvRead(const CvNumber cv, CvValue& actualValue, const unsigned int timeoutMs)
+{
+	std::unique_lock<std::mutex> lock(dccCvReadMutex);
+	const bool got = dccCvReadCond.wait_for(lock, std::chrono::milliseconds(timeoutMs), [&]() {
+		return dccCvReadState.received && dccCvReadState.cv == cv;
+	});
+	if (got)
+	{
+		actualValue = dccCvReadState.value;
+	}
+	if (dccCvReadState.cv == cv)
+	{
+		dccCvReadState.active = false;
+		dccCvReadState.received = false;
+	}
+	return got;
+}
+
 void Manager::ProgramValue(const CvNumber cv, const CvValue value)
 {
+	{
+		std::lock_guard<std::mutex> lock(dccCvReadMutex);
+		if (dccCvReadState.active && dccCvReadState.cv == cv)
+		{
+			dccCvReadState.value = value;
+			dccCvReadState.received = true;
+			dccCvReadCond.notify_all();
+		}
+	}
 	std::lock_guard<std::mutex> guard(controlMutex);
 	for (auto& control : controls)
 	{
-		control.second->ProgramValue(cv, value);;
+		control.second->ProgramValue(cv, value);
 	}
 }
 

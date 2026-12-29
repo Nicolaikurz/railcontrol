@@ -123,11 +123,16 @@ namespace Logger
 
 			template<typename... Args> void Info(const Languages::TextSelector text, Args... args)
 			{
+				Info(Languages::GetText(text), args...);
+			}
+
+			template<typename... Args> void Info(const std::string& text, Args... args)
+			{
 				if (logLevel < LevelInfo)
 				{
 					return;
 				}
-				Log("Info", Languages::GetText(text), args...);
+				Log("Info", text, args...);
 			}
 
 			template<typename... Args> void Debug(const Languages::TextSelector text, Args... args)

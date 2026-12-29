@@ -90,6 +90,7 @@ namespace Hardware
 			if (datalen != CANCommandBufferLength)
 			{
 				HardwareInterface::logger->Error(Languages::TextInvalidDataReceived);
+				serialLine.ClearBuffers();
 				SetCommunicationError();
 				return;
 			}

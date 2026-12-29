@@ -22,6 +22,7 @@ along with RailControl; see the file LICENCE. If not see
 
 #include <condition_variable>
 #include <map>
+#include <set>
 #include <mutex>
 #include <sstream>
 #include <string>
@@ -108,6 +109,8 @@ class Manager
 
 		Address GetFreeMfxSid();
 
+		unsigned int RenumberMfxLocos();
+
 		std::string GetLocoImage(const LocoID locoID) const;
 
 		const DataModel::LocoConfig GetLocoOfConfigByMatchKey(const ControlID controlId, const std::string& matchKey) const;
@@ -153,6 +156,8 @@ class Manager
 			std::string result;
 			return LocoDelete(locoId, result);
 		}
+
+		void LocoCacheDelete(const ControlID controlId, const std::string& matchKey);
 
 		bool LocoProtocolAddress(const LocoID locoID, ControlID& controlID, Protocol& protocol, Address& address) const;
 
@@ -736,6 +741,80 @@ class Manager
 			return autoAddFeedback;
 		}
 
+		struct TelemetryData
+		{
+			bool hasVoltage = false;
+			bool hasCurrent = false;
+			bool hasTemp = false;
+			double voltageV = 0.0;
+			double currentA = 0.0;
+			double tempC = 0.0;
+		};
+
+		void UpdateTelemetryVoltage(const double voltageV)
+		{
+			std::lock_guard<std::mutex> guard(telemetryMutex);
+			telemetry.voltageV = voltageV;
+			telemetry.hasVoltage = true;
+		}
+
+		void UpdateTelemetryCurrent(const double currentA)
+		{
+			std::lock_guard<std::mutex> guard(telemetryMutex);
+			telemetry.currentA = currentA;
+			telemetry.hasCurrent = true;
+		}
+
+		void UpdateTelemetryTemp(const double tempC)
+		{
+			std::lock_guard<std::mutex> guard(telemetryMutex);
+			telemetry.tempC = tempC;
+			telemetry.hasTemp = true;
+		}
+
+		struct DiscoveredLocoData
+		{
+			unsigned int seq = 0;
+			Protocol protocol = ProtocolNone;
+			Address address = AddressNone;
+		};
+
+		void SetDiscoveredLoco(const Protocol protocol, const Address address)
+		{
+			std::lock_guard<std::mutex> guard(telemetryMutex);
+			discoveredLoco.seq = discoveredLoco.seq + 1;
+			discoveredLoco.protocol = protocol;
+			discoveredLoco.address = address;
+		}
+
+		DiscoveredLocoData GetDiscoveredLoco() const
+		{
+			std::lock_guard<std::mutex> guard(telemetryMutex);
+			return discoveredLoco;
+		}
+
+		void DiscoverLoco(const ControlID controlID, const Protocol protocol);
+
+		TelemetryData GetTelemetry() const
+		{
+			std::lock_guard<std::mutex> guard(telemetryMutex);
+			return telemetry;
+		}
+
+		inline bool GetMfxMasterEnabled() const
+		{
+			return mfxMasterEnabled;
+		}
+
+		void SetMfxMasterEnabled(const bool enabled);
+
+		inline uint8_t GetTrackProtocols() const
+		{
+			return trackProtocols;
+		}
+
+		void SetTrackProtocols(const uint8_t mask);
+
 		inline bool GetStopOnFeedbackInFreeTrack() const
 		{
 			return stopOnFeedbackInFreeTrack;
@@ -781,6 +860,8 @@ class Manager
 		void ProgramRead(const ControlID controlID, const ProgramMode mode, const Address address, const CvNumber cv);
 		void ProgramWrite(const ControlID controlID, const ProgramMode mode, const Address address, const CvNumber cv, const CvValue value);
 		void ProgramValue(const CvNumber cv, const CvValue value);
+		static void BeginDccCvRead(const CvNumber cv);
+		static bool WaitDccCvRead(const CvNumber cv, CvValue& actualValue, const unsigned int timeoutMs = 3000);
 		void DecoderDataMfx(const Hardware::Protocols::DecoderDataMfx& decoderDataMfx);
 
 		inline static void ProgramDccValueStatic(Manager* manager, const CvNumber cv, const CvValue value)
@@ -1265,6 +1346,11 @@ class Manager
 		DataModel::AccessoryPulseDuration defaultAccessoryDuration;
 		bool executeAccessory;
 		bool autoAddFeedback;
+		bool mfxMasterEnabled;
+		uint8_t trackProtocols;
+		mutable std::mutex telemetryMutex;
+		TelemetryData telemetry;
+		DiscoveredLocoData discoveredLoco;
 		bool stopOnFeedbackInFreeTrack;
 		DataModel::SelectRouteApproach selectRouteApproach;
 		DataModel::Loco::NrOfTracksToReserve nrOfTracksToReserve;

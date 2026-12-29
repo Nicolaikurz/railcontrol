@@ -571,6 +571,15 @@ namespace Hardware
 		instance->ProgramReadMfx(address);
 	}
 
+	void HardwareHandler::DiscoverLoco(const Protocol protocol)
+	{
+		if (!instance)
+		{
+			return;
+		}
+		instance->DiscoverLoco(protocol);
+	}
+
 	void HardwareHandler::ProgramRead(const ProgramMode mode, const Address address, const CvNumber cv)
 	{
 		if (!ProgramCheckValues(mode, cv))
@@ -672,6 +681,15 @@ namespace Hardware
 			return DataModel::LocoConfig();
 		}
 		return instance->GetLocoByMatchKey(match);
+	}
+
+	void HardwareHandler::DeleteCachedLoco(const std::string& matchKey)
+	{
+		if (!instance)
+		{
+			return;
+		}
+		instance->DeleteCachedLoco(matchKey);
 	}
 
 	void HardwareHandler::AddUnmatchedMultipleUnits(std::map<std::string,DataModel::LocoConfig>& list) const

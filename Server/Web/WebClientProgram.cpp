@@ -194,6 +194,38 @@ namespace Server { namespace Web
 		content.AddChildTag(HtmlTagInput8BitValueWithLabel());
 		content.AddChildTag(HtmlTag("br"));
 
+		const bool isProgTrack = (programMode == ProgramModeMm)
+			|| (programMode == ProgramModeDccRegister)
+			|| (programMode == ProgramModeDccPage)
+			|| (programMode == ProgramModeDccDirect);
+		if (isProgTrack)
+		{
+			const Languages::Language lang = Languages::GetDefaultLanguage();
+			const string warnTitle = (lang == Languages::DE)
+				? "&#9888; Programmiergleis (nicht lokspezifisch): Änderungen betreffen alle Loks auf dem Gleis!"
+				: ((lang == Languages::ES)
+					? "&#9888; Vía de programación (no específica): ¡Los cambios afectan a todas las locomotoras!"
+					: "&#9888; Programming track (not loco-specific): Changes affect all locos on the track!");
+			const string confirmLbl = (lang == Languages::DE)
+				? "Ich bestätige: Es steht wirklich NUR EINE Lok auf dem Gleis."
+				: ((lang == Languages::ES)
+					? "Confirmo: SOLO hay UNA locomotora en la vía."
+					: "I confirm: ONLY ONE loco is on the track.");
+			HtmlTag warnBox("div");
+			warnBox.AddClass("prog_track_warning");
+			warnBox.AddChildTag(HtmlTag("div").AddClass("prog_track_warning_text").AddContent(warnTitle));
+			HtmlTag chkLabel("label");
+			chkLabel.AddClass("prog_track_confirm_label");
+			HtmlTag chk("input");
+			chk.AddAttribute("type", "checkbox");
+			chk.AddId("prog_track_confirm");
+			chk.AddAttribute("onchange", "onChangeProgTrackConfirm();");
+			chkLabel.AddChildTag(chk);
+			chkLabel.AddChildTag(HtmlTag("span").AddContent(confirmLbl));
+			warnBox.AddChildTag(chkLabel);
+			content.AddChildTag(warnBox);
+		}
+
 		Hardware::Capabilities capabilities = manager.GetCapabilities(controlID);
 		if (((programMode == ProgramModeMm) && (capabilities & Hardware::CapabilityProgramMmWrite))
 			|| ((programMode == ProgramModeMmPom) && (capabilities & Hardware::CapabilityProgramMmPomWrite))
@@ -205,8 +237,14 @@ namespace Server { namespace Web
 			|| ((programMode == ProgramModeDccPomAccessory) && (capabilities & Hardware::CapabilityProgramDccPomAccessoryWrite)))
 		{
 			HtmlTagButton writeButton(Languages::TextWrite, "programwrite");
+			writeButton.AddId("programwrite_btn");
 			writeButton.AddAttribute("onclick", "onClickProgramWrite();return false;");
 			writeButton.AddClass("wide_button");
+			if (isProgTrack)
+			{
+				writeButton.AddClass("prog_track_gated");
+				writeButton.AddAttribute("disabled", "disabled");
+			}
 			content.AddChildTag(writeButton);
 		}
 
@@ -218,8 +256,14 @@ namespace Server { namespace Web
 			|| ((programMode == ProgramModeDccPomAccessory) && (capabilities & Hardware::CapabilityProgramDccPomAccessoryRead)))
 		{
 			HtmlTagButton readButton(Languages::TextRead, "programread");
+			readButton.AddId("programread_btn");
 			readButton.AddAttribute("onclick", "onClickProgramRead();return false;");
 			readButton.AddClass("wide_button");
+			if (isProgTrack)
+			{
+				readButton.AddClass("prog_track_gated");
+				readButton.AddAttribute("disabled", "disabled");
+			}
 			content.AddChildTag(readButton);
 		}
 
@@ -231,31 +275,79 @@ namespace Server { namespace Web
 		HtmlTag content("div");
 		content.AddId("cv_fields_mfx");
 
+		const Languages::Language lang = Languages::GetDefaultLanguage();
+		const string scanLbl = (lang == Languages::DE) ? "mfx suchen" : ((lang == Languages::ES) ? "Buscar mfx" : "Scan mfx");
+		const string editorTitle = (lang == Languages::DE) ? "mfx-Decoder-Editor" : ((lang == Languages::ES) ? "Editor de decodificador mfx" : "mfx Decoder Editor");
+		const string readCfgLbl = (lang == Languages::DE) ? "Aus Decoder lesen" : ((lang == Languages::ES) ? "Leer del decodificador" : "Read from decoder");
+
 		content.AddChildTag(HtmlTagInputIntegerWithLabel("addressmfxraw", Languages::TextAddress, 1, 1, 0x4000).AddChildTag(HtmlTagInputText("addressmfxhex", "0x01", HtmlTagInput::StyleReadOnly).AddClass("disabled_integer")));
 		content.AddChildTag(HtmlTag("br"));
 
 		const Hardware::Capabilities capabilities = manager.GetCapabilities(controlID);
-		/* FIXME: mfx write not implemented yet, so hide the button for now
-		if ((capabilities & Hardware::CapabilityProgramMfxWrite))
-		{
-			HtmlTagButton writeButton(Languages::TextWrite, "programwritemfx");
-			writeButton.AddAttribute("onclick", "onClickProgramWrite('mfx');return false;");
-			writeButton.AddClass("wide_button");
-			content.AddChildTag(writeButton);
-		}*/
 		if ((capabilities & Hardware::CapabilityProgramMfxRead))
 		{
 			HtmlTagButton readButton(Languages::TextRead, "programreadmfx");
 			readButton.AddAttribute("onclick", "onClickProgramReadMfx();return false;");
 			readButton.AddClass("wide_button");
 			content.AddChildTag(readButton);
-			content.AddChildTag(HtmlTag("br"));
 		}
+		HtmlTag scanButton("button");
+		scanButton.AddAttribute("type", "button");
+		scanButton.AddClass("wide_button");
+		scanButton.AddAttribute("onclick", "onClickProgramScanMfx();return false;");
+		scanButton.AddContent(scanLbl);
+		content.AddChildTag(scanButton);
+		content.AddChildTag(HtmlTag("br"));
+
+		content.AddChildTag(HtmlTag("div").AddId("mfx_prog_status").AddClass("mfx_prog_status"));
+
 		content.AddChildTag(HtmlTagInputTextWithLabel("manufacturermfx", Languages::TextManufacturer, "", HtmlTagInput::StyleReadOnly));
 		content.AddChildTag(HtmlTag("br"));
 		content.AddChildTag(HtmlTagInputTextWithLabel("productmfx", Languages::TextProduct, "", HtmlTagInput::StyleReadOnly));
 		content.AddChildTag(HtmlTag("br"));
 		content.AddChildTag(HtmlTagInputTextWithLabel("namemfx", Languages::TextName));
+
+		// mfx Decoder Editor (existing mfx locos: read/edit name, accel/brake, vmin/vmax, trim, volume)
+		HtmlTag editorSection("div");
+		editorSection.AddClass("legacy_mfx_section");
+		editorSection.AddChildTag(HtmlTag("hr"));
+		editorSection.AddChildTag(HtmlTag("h3").AddContent(editorTitle));
+
+		map<string, LocoID> mfxLocos;
+		const map<string, LocoID> allLocos = manager.LocoIdsByName();
+		for (const auto& entry : allLocos)
+		{
+			const LocoConfig loco = manager.GetLoco(entry.second);
+			if (loco.GetLocoID() == entry.second && loco.GetProtocol() == ProtocolMFX)
+			{
+				mfxLocos[loco.GetName() + " (#" + to_string(loco.GetAddress()) + ")"] = entry.second;
+			}
+		}
+		if (!mfxLocos.empty())
+		{
+			const LocoID firstMfxId = mfxLocos.begin()->second;
+			HtmlTag row("div");
+			row.AddClass("legacy_mfx_bar");
+			row.AddChildTag(HtmlTagSelect("legacy_mfx_loco", mfxLocos, firstMfxId).AddAttribute("onchange", "onChangeLegacyMfxLoco();"));
+			HtmlTag loadBtn("button");
+			loadBtn.AddAttribute("type", "button");
+			loadBtn.AddClass("wide_button");
+			loadBtn.AddAttribute("onclick", "onClickLegacyMfxConfigRead();return false;");
+			loadBtn.AddContent(readCfgLbl);
+			row.AddChildTag(loadBtn);
+			editorSection.AddChildTag(row);
+			editorSection.AddChildTag(HtmlTag("div").AddId("legacy_mfx_editor").AddClass("legacy_mfx_editor"));
+		}
+		else
+		{
+			const string noMfxText = (lang == Languages::DE)
+				? "Noch keine mfx-Lok gespeichert. Nutze „mfx suchen“ oben."
+				: ((lang == Languages::ES)
+					? "Aún no hay locomotoras mfx guardadas. Usa «Buscar mfx» arriba."
+					: "No mfx locos saved yet. Use \"Scan mfx\" above.");
+			editorSection.AddChildTag(HtmlTag("p").AddContent(noMfxText));
+		}
+		content.AddChildTag(editorSection);
 		return content;
 	}
 
@@ -460,8 +552,15 @@ namespace Server { namespace Web
 	void WebClientProgram::HandleProgramReadMfx(const map<string, string>& arguments)
 	{
 		const ControlID controlID = static_cast<ControlID>(Utils::Utils::GetIntegerMapEntry(arguments, "control"));
-		const Address address = static_cast<Address>(Utils::Utils::GetIntegerMapEntry(arguments, "addressmfx"));
-		manager.ProgramReadMfx(controlID, address);
+		Address address = static_cast<Address>(Utils::Utils::GetIntegerMapEntry(arguments, "addressmfx"));
+		if (address == 0)
+		{
+			address = static_cast<Address>(Utils::Utils::GetIntegerMapEntry(arguments, "address"));
+		}
+		if (address > 0)
+		{
+			manager.ProgramReadMfx(controlID, address);
+		}
 		client.ReplyHtmlWithHeaderAndParagraph(Languages::TextProgramMfxRead, address, 0, 0);
 	}
 

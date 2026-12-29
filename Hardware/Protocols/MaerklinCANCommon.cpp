@@ -91,30 +91,389 @@ namespace Hardware { namespace Protocols
 		Wait(1);
 
 		bool verifySent = false;
-		while (run && (!hasCs2Main || isCs2MainEmulation))
+		bool loksRequested = false;
+		bool wasBoosterGo = false;
+		unsigned int mfxBurstTicks = 0;
+		while (run)
 		{
+			UpdateCanParticipants();
 			SendBootloaderCan();
 			Utils::Utils::SleepForMilliseconds(100);
 			SendPing();
-			if (isCs2MainEmulation)
+			if (!IsMfxMasterActive())
 			{
-				// The MS2 starts discovery with a one-byte, zero-range request.
-				// Initiate it once after the booster is on so the Gleisbox can report new mfx UIDs.
-				if (!verifySent && manager->Booster() == BoosterStateGo)
+				// Passive/Slave mode (MS2 or CS2 detected, or mfx-Master disabled): stay strictly passive.
+				if (verifySent)
 				{
-					Wait(1);
-					VerifyAllMfxLocos();
-					verifySent = true;
+					verifySent = false;
+					pendingMfxBindings.clear();
+					const std::lock_guard<std::mutex> lock(pendingMfxVerificationsMutex);
+					pendingMfxVerifications.clear();
+				}
+				mfxDiscoveryBurstActive = false;
+				mfxDiscoveryFoundNew = false;
+				if (hasCs2Main && !isCs2MainEmulation && !loksRequested)
+				{
+					RequestLoks();
+					loksRequested = true;
 				}
 			}
-			Wait(20);
+
+			// 20s Ping-Intervall in 2s-Schritte aufteilen:
+			// - Gleisbox-Telemetrie (Strom/Spannung/Temp) live pollen
+			// - Bei jedem Einschalten (Booster GO) mfx-Discovery starten und zyklisch wiederholen solange neue Loks antworten
+			for (int tick = 0; tick < 10 && run; ++tick)
+			{
+				const bool boosterGo = (manager->Booster() == BoosterStateGo);
+				if (IsMfxMasterActive())
+				{
+					const bool mfxReadBusy = HasActiveMfxRead();
+					if (!mfxReadBusy && boosterGo && DecoderHandlerMfx::ConsumeMfxVerifyRequest())
+					{
+						DecoderHandlerMfx::NotifyMfxBusBusy(2000);
+						VerifyAllMfxLocos();
+					}
+					MfxUid singleUid = 0;
+					Address singleSid = AddressNone;
+					if (!mfxReadBusy && boosterGo && DecoderHandlerMfx::ConsumeMfxVerifySingle(singleUid, singleSid))
+					{
+						{
+							const std::lock_guard<std::mutex> lock(pendingMfxVerificationsMutex);
+							pendingMfxVerifications[singleUid] = singleSid;
+						}
+						DecoderHandlerMfx::NotifyMfxBusBusy(1500);
+						SendMfxVerify(singleUid, singleSid);
+					}
+					if (boosterGo && !wasBoosterGo)
+					{
+						if (mfxReadBusy)
+						{
+							// Decoder-Auslesen laeuft gerade -> Discovery danach sauber nachholen
+							mfxDiscoveryFoundNew = true;
+							mfxDiscoveryBurstActive = true;
+							mfxBurstTicks = 0;
+						}
+						else
+						{
+							// Anlage wurde gerade eingeschaltet -> mfx-Discovery-Burst starten
+							Wait(1);
+							if (!verifySent)
+							{
+								if (manager->LocoMfxUidsSids(controlID).empty())
+								{
+									mfxCounter = static_cast<MfxCounter>((time(nullptr) & 0x7FFF) + 1);
+									IncrementMfxCounter();
+									Utils::Utils::SleepForMilliseconds(1500);
+								}
+								else
+								{
+									DecoderHandlerMfx::NotifyMfxBusBusy(2000);
+									VerifyAllMfxLocos();
+									Utils::Utils::SleepForMilliseconds(1000);
+								}
+								verifySent = true;
+							}
+							mfxDiscoveryFoundNew = false;
+							mfxDiscoveryBurstActive = true;
+							mfxBurstTicks = 0;
+							SendMfxDiscovery();
+						}
+					}
+					else if (!boosterGo && wasBoosterGo)
+					{
+						mfxDiscoveryBurstActive = false;
+						mfxDiscoveryFoundNew = false;
+					}
+					else if (boosterGo && mfxDiscoveryBurstActive)
+					{
+						if (HasActiveMfxRead() || !pendingMfxBindings.empty())
+						{
+							// Gerade wird eine mfx-Lok gebunden/ausgelesen -> Timer zuruecksetzen
+							mfxBurstTicks = 0;
+						}
+						else
+						{
+							++mfxBurstTicks;
+							// Nach ~8 Sekunden Ruhe (4 Ticks a 2s):
+							if (mfxBurstTicks >= 4)
+							{
+								mfxBurstTicks = 0;
+								if (mfxDiscoveryFoundNew.exchange(false))
+								{
+									// Vorherige Runde fand eine mfx-Lok -> nochmal suchen fuer weitere mfx-Loks!
+									SendMfxDiscovery();
+								}
+								else
+								{
+									// Keine weitere mfx-Lok hat geantwortet -> Burst sauber beenden
+									mfxDiscoveryBurstActive = false;
+									logger->Info("mfx Discovery abgeschlossen (keine weiteren neuen mfx-Loks am Gleis)");
+								}
+							}
+						}
+					}
+				}
+				wasBoosterGo = boosterGo;
+
+				const CanUid gbUid = gleisboxUid.load();
+				const uint32_t nowSec = static_cast<uint32_t>(time(nullptr));
+				const uint32_t lastRx = lastCanRxEpochSec.load();
+				const bool canBusSilent = (lastRx == 0) || (nowSec >= lastRx && (nowSec - lastRx) >= 8);
+				if (canBusSilent && (tick % 2 == 1))
+				{
+					// Gleisbox/CAN antwortet gerade nicht (z. B. nach Ab-/Anstecken der Gleisbox) ->
+					// schnell neu wecken (alle 4s) und Telemetrie-Konfig neu anfordern sobald sie wieder da ist
+					if (statusConfigRequested)
+					{
+						statusConfigRequested = false;
+						verifySent = false;
+						lastSentTrackProtocols = 0;
+					}
+					SendBootloaderCan();
+					Utils::Utils::SleepForMilliseconds(80);
+					SendPing();
+				}
+				else if (gbUid != 0)
+				{
+					const uint8_t desiredProtocols = manager->GetTrackProtocols();
+					if (desiredProtocols != lastSentTrackProtocols)
+					{
+						SendTrackProtocols(desiredProtocols);
+						lastSentTrackProtocols = desiredProtocols;
+						Utils::Utils::SleepForMilliseconds(60);
+					}
+					if (!statusConfigRequested)
+					{
+						statusConfigRequested = true;
+						SendStatusDataConfigRequest(1);
+						Utils::Utils::SleepForMilliseconds(350);
+						SendStatusDataConfigRequest(3);
+						Utils::Utils::SleepForMilliseconds(350);
+						SendStatusDataConfigRequest(4);
+						Utils::Utils::SleepForMilliseconds(200);
+					}
+					SendStatusDataRequest(1); // MAIN (Strom)
+					Utils::Utils::SleepForMilliseconds(30);
+					SendStatusDataRequest(3); // VOLT (Spannung)
+					Utils::Utils::SleepForMilliseconds(30);
+					SendStatusDataRequest(4); // TEMP (Temperatur)
+				}
+				Wait(2);
+			}
 		}
 
-		if (run && hasCs2Main && !isCs2MainEmulation)
-		{
-			RequestLoks();
-		}
 		logger->Info(Languages::TextTerminatingPingSender);
+	}
+
+	bool MaerklinCANCommon::IsMfxMasterActive() const
+	{
+		return isCs2MainEmulation
+			&& !hasCs2Main
+			&& manager->GetMfxMasterEnabled();
+	}
+
+	void MaerklinCANCommon::UpdateCanParticipants()
+	{
+		const std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now();
+		const std::chrono::seconds timeout(45);
+		bool detectedCs2Main = false;
+		bool detectedMs2 = false;
+		{
+			const std::lock_guard<std::mutex> lock(canParticipantsMutex);
+			for (std::map<CanUid,CanParticipant>::iterator it = canParticipants.begin(); it != canParticipants.end(); )
+			{
+				if ((now - it->second.lastSeen) > timeout)
+				{
+					it = canParticipants.erase(it);
+					continue;
+				}
+				if (it->second.deviceType == CanDeviceCs2Main)
+				{
+					detectedCs2Main = true;
+				}
+				if (IsMs2DeviceType(it->second.deviceType))
+				{
+					detectedMs2 = true;
+				}
+				++it;
+			}
+		}
+
+		const bool prevMs2 = hasMs2.exchange(detectedMs2);
+		hasCs2Main = detectedCs2Main;
+		if (detectedMs2 && !prevMs2)
+		{
+			if (IsMfxMasterActive())
+			{
+				logger->Info("CAN-Bus: MS2 erkannt -> laeuft als Slave an RailControl (Lokliste kommt von RailControl)");
+			}
+			else
+			{
+				logger->Info("CAN-Bus: MS2 erkannt -> RailControl im Passiv-/Slave-Modus (MS2 ist Master)");
+			}
+		}
+		else if (!detectedMs2 && prevMs2)
+		{
+			logger->Info("CAN-Bus: MS2 nicht mehr aktiv (Timeout) -> Stand-alone Gleisbox-Betrieb");
+		}
+
+		const bool activeMaster = IsMfxMasterActive();
+		if (!mfxMasterStateLogged || (activeMaster != lastLoggedMfxMasterActive))
+		{
+			mfxMasterStateLogged = true;
+			lastLoggedMfxMasterActive = activeMaster;
+			if (activeMaster)
+			{
+				logger->Info("mfx-Modus: mfx-Master aktiv (Stand-alone Gleisbox)");
+			}
+			else
+			{
+				logger->Info("mfx-Modus: Passiv-/Slave-Modus aktiv");
+			}
+		}
+	}
+
+	void MaerklinCANCommon::SendMfxDiscovery()
+	{
+		DecoderHandlerMfx::NotifyMfxBusBusy(2500);
+		unsigned char buffer[CANCommandBufferLength];
+		CreateCommandHeader(buffer, CanCommandDiscovery, CanResponseCommand, 1);
+		buffer[5] = 0x00;
+		SendInternal(buffer);
+		logger->Info("mfx Discovery gestartet (Stand-alone mfx-Master)");
+	}
+
+	void MaerklinCANCommon::SendProtocolDiscovery(const uint8_t protocolCode)
+	{
+		unsigned char buffer[CANCommandBufferLength];
+		CreateCommandHeader(buffer, CanCommandDiscovery, CanResponseCommand, 1);
+		buffer[5] = protocolCode;
+		SendInternal(buffer);
+	}
+
+	void MaerklinCANCommon::DiscoverLoco(const Protocol protocol)
+	{
+		if (protocol == ProtocolMFX)
+		{
+			if (!IsMfxMasterActive())
+			{
+				logger->Info("mfx Discovery uebersprungen (Passiv-/Slave-Modus aktiv)");
+				DecoderHandlerMfx::SetMfxLiveStatus("mfx-Scan nicht moeglich: RailControl ist im Slave-Modus (erst Master aktivieren)", -1, false);
+				return;
+			}
+			// Neuanmeldezaehler gezielt auf einen frischen Wert springen lassen, damit auch
+			// "haengende" mfx-Decoder (mit alter Session) sich garantiert neu anmelden.
+			// Bereits gespeicherte mfx-Loks werden ueber ihre mfxUid wiedererkannt und behalten Name/Bild/Funktionen.
+			pendingMfxBindings.clear();
+			{
+				const std::lock_guard<std::mutex> lock(pendingMfxVerificationsMutex);
+				pendingMfxVerifications.clear();
+			}
+			mfxCounter = static_cast<MfxCounter>(((static_cast<uint32_t>(time(nullptr)) ^ (static_cast<uint32_t>(mfxCounter) + 37u)) & 0x7FFFu) + 1u);
+			CancelActiveMfxReads();
+			IncrementMfxCounter();
+			logger->Info("mfx Neuanmeldezaehler erhoeht ({0}) -> erzwinge mfx-Neuanmeldung", static_cast<unsigned int>(mfxCounter));
+			DecoderHandlerMfx::SetMfxLiveStatus("mfx-Scan gestartet (Zaehler " + std::to_string(static_cast<unsigned int>(mfxCounter)) + ") — warte auf mfx-Decoder...", 15, true);
+			// Decoder brauchen ~1.5s Gleissignal mit neuem Zaehler, bevor sie ihre alte SID verwerfen
+			Utils::Utils::SleepForMilliseconds(1500);
+			// Mindestens eine weitere Nachlauf-Runde erzwingen, damit auch langsame mfx-Decoder sicher gefunden werden
+			mfxDiscoveryFoundNew = true;
+			mfxDiscoveryBurstActive = true;
+			SendMfxDiscovery();
+			return;
+		}
+
+		const unsigned int startSeq = manager->GetDiscoveredLoco().seq;
+		if (protocol == ProtocolDCC)
+		{
+			logger->Info("Starte Einzel-Lok-Erkennung fuer DCC (nur 1 Lok auf dem Gleis!)...");
+			std::thread([this, startSeq]() {
+				Utils::Utils::SetThreadName("DCC Discovery");
+				SendProtocolDiscovery(35); // DCC short address read
+				for (int i = 0; i < 30 && run; ++i)
+				{
+					Utils::Utils::SleepForMilliseconds(100);
+					if (manager->GetDiscoveredLoco().seq != startSeq)
+					{
+						return;
+					}
+				}
+				if (run)
+				{
+					SendProtocolDiscovery(36); // DCC long address read
+				}
+			}).detach();
+			return;
+		}
+
+		if (protocol == ProtocolMM)
+		{
+			logger->Info("Starte Einzel-Lok-Erkennung fuer MM (nur 1 Lok auf dem Gleis!)...");
+			std::thread([this, startSeq]() {
+				Utils::Utils::SetThreadName("MM Discovery");
+				SendProtocolDiscovery(33); // MM2 20 kHz
+				for (int i = 0; i < 40 && run; ++i)
+				{
+					Utils::Utils::SleepForMilliseconds(100);
+					if (manager->GetDiscoveredLoco().seq != startSeq)
+					{
+						return;
+					}
+				}
+				if (run)
+				{
+					SendProtocolDiscovery(34); // MM2 40 kHz
+				}
+			}).detach();
+		}
+	}
+
+	void MaerklinCANCommon::SendStatusDataRequest(const uint8_t channel)
+	{
+		const CanUid gbUid = gleisboxUid.load();
+		if (gbUid == 0)
+		{
+			return;
+		}
+		unsigned char buffer[CANCommandBufferLength];
+		CreateCommandHeader(buffer, CanCommandSystem, CanResponseCommand, 6);
+		Utils::Integer::IntToDataBigEndian(gbUid, buffer + 5);
+		buffer[9] = CanSubCommandStatus;
+		buffer[10] = channel;
+		SendInternal(buffer);
+	}
+
+	void MaerklinCANCommon::SendStatusDataConfigRequest(const uint8_t channel)
+	{
+		const CanUid gbUid = gleisboxUid.load();
+		if (gbUid == 0)
+		{
+			return;
+		}
+		unsigned char buffer[CANCommandBufferLength];
+		CreateCommandHeader(buffer, CanCommandStatusDataConfig, CanResponseCommand, 5);
+		Utils::Integer::IntToDataBigEndian(gbUid, buffer + 5);
+		buffer[9] = channel;
+		SendInternal(buffer);
+	}
+
+	void MaerklinCANCommon::SendTrackProtocols(const uint8_t mask)
+	{
+		const uint8_t cleanMask = static_cast<uint8_t>(mask & 0x07);
+		if (cleanMask == 0)
+		{
+			return;
+		}
+		unsigned char buffer[CANCommandBufferLength];
+		CreateCommandHeader(buffer, CanCommandSystem, CanResponseCommand, 6);
+		Utils::Integer::IntToDataBigEndian(gleisboxUid.load(), buffer + 5);
+		buffer[9] = CanSubCommandTrackProtocol;
+		buffer[10] = cleanMask;
+		SendInternal(buffer);
+		logger->Info("Gleisprotokolle an Gleisbox gesendet: MM2={0}, mfx={1}, DCC={2}",
+			(cleanMask & 0x01) ? "EIN" : "AUS",
+			(cleanMask & 0x02) ? "EIN" : "AUS",
+			(cleanMask & 0x04) ? "EIN" : "AUS");
 	}
 
 	void MaerklinCANCommon::CreateCommandHeader(unsigned char* const buffer,
@@ -385,7 +744,8 @@ namespace Hardware { namespace Protocols
 
 	void MaerklinCANCommon::ProgramReadMfx(const Address address)
 	{
-		DecoderHandlerMfx::ReadMfxDecoder(address);
+		logger->Info("Lese mfx-Lok #{0} direkt aus Decoder aus (Import / Aktualisierung)...", address);
+		DecoderHandlerMfx::ReadMfxDecoder(address, 0, true);
 	}
 
 	void MaerklinCANCommon::ProgramRead(const ProgramMode mode,
@@ -520,15 +880,44 @@ namespace Hardware { namespace Protocols
 	{
 		// Verify only locomotives assigned to this controller.
 		const vector<std::pair<MfxUid,Address>> mfxLocos = manager->LocoMfxUidsSids(controlID);
-		for (const std::pair<MfxUid,Address>& mfxLoco : mfxLocos)
+		if (mfxLocos.empty())
 		{
+			DecoderHandlerMfx::SetMfxLiveStatus("Keine mfx-Loks mit UID in der Liste", -1, false);
+			return;
+		}
+		DecoderHandlerMfx::ClearMfxOnlineStates();
+		DecoderHandlerMfx::SetMfxLiveStatus("Pruefe " + std::to_string(mfxLocos.size()) + " mfx-Loks auf dem Gleis...", 25, true);
+		for (size_t i = 0; i < mfxLocos.size() && run; ++i)
+		{
+			const std::pair<MfxUid,Address>& mfxLoco = mfxLocos[i];
+			// Zunaechst als nicht-bestaetigt (offline) markieren; nur ein positives mfx Verify setzt auf online
+			DecoderHandlerMfx::SetMfxOnline(mfxLoco.first, false);
 			{
 				const std::lock_guard<std::mutex> lock(pendingMfxVerificationsMutex);
 				pendingMfxVerifications[mfxLoco.first] = mfxLoco.second;
 			}
 			SendMfxVerify(mfxLoco.first, mfxLoco.second);
-			Wait(5);
+			// Auf Antwort (inkl. ggf. Re-Bind + 2. Verify) warten, damit Gleisbox keine Frames verwirft (max 1.2s pro Lok)
+			for (int w = 0; w < 24 && run; ++w)
+			{
+				Utils::Utils::SleepForMilliseconds(50);
+				if (DecoderHandlerMfx::GetMfxOnlineState(mfxLoco.first) == 1)
+				{
+					break;
+				}
+				bool stillPending = false;
+				{
+					const std::lock_guard<std::mutex> lock(pendingMfxVerificationsMutex);
+					stillPending = (pendingMfxVerifications.count(mfxLoco.first) > 0);
+				}
+				if (!stillPending && pendingMfxBindings.count(mfxLoco.first) == 0)
+				{
+					break;
+				}
+			}
+			Utils::Utils::SleepForMilliseconds(150);
 		}
+		DecoderHandlerMfx::SetMfxLiveStatus("mfx-Pruefung abgeschlossen (" + std::to_string(mfxLocos.size()) + " Loks geprueft)", 100, false);
 	}
 
 	void MaerklinCANCommon::RequestLoks()
@@ -548,6 +937,7 @@ namespace Hardware { namespace Protocols
 
 	void MaerklinCANCommon::Parse(const unsigned char* buffer)
 	{
+		lastCanRxEpochSec.store(static_cast<uint32_t>(time(nullptr)));
 		CanResponse response = ParseResponse(buffer);
 		CanCommand command = ParseCommand(buffer);
 		CanLength length = ParseLength(buffer);
@@ -574,6 +964,10 @@ namespace Hardware { namespace Protocols
 		{
 			switch (command)
 			{
+				case CanCommandSystem:
+					ParseCommandSystem(buffer);
+					return;
+
 				case CanCommandDiscovery:
 					ParseResponseDiscovery(buffer);
 					return;
@@ -600,6 +994,10 @@ namespace Hardware { namespace Protocols
 
 				case CanCommandBootloaderCan:
 					ParseResponseBootloaderCan(buffer);
+					return;
+
+				case CanCommandStatusDataConfig:
+					ParseResponseStatusDataConfig(buffer);
 					return;
 
 				case CanCommandLocoSpeed:
@@ -760,6 +1158,11 @@ namespace Hardware { namespace Protocols
 					details += ", locId=0x" + Utils::Integer::IntegerToHex(id, 8)
 						+ ", protocol=" + Utils::Utils::ProtocolToString(parsedProtocol)
 						+ ", address=" + std::to_string(address);
+					if (length == 5 && address != AddressNone && (parsedProtocol == ProtocolDCC || parsedProtocol == ProtocolMM))
+					{
+						logger->Info("Lok erkannt: {0} Adresse {1}", Utils::Utils::ProtocolToString(parsedProtocol), address);
+						manager->SetDiscoveredLoco(parsedProtocol, address);
+					}
 				}
 				if (length == 6)
 				{
@@ -775,11 +1178,13 @@ namespace Hardware { namespace Protocols
 		}
 		logger->Debug(Languages::TextMaerklinCANFrameReceived, "Discovery", details);
 		// DLC 6 contains an intermediate ASK; only DLC 5 reports a complete UID.
-		if (!isCs2MainEmulation || (length != 5))
+		if (!IsMfxMasterActive() || (length != 5) || !MaerklinCANDiscoveryIsMfx(buffer[9]))
 		{
 			return;
 		}
 
+		mfxDiscoveryFoundNew = true;
+		mfxDiscoveryBurstActive = true;
 		const MfxUid mfxUid = ParseUid(buffer);
 		logger->Info(Languages::TextMfxLocoDetected, Utils::Integer::IntegerToHex(mfxUid, 8));
 
@@ -808,6 +1213,7 @@ namespace Hardware { namespace Protocols
 		Utils::Integer::IntToDataBigEndian(mfxUid, sendBuffer + 5);
 		Utils::Integer::ShortToDataBigEndian(mfxSid, sendBuffer + 9);
 		SendInternal(sendBuffer);
+		logger->Info("mfx Bind gesendet: UID=0x{0} -> Adresse {1}", Utils::Integer::IntegerToHex(mfxUid, 8), mfxSid);
 		logger->Debug(Languages::TextMfxBindSent, Utils::Integer::IntegerToHex(mfxUid, 8), mfxSid);
 	}
 
@@ -818,22 +1224,36 @@ namespace Hardware { namespace Protocols
 		{
 			const uint32_t uid = Utils::Integer::DataBigEndianToInt(buffer + 5);
 			const uint16_t sid = Utils::Integer::DataBigEndianToShort(buffer + 9);
-			details += ", mfxUid=0x" + Utils::Integer::IntegerToHex(uid, 8)
-				+ ", mfxSid=0x" + Utils::Integer::IntegerToHex(sid, 4)
+			const string uidHex = Utils::Integer::IntegerToHex(uid, 8);
+			const string sidHex = Utils::Integer::IntegerToHex(sid, 4);
+			details += ", mfxUid=0x" + uidHex
+				+ ", mfxSid=0x" + sidHex
 				+ " (" + std::to_string(sid) + ")";
+			// Stufe 1: Passives Logging immer auf Info-Ebene aktiv
+			logger->Info("mfx Bind erkannt: UID=0x{0}, mfx-Adresse={1} (0x{2})", uidHex, sid, sidHex);
 		}
 		else
 		{
 			details += ", unsupported bind length";
 		}
 		logger->Debug(Languages::TextMaerklinCANFrameReceived, "MFX Bind", details);
-
-		if (!isCs2MainEmulation || ParseLength(buffer) != 6)
+		if (ParseLength(buffer) != 6)
 		{
 			return;
 		}
+
 		const MfxUid mfxUid = ParseUid(buffer);
 		const Address mfxSid = Utils::Integer::DataBigEndianToShort(buffer + 9);
+		// WICHTIG: mfx Bind wird von der Gleisbox IMMER bestaetigt, auch wenn die Lok nicht auf dem Gleis steht!
+		// Deshalb NICHT hier auf online setzen — erst ein positives mfx Verify bestaetigt echte Erreichbarkeit.
+		if (!IsMfxMasterActive())
+		{
+			if (mfxUid != 0 && mfxSid != AddressNone)
+			{
+				AdoptMfxAddressFromBus(mfxUid, mfxSid);
+			}
+			return;
+		}
 		if (!IsPendingMfxBinding(mfxUid, mfxSid))
 		{
 			return;
@@ -877,8 +1297,7 @@ namespace Hardware { namespace Protocols
 			details += ", unsupported verify length";
 		}
 		logger->Debug(Languages::TextMaerklinCANFrameReceived, "MFX Verify", details);
-		if (!isCs2MainEmulation
-			|| (ParseResponse(buffer) != CanResponseResponse)
+		if ((ParseResponse(buffer) != CanResponseResponse)
 			|| ((length != 6) && (length != 7)))
 		{
 			return;
@@ -886,6 +1305,22 @@ namespace Hardware { namespace Protocols
 
 		const MfxUid mfxUid = ParseUid(buffer);
 		const Address mfxSid = Utils::Integer::DataBigEndianToShort(buffer + 9);
+		if (mfxUid != 0)
+		{
+			DecoderHandlerMfx::SetMfxOnline(mfxUid, mfxSid != AddressNone);
+			logger->Info("mfx Verify Antwort: UID=0x{0}, Adresse={1} -> {2}",
+				Utils::Integer::IntegerToHex(mfxUid, 8),
+				mfxSid,
+				(mfxSid != AddressNone ? "ONLINE" : "OFFLINE"));
+		}
+		if (!IsMfxMasterActive())
+		{
+			if (mfxUid != 0 && mfxSid != AddressNone)
+			{
+				AdoptMfxAddressFromBus(mfxUid, mfxSid);
+			}
+			return;
+		}
 		Address bindSid = AddressNone;
 		{
 			const std::lock_guard<std::mutex> lock(pendingMfxVerificationsMutex);
@@ -925,9 +1360,57 @@ namespace Hardware { namespace Protocols
 		ReadMfxDecoder(mfxSid, mfxUid);
 	}
 
+	void MaerklinCANCommon::AdoptMfxAddressFromBus(const MfxUid mfxUid, const Address mfxSid)
+	{
+		if (mfxUid == 0 || mfxSid == AddressNone)
+		{
+			return;
+		}
+		DataModel::LocoConfig existing = manager->GetLocoByMfxUid(mfxUid);
+		const string uidHex = Utils::Integer::IntegerToHex(mfxUid, 8);
+		if (existing.GetType() == LocoTypeLoco)
+		{
+			if (existing.GetAddress() != mfxSid)
+			{
+				existing.SetAddress(mfxSid);
+				string result;
+				if (manager->LocoSave(existing, result))
+				{
+					logger->Info("MS2 mfx-Adresse uebernommen: '{0}' (UID 0x{1}) -> Adresse {2}", existing.GetName(), uidHex, mfxSid);
+				}
+			}
+			return;
+		}
+
+		DataModel::LocoConfig loco(LocoTypeLoco);
+		loco.SetName("mfx " + std::to_string(mfxSid) + " (0x" + uidHex + ")");
+		loco.SetControlID(controlID);
+		loco.SetProtocol(ProtocolMFX);
+		loco.SetAddress(mfxSid);
+		loco.SetMfxUid(mfxUid);
+		std::vector<DataModel::LocoFunctionEntry> functions;
+		for (DataModel::LocoFunctionNr nr = 0; nr <= 5; ++nr)
+		{
+			DataModel::LocoFunctionEntry fn;
+			fn.nr = nr;
+			fn.type = DataModel::LocoFunctionTypePermanent;
+			fn.icon = (nr == 0 ? DataModel::LocoFunctionIconLight : DataModel::LocoFunctionIconDefault);
+			fn.timer = 0;
+			fn.state = DataModel::LocoFunctionStateOff;
+			functions.push_back(fn);
+		}
+		loco.SetFunctionStates(functions);
+		string result;
+		if (manager->LocoSave(loco, result))
+		{
+			logger->Info("MS2 mfx-Lok automatisch uebernommen: UID=0x{0}, mfx-Adresse={1}", uidHex, mfxSid);
+		}
+	}
+
 	void MaerklinCANCommon::ParseCommandSystem(const unsigned char* const buffer)
 	{
-		if (ParseLength(buffer) != 5)
+		const CanLength length = ParseLength(buffer);
+		if (length < 5)
 		{
 			return;
 		}
@@ -942,6 +1425,65 @@ namespace Hardware { namespace Protocols
 			case CanSubCommandGo:
 				// system go
 				manager->Booster(ControlTypeHardware, BoosterStateGo);
+				return;
+
+			case CanSubCommandOverload:
+				// short circuit / overload reported by Gleisbox/Booster
+				logger->Info("Kurzschluss / Ueberlast an Gleisbox erkannt -> Gleisstrom abgeschaltet!");
+				manager->Booster(ControlTypeHardware, BoosterStateStop);
+				return;
+
+			case CanSubCommandStatus:
+				if (length == 8)
+				{
+					const uint8_t channel = buffer[10];
+					const uint16_t raw = Utils::Integer::DataBigEndianToShort(buffer + 11);
+					double value = 0.0;
+					bool hasScale = false;
+					{
+						const std::lock_guard<std::mutex> lock(statusScaleMutex);
+						auto it = statusChannelScales.find(channel);
+						if (it != statusChannelScales.end() && it->second.valid && it->second.rawMax > it->second.rawZero)
+						{
+							const double span = static_cast<double>(it->second.rawMax - it->second.rawZero);
+							const double offsetRaw = static_cast<double>(raw) - static_cast<double>(it->second.rawZero);
+							value = it->second.minVal + (offsetRaw / span) * (it->second.maxVal - it->second.minVal);
+							hasScale = true;
+						}
+					}
+					if (channel == 1)
+					{
+						// Fallback Gleisbox 60113/60116: 0..1.90 A ueber 0..2850 raw
+						if (!hasScale)
+						{
+							value = (static_cast<double>(raw) * 1.90) / 2850.0;
+						}
+						if (value < 0.0) value = 0.0;
+						manager->UpdateTelemetryCurrent(value);
+					}
+					else if (channel == 3)
+					{
+						// Fallback Gleisbox 60113/60116: 10.0..27.0 V ueber 0..3200 raw
+						if (!hasScale)
+						{
+							value = 10.0 + (static_cast<double>(raw) * 17.0) / 3200.0;
+						}
+						manager->UpdateTelemetryVoltage(value);
+					}
+					else if (channel == 4)
+					{
+						// Fallback Gleisbox 60113/60116: 0..80 C ueber 0..255 raw
+						if (!hasScale)
+						{
+							value = (static_cast<double>(raw) * 80.0) / 255.0;
+						}
+						manager->UpdateTelemetryTemp(value);
+					}
+				}
+				return;
+
+			case CanSubCommandTrackProtocol:
+				// track protocol mask confirmation
 				return;
 
 			case CanSubCommandMfxCounter:
@@ -1029,11 +1571,21 @@ namespace Hardware { namespace Protocols
 		sendBuffer[9] = EmulateCS2VersionMajor;
 		sendBuffer[10] = EmulateCS2VersionMinor;
 
-		// CS2 device type: Main = 0xffff, Secondary = 0xfff0
+		// CS2-Typ: Main (0xFFFF) wenn RailControl als Master aktiv ist (MS2 geht sauber in Slave-Modus und holt
+		// sich die Lokliste von RailControl), sonst Secondary (0xFFF0, MS2 ist Master).
+		const bool respondAsMain = IsMfxMasterActive();
 		sendBuffer[11] = 0xff;
-		sendBuffer[12] = isCs2MainEmulation ? 0xff : 0xf0;
+		sendBuffer[12] = respondAsMain ? 0xff : 0xf0;
 		SendInternal(sendBuffer);
-		logger->Debug(Languages::TextSendingPingResponse, Utils::Integer::IntegerToHex(uid, 8),  Languages::GetText(isCs2MainEmulation ? Languages::TextCS2MainDevice : Languages::TextCS2SecondaryDevice));
+		logger->Debug(Languages::TextSendingPingResponse, Utils::Integer::IntegerToHex(uid, 8), Languages::GetText(respondAsMain ? Languages::TextCS2MainDevice : Languages::TextCS2SecondaryDevice));
+
+		// Sofort selbst pingen (max. alle 2s), um neu angesteckte MS2/CS2 in <100ms statt erst nach 20s zu erkennen
+		const uint32_t nowSec = static_cast<uint32_t>(time(nullptr));
+		uint32_t prev = lastProbePingSec.load();
+		if (nowSec >= prev + 2 && lastProbePingSec.compare_exchange_strong(prev, nowSec))
+		{
+			SendPing();
+		}
 	}
 
 	void MaerklinCANCommon::ParseCommandBootloaderCan(const unsigned char* const buffer)
@@ -1095,7 +1647,21 @@ namespace Hardware { namespace Protocols
 
 	string MaerklinCANCommon::GetMs2LocoInfo(const string& name) const
 	{
-		const DataModel::LocoConfig loco = manager->GetLocoByName(name);
+		string lookupName = name;
+		if (!manager->GetLocoByName(lookupName).IsValid() && !name.empty())
+		{
+			// MS2 kuerzt Loknamen in lokinfo-Anfragen auf 16 Zeichen -> Prefix-Match als Fallback
+			const std::map<string,LocoID> locoIds = manager->LocoIdsByName();
+			for (const auto& entry : locoIds)
+			{
+				if (entry.first.rfind(name, 0) == 0)
+				{
+					lookupName = entry.first;
+					break;
+				}
+			}
+		}
+		const DataModel::LocoConfig loco = manager->GetLocoByName(lookupName);
 		if (!loco.IsValid())
 		{
 			return string();
@@ -1147,7 +1713,7 @@ namespace Hardware { namespace Protocols
 			out += "\n ..typ=";
 			out += std::to_string(MapLocofunctionRailControlToCs2(nr, functions[nr].icon));
 		}
-		for (DataModel::LocoFunctionNr nr = 16; nr <= DataModel::NumberOfLocoFunctions; ++nr)
+		for (DataModel::LocoFunctionNr nr = 16; nr < DataModel::NumberOfLocoFunctions; ++nr)
 		{
 			out += "\n .fkt2\n ..nr2=";
 			out += std::to_string(nr);
@@ -1159,11 +1725,55 @@ namespace Hardware { namespace Protocols
 
 	void MaerklinCANCommon::ParseCommandRequestConfigData(const unsigned char* const buffer)
 	{
-		if (!isCs2MainEmulation || ParseLength(buffer) != 8)
+		if (!IsMfxMasterActive() || ParseLength(buffer) != 8)
 		{
 			return;
 		}
 		const CanHash requestHash = ParseHash(buffer);
+
+		struct VersionFile
+		{
+			unsigned char name[8];
+			const char* data;
+		};
+		static const VersionFile versionFiles[] =
+		{
+			{{'l', 'a', 'n', 'g', 'v', 'e', 'r', 0x00}, " .vhigh=4\n .vlow=1\n .bytes=68223\n"},
+			{{'m', 'f', 'x', 'v', 'e', 'r', 0x00, 0x00}, " .vhigh=0\n .vlow=3\n .bytes=1902\n"},
+			{{'m', 'f', 'x', 'b', 'v', 'e', 'r', 0x00}, " .vhigh=0\n .vlow=3\n .bytes=772\n"},
+			{{'m', 's', '2', 'v', 'e', 'r', 0x00, 0x00}, " .vhigh=4\n .vlow=1\n .bytes=92932\n"},
+			{{'m', 's', '2', 'x', 'v', 'e', 'r', 0x00}, " .vhigh=4\n .vlow=1\n .bytes=155003\n"},
+			{{'m', 's', '2', 'y', 'v', 'e', 'r', 0x00}, " .vhigh=4\n .vlow=1\n .bytes=122880\n"},
+			{{'g', 'b', '2', 'v', 'e', 'r', 0x00, 0x00}, " .vhigh=1\n .vlow=62\n .bytes=26648\n"}
+		};
+
+		// Wenn die MS2 einen neuen bekannten Config-Request startet, darf ein
+		// veralteter/unvollstaendiger Vorgaenger-Request (z. B. ldbver ohne "ffffffff")
+		// dieses Frame nicht verschlucken.
+		bool isNewConfigRequest =
+			(std::memcmp(buffer + 5, "loknamen", 8) == 0)
+			|| (std::memcmp(buffer + 5, "lokinfo\0", 8) == 0)
+			|| (std::memcmp(buffer + 5, "ldbver\0\0", 8) == 0)
+			|| (std::memcmp(buffer + 5, "loks\0\0\0\0", 8) == 0)
+			|| (std::memcmp(buffer + 5, "mags\0\0\0\0", 8) == 0)
+			|| (std::memcmp(buffer + 5, "fs\0\0\0\0\0\0", 8) == 0)
+			|| (std::memcmp(buffer + 5, "gbs", 3) == 0 && buffer[12] == 0x00);
+		if (!isNewConfigRequest)
+		{
+			for (const VersionFile& versionFile : versionFiles)
+			{
+				if (std::memcmp(buffer + 5, versionFile.name, 8) == 0)
+				{
+					isNewConfigRequest = true;
+					break;
+				}
+			}
+		}
+		if (isNewConfigRequest)
+		{
+			configRequests.erase(requestHash);
+		}
+
 		// The first 8-byte request names the file. Loknamen, lokinfo and version
 		// files need a follow-up frame. Keep each request by sender hash until
 		// its follow-up arrives, then send the configuration.
@@ -1192,6 +1802,7 @@ namespace Hardware { namespace Protocols
 				if (parameterStream >> offset >> count)
 				{
 					const string data = GetMs2LocoNames(offset, count);
+					logger->Info("MS2 loknamen angefragt: offset={0} count={1} -> {2} Bytes", offset, count, data.size());
 					SendUncompressedFile(data, buffer + 5, requestHash);
 				}
 				configRequests.erase(pendingRequest);
@@ -1217,7 +1828,9 @@ namespace Hardware { namespace Protocols
 			}
 			if ((endOfRequest) || (pendingRequest->second.frames >= 2))
 			{
-				const string data = GetMs2LocoInfo(pendingRequest->second.data);
+				const string& requestedName = pendingRequest->second.data;
+				const string data = GetMs2LocoInfo(requestedName);
+				logger->Info("MS2 lokinfo angefragt: '{0}' -> {1} Bytes", requestedName, data.size());
 				SendUncompressedFile(data, buffer + 5, requestHash);
 				configRequests.erase(pendingRequest);
 			}
@@ -1248,21 +1861,6 @@ namespace Hardware { namespace Protocols
 			return;
 		}
 
-		struct VersionFile
-		{
-			unsigned char name[8];
-			const char* data;
-		};
-		static const VersionFile versionFiles[] =
-		{
-			{{'l', 'a', 'n', 'g', 'v', 'e', 'r', 0x00}, " .vhigh=4\n .vlow=1\n .bytes=68223\n"},
-			{{'m', 'f', 'x', 'v', 'e', 'r', 0x00, 0x00}, " .vhigh=0\n .vlow=3\n .bytes=1902\n"},
-			{{'m', 'f', 'x', 'b', 'v', 'e', 'r', 0x00}, " .vhigh=0\n .vlow=3\n .bytes=772\n"},
-			{{'m', 's', '2', 'v', 'e', 'r', 0x00, 0x00}, " .vhigh=4\n .vlow=1\n .bytes=92932\n"},
-			{{'m', 's', '2', 'x', 'v', 'e', 'r', 0x00}, " .vhigh=4\n .vlow=1\n .bytes=155003\n"},
-			{{'m', 's', '2', 'y', 'v', 'e', 'r', 0x00}, " .vhigh=4\n .vlow=1\n .bytes=122880\n"},
-			{{'g', 'b', '2', 'v', 'e', 'r', 0x00, 0x00}, " .vhigh=1\n .vlow=62\n .bytes=26648\n"}
-		};
 		for (const VersionFile& versionFile : versionFiles)
 		{
 			if (std::memcmp(buffer + 5, versionFile.name, 8) == 0)
@@ -1548,16 +2146,105 @@ namespace Hardware { namespace Protocols
 
 	void MaerklinCANCommon::ParseResponsePing(const unsigned char* const buffer)
 	{
-		const uint16_t deviceType = Utils::Integer::DataBigEndianToShort(buffer + 11);
-		if (deviceType == CanDeviceCs2Main)
+		if (ParseLength(buffer) != 8)
 		{
-			hasCs2Main = true;
+			return;
 		}
+		const CanUid participantUid = Utils::Integer::DataBigEndianToInt(buffer + 5);
+		const uint16_t deviceType = Utils::Integer::DataBigEndianToShort(buffer + 11);
+		if (deviceType == CanDeviceGleisbox || deviceType == CanDeviceGleisbox_2 || deviceType == CanDeviceGfp)
+		{
+			gleisboxUid.store(participantUid);
+		}
+		bool isNewParticipant = false;
+		if (participantUid != uid)
+		{
+			const std::lock_guard<std::mutex> lock(canParticipantsMutex);
+			isNewParticipant = (canParticipants.find(participantUid) == canParticipants.end());
+			canParticipants[participantUid] = { deviceType, std::chrono::steady_clock::now() };
+		}
+		if (isNewParticipant)
+		{
+			logger->Info("CAN-Bus Teilnehmer erkannt: {0} (Typ 0x{1}, UID 0x{2})",
+				DeviceTypeAsString(deviceType),
+				Utils::Integer::IntegerToHex(deviceType, 4),
+				Utils::Integer::IntegerToHex(participantUid, 8));
+		}
+		UpdateCanParticipants();
 		const string hash = Utils::Integer::IntegerToHex(Utils::Integer::DataBigEndianToShort(buffer + 2));
 		const unsigned char deviceId = buffer[8];
 		const unsigned char majorVersion = buffer[9];
 		const unsigned char minorVersion = buffer[10];
 		logger->Debug(Languages::TextDeviceOnCanBus, DeviceTypeAsString(deviceType), hash, deviceId, majorVersion, minorVersion);
+	}
+
+	void MaerklinCANCommon::ParseResponseStatusDataConfig(const unsigned char* const buffer)
+	{
+		const CanLength length = ParseLength(buffer);
+		const std::lock_guard<std::mutex> lock(statusScaleMutex);
+		if (length == 8)
+		{
+			// Paket-Stream sammeln; Paket 1 enthaelt Kanalnummer in Byte 0
+			if (currentStatusConfigChannel == 0 && (buffer[5] == 1 || buffer[5] == 3 || buffer[5] == 4))
+			{
+				currentStatusConfigChannel = buffer[5];
+				statusChannelScales[currentStatusConfigChannel].rawPackets.clear();
+			}
+			if (currentStatusConfigChannel != 0)
+			{
+				auto& vec = statusChannelScales[currentStatusConfigChannel].rawPackets;
+				vec.insert(vec.end(), buffer + 5, buffer + 13);
+			}
+			return;
+		}
+		if (length == 6 && currentStatusConfigChannel != 0)
+		{
+			// Abschluss-Paket: Skalierung aus Paket 1/2 (nullpunkt = bytes 6..7, range4 = bytes 14..15) und ASCII-Strings (ab Byte 16) parsen
+			StatusChannelScale& scale = statusChannelScales[currentStatusConfigChannel];
+			if (scale.rawPackets.size() >= 20)
+			{
+				const uint16_t rawZero = Utils::Integer::DataBigEndianToShort(scale.rawPackets.data() + 6);
+				scale.rawMax = Utils::Integer::DataBigEndianToShort(scale.rawPackets.data() + 14);
+				scale.rawZero = (rawZero < scale.rawMax) ? rawZero : 0;
+				// Strings ab Offset 16: Name\0Min\0Max\0Unit\0
+				std::vector<string> parts;
+				string cur;
+				for (size_t i = 16; i < scale.rawPackets.size(); ++i)
+				{
+					const char ch = static_cast<char>(scale.rawPackets[i]);
+					if (ch == '\0')
+					{
+						if (!cur.empty() || !parts.empty())
+						{
+							parts.push_back(cur);
+							cur.clear();
+						}
+					}
+					else
+					{
+						cur += ch;
+					}
+				}
+				if (parts.size() >= 3 && scale.rawMax > scale.rawZero)
+				{
+					try
+					{
+						scale.minVal = std::stod(parts[1]);
+						scale.maxVal = std::stod(parts[2]);
+						scale.valid = true;
+						logger->Info("Gleisbox Telemetrie-Kalibrierung Kanal {0} ({1}): {2}..{3} (raw {4}..{5})",
+							static_cast<int>(currentStatusConfigChannel), parts[0], parts[1], parts[2],
+							static_cast<int>(scale.rawZero), static_cast<int>(scale.rawMax));
+					}
+					catch (...)
+					{
+						scale.valid = false;
+					}
+				}
+			}
+			scale.rawPackets.clear();
+			currentStatusConfigChannel = 0;
+		}
 	}
 
 	bool MaerklinCANCommon::ParseCs2FileKeyValue(const string& line, string& key, string& value)

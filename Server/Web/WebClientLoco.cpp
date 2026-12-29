@@ -31,6 +31,7 @@ along with RailControl; see the file LICENCE. If not see
 #include "DataModel/LocoConfig.h"
 #include "DataModel/LocoFunctions.h"
 #include "DataModel/ObjectIdentifier.h"
+#include "Hardware/Protocols/DecoderHandlerMfx.h"
 #include "Server/Web/HtmlTagButtonCancel.h"
 #include "Server/Web/HtmlTagButtonCommand.h"
 #include "Server/Web/HtmlTagButtonCommandPressRelease.h"
@@ -47,6 +48,7 @@ along with RailControl; see the file LICENCE. If not see
 #include "Server/Web/HtmlTagInputTextWithLabel.h"
 #include "Server/Web/WebClientLoco.h"
 #include "Server/Web/WebClientStatic.h"
+#include "Utils/Integer.h"
 #include "Utils/Utils.h"
 
 using namespace DataModel;
@@ -68,10 +70,583 @@ namespace Server { namespace Web
 		commands.Add("locolist", [this](const Arguments&) { HandleLocoList(); });
 		commands.Add("locoaskdelete", [this](const Arguments& arguments) { HandleLocoAskDelete(arguments); });
 		commands.Add("locodelete", [this](const Arguments& arguments) { HandleLocoDelete(arguments); });
+		commands.Add("lococachedelete", [this](const Arguments& arguments) { HandleLocoCacheDelete(arguments); });
 		commands.Add("locorelease", [this](const Arguments& arguments) { HandleLocoRelease(arguments); });
 		commands.Add("locoaddtimetable", [this](const Arguments& arguments) { HandleLocoAddTimeTable(arguments); });
 		commands.Add("locoselector", [this](const Arguments& arguments) { HandleLocoSelector(arguments); });
+		commands.Add("mfxmaster", [this](const Arguments& arguments) { HandleMfxMaster(arguments); });
+		commands.Add("mfxrenumber", [this](const Arguments&) { HandleMfxRenumber(); });
+		commands.Add("mfxverify", [this](const Arguments& arguments) { HandleMfxVerify(arguments); });
+		commands.Add("mfxconfigread", [this](const Arguments& arguments) { HandleMfxConfigRead(arguments); });
+		commands.Add("mfxconfigget", [this](const Arguments& arguments) { HandleMfxConfigGet(arguments); });
+		commands.Add("mfxconfigwrite", [this](const Arguments& arguments) { HandleMfxConfigWrite(arguments); });
+		commands.Add("dccmappingread", [this](const Arguments& arguments) { HandleDccMappingRead(arguments); });
+		commands.Add("dccmappingwrite", [this](const Arguments& arguments) { HandleDccMappingWrite(arguments); });
+		commands.Add("trackprotocols", [this](const Arguments& arguments) { HandleTrackProtocols(arguments); });
+		commands.Add("locodiscover", [this](const Arguments& arguments) { HandleLocoDiscover(arguments); });
 		commands.Add("checklocoaddress", [this](const Arguments& arguments) { HandleCheckLocoAddress(arguments); });
+	}
+
+	Protocol WebClientLoco::ParseProtocolArgument(const string& raw)
+	{
+		const string lower = Utils::Utils::StringToLower(raw);
+		if (lower == "mm")
+		{
+			return ProtocolMM;
+		}
+		if (lower == "mm1")
+		{
+			return ProtocolMM1;
+		}
+		if (lower == "mm2")
+		{
+			return ProtocolMM2;
+		}
+		if (lower == "dcc")
+		{
+			return ProtocolDCC;
+		}
+		if (lower == "mfx")
+		{
+			return ProtocolMFX;
+		}
+		const int numeric = Utils::Integer::StringToInteger(raw, ProtocolNone);
+		if (numeric > ProtocolNone && numeric <= ProtocolEnd)
+		{
+			return static_cast<Protocol>(numeric);
+		}
+		return ProtocolNone;
+	}
+
+	string WebClientLoco::EscapeJsonString(const string& input)
+	{
+		string out;
+		out.reserve(input.size() + 8);
+		for (const char c : input)
+		{
+			switch (c)
+			{
+				case '"': out += "\\\""; break;
+				case '\\': out += "\\\\"; break;
+				case '\b': out += "\\b"; break;
+				case '\f': out += "\\f"; break;
+				case '\n': out += "\\n"; break;
+				case '\r': out += "\\r"; break;
+				case '\t': out += "\\t"; break;
+				default:
+					if (static_cast<unsigned char>(c) < 0x20)
+					{
+						out += ' ';
+					}
+					else
+					{
+						out += c;
+					}
+					break;
+			}
+		}
+		return out;
+	}
+
+	void WebClientLoco::HandleMfxMaster(const map<string, string>& arguments)
+	{
+		const bool enabled = Utils::Utils::GetBoolMapEntry(arguments, "on", true);
+		manager.SetMfxMasterEnabled(enabled);
+		client.ReplyHtmlWithHeaderAndParagraph(enabled ? "mfx-Master enabled" : "mfx-Master disabled");
+	}
+
+	void WebClientLoco::HandleMfxRenumber()
+	{
+		const unsigned int count = manager.RenumberMfxLocos();
+		const string msg = "mfx addresses renumbered (" + to_string(count) + " locos starting at #1) - mfx scan started";
+		Hardware::Protocols::DecoderHandlerMfx::SetMfxLiveStatus(msg, 20, true);
+		client.ReplyHtmlWithHeaderAndParagraph(msg);
+	}
+
+	void WebClientLoco::HandleMfxVerify(const map<string, string>& arguments)
+	{
+		if (manager.Booster() != BoosterStateGo)
+		{
+			Hardware::Protocols::DecoderHandlerMfx::SetMfxLiveStatus("mfx verify skipped: track power is OFF", -1, false);
+			client.ReplyHtmlWithHeaderAndParagraph("Booster is off");
+			return;
+		}
+		const LocoID locoId = static_cast<LocoID>(Utils::Utils::GetIntegerMapEntry(arguments, "loco", LocoNone));
+		if (locoId != LocoNone)
+		{
+			const DataModel::LocoConfig loco = manager.GetLoco(locoId);
+			if (loco.GetType() == LocoTypeLoco && loco.GetProtocol() == ProtocolMFX && loco.GetMfxUid() != 0 && loco.GetAddress() != AddressNone)
+			{
+				Hardware::Protocols::DecoderHandlerMfx::RequestMfxVerifySingle(loco.GetMfxUid(), loco.GetAddress());
+				client.ReplyHtmlWithHeaderAndParagraph("mfx single verify requested");
+				return;
+			}
+			client.ReplyHtmlWithHeaderAndParagraph("not an mfx loco");
+			return;
+		}
+		Hardware::Protocols::DecoderHandlerMfx::RequestMfxVerifyAll();
+		client.ReplyHtmlWithHeaderAndParagraph("mfx verify requested");
+	}
+
+	void WebClientLoco::HandleMfxConfigRead(const map<string, string>& arguments)
+	{
+		const LocoID locoId = static_cast<LocoID>(Utils::Utils::GetIntegerMapEntry(arguments, "loco", LocoNone));
+		const DataModel::LocoConfig loco = manager.GetLoco(locoId);
+		if (loco.GetType() != LocoTypeLoco || loco.GetProtocol() != ProtocolMFX || loco.GetAddress() == AddressNone)
+		{
+			client.ReplyHtmlWithHeader(HtmlTag().AddContent("{\"ok\":false,\"error\":\"Invalid mfx loco\"}"));
+			return;
+		}
+		manager.ProgramReadMfx(loco.GetControlID(), loco.GetAddress());
+		client.ReplyHtmlWithHeader(HtmlTag().AddContent("{\"ok\":true,\"sid\":" + to_string(loco.GetAddress()) + "}"));
+	}
+
+	void WebClientLoco::HandleMfxConfigGet(const map<string, string>& arguments)
+	{
+		const LocoID locoId = static_cast<LocoID>(Utils::Utils::GetIntegerMapEntry(arguments, "loco", LocoNone));
+		const DataModel::LocoConfig loco = manager.GetLoco(locoId);
+		if (loco.GetType() != LocoTypeLoco || loco.GetProtocol() != ProtocolMFX || loco.GetAddress() == AddressNone)
+		{
+			client.ReplyHtmlWithHeader(HtmlTag().AddContent("{\"ok\":false,\"cached\":false}"));
+			return;
+		}
+		Hardware::Protocols::DecoderDataMfx cfg;
+		const bool cached = Hardware::Protocols::DecoderHandlerMfx::GetCachedMfxConfig(loco.GetAddress(), cfg);
+		const Hardware::Protocols::DecoderHandlerMfx::MfxLiveStatus st = Hardware::Protocols::DecoderHandlerMfx::GetMfxLiveStatus();
+		string json = "{\"ok\":true,\"cached\":";
+		json += (cached ? "true" : "false");
+		json += ",\"sid\":" + to_string(loco.GetAddress());
+		json += ",\"reading\":" + string(st.active ? "true" : "false");
+		json += ",\"progress\":" + to_string(st.progress);
+		json += ",\"status\":\"" + EscapeJsonString(st.text) + "\"";
+		json += ",\"mfxOnlineCount\":" + to_string(Hardware::Protocols::DecoderHandlerMfx::GetMfxOnlineCount());
+		if (cached)
+		{
+			json += ",\"name\":\"" + EscapeJsonString(cfg.name) + "\"";
+			json += ",\"manufacturer\":" + to_string(cfg.manufacturer & 0xFF);
+			json += ",\"product\":" + to_string(cfg.product);
+			json += ",\"mappingVersion\":" + to_string(cfg.functionMappingVersion);
+			json += ",\"accelBrakeCv\":" + to_string(cfg.accelBrakeCv);
+			json += ",\"accel\":" + to_string(cfg.accel);
+			json += ",\"brake\":" + to_string(cfg.brake);
+			json += ",\"trimCv\":" + to_string(cfg.trimCv);
+			json += ",\"vmin\":" + to_string(cfg.vmin);
+			json += ",\"vmax\":" + to_string(cfg.vmax);
+			json += ",\"volumeCv\":" + to_string(cfg.volumeCv);
+			json += ",\"volume\":" + to_string(cfg.volume);
+			json += ",\"mappings\":[";
+			const size_t maxF = (cfg.functionMappingVersion <= 1) ? 16 : DataModel::NumberOfLocoFunctions;
+			bool first = true;
+			for (size_t i = 0; i < cfg.functionMappings.size() && i < maxF; ++i)
+			{
+				const auto& m = cfg.functionMappings[i];
+				if (!first) json += ",";
+				first = false;
+				json += "{\"nr\":" + to_string(i)
+					+ ",\"symbolCv\":" + to_string(m.symbolCv)
+					+ ",\"moment\":" + string(m.type == DataModel::LocoFunctionTypeMoment ? "true" : "false")
+					+ ",\"group\":" + to_string(m.group)
+					+ ",\"symbol1\":" + to_string(m.symbol1)
+					+ ",\"symbol2\":" + to_string(m.symbol2)
+					+ ",\"icon\":" + to_string(static_cast<int>(m.icon))
+					+ ",\"forwardCv\":" + to_string(m.forwardCv)
+					+ ",\"fwd1\":" + to_string(m.fwdByte1)
+					+ ",\"fwd2\":" + to_string(m.fwdByte2)
+					+ ",\"fwd3\":" + to_string(m.fwdByte3)
+					+ ",\"reverseCv\":" + to_string(m.reverseCv)
+					+ ",\"rev1\":" + to_string(m.revByte1)
+					+ ",\"rev2\":" + to_string(m.revByte2)
+					+ ",\"rev3\":" + to_string(m.revByte3)
+					+ "}";
+			}
+			json += "]";
+			json += ",\"hardwareOutputs\":[";
+			bool firstHo = true;
+			for (size_t i = 0; i < cfg.hardwareOutputs.size(); ++i)
+			{
+				const auto& ho = cfg.hardwareOutputs[i];
+				if (!firstHo) json += ",";
+				firstHo = false;
+				json += "{\"nr\":" + to_string(i)
+					+ ",\"cv\":" + to_string(ho.cv)
+					+ ",\"eventId\":" + to_string(static_cast<unsigned int>(ho.eventId))
+					+ ",\"modeIdx\":" + to_string(static_cast<unsigned int>(ho.modeIdx))
+					+ ",\"intensityIdx\":" + to_string(static_cast<unsigned int>(ho.intensityIdx))
+					+ ",\"periodIdx\":" + to_string(static_cast<unsigned int>(ho.periodIdx))
+					+ ",\"mode\":" + to_string(static_cast<unsigned int>(ho.mode))
+					+ ",\"intensity\":" + to_string(static_cast<unsigned int>(ho.intensity))
+					+ ",\"period\":" + to_string(static_cast<unsigned int>(ho.period))
+					+ "}";
+			}
+			json += "]";
+			json += ",\"msd3Mappings\":[";
+			bool firstMr = true;
+			for (size_t i = 0; i < cfg.msd3Mappings.size(); ++i)
+			{
+				const auto& r = cfg.msd3Mappings[i];
+				if (!firstMr) json += ",";
+				firstMr = false;
+				json += "{\"row\":" + to_string(r.row)
+					+ ",\"cv\":" + to_string(r.cv)
+					+ ",\"idx\":" + to_string(static_cast<unsigned int>(r.baseIndex))
+					+ ",\"trigger\":" + to_string(static_cast<unsigned int>(r.trigger))
+					+ ",\"cond\":" + to_string(static_cast<unsigned int>(r.condition))
+					+ ",\"event\":" + to_string(static_cast<unsigned int>(r.event))
+					+ "}";
+			}
+			json += "]";
+			json += ",\"soundSlots\":[";
+			bool firstSs = true;
+			for (size_t i = 0; i < cfg.soundSlots.size(); ++i)
+			{
+				const auto& ss = cfg.soundSlots[i];
+				if (!firstSs) json += ",";
+				firstSs = false;
+				json += "{\"nr\":" + to_string(i + 1)
+					+ ",\"cv\":" + to_string(ss.cv)
+					+ ",\"eventId\":" + to_string(static_cast<unsigned int>(ss.eventId))
+					+ ",\"slotType\":" + to_string(static_cast<unsigned int>(ss.slotType))
+					+ ",\"volume\":" + to_string(static_cast<unsigned int>(ss.volume))
+					+ "}";
+			}
+			json += "]";
+		}
+		json += "}";
+		client.ReplyHtmlWithHeader(HtmlTag().AddContent(json));
+	}
+
+	void WebClientLoco::HandleMfxConfigWrite(const map<string, string>& arguments)
+	{
+		const LocoID locoId = static_cast<LocoID>(Utils::Utils::GetIntegerMapEntry(arguments, "loco", LocoNone));
+		const int cvNum = Utils::Utils::GetIntegerMapEntry(arguments, "cv", -1);
+		const int cvIdx = Utils::Utils::GetIntegerMapEntry(arguments, "index", -1);
+		const int cvVal = Utils::Utils::GetIntegerMapEntry(arguments, "value", -1);
+		const DataModel::LocoConfig loco = manager.GetLoco(locoId);
+		if (loco.GetType() != LocoTypeLoco || loco.GetProtocol() != ProtocolMFX || loco.GetAddress() == AddressNone)
+		{
+			client.ReplyHtmlWithHeader(HtmlTag().AddContent("{\"ok\":false,\"error\":\"Invalid mfx loco\"}"));
+			return;
+		}
+		if (cvNum < 0 || cvNum > 0x3FF || cvIdx < 0 || cvIdx > 0x3F || cvVal < 0 || cvVal > 255)
+		{
+			client.ReplyHtmlWithHeader(HtmlTag().AddContent("{\"ok\":false,\"error\":\"Invalid CV parameters\"}"));
+			return;
+		}
+		const bool doVerify = Utils::Utils::GetBoolMapEntry(arguments, "verify", true);
+		const CvNumber combinedCv = static_cast<CvNumber>(((cvIdx & 0x3F) << 10) | (cvNum & 0x3FF));
+		manager.ProgramWrite(loco.GetControlID(), ProgramModeMfx, loco.GetAddress(), combinedCv, static_cast<CvValue>(cvVal));
+		Hardware::Protocols::DecoderHandlerMfx::UpdateCachedMfxCv(loco.GetAddress(), static_cast<CvNumber>(cvNum), static_cast<CvIndex>(cvIdx), static_cast<CvValue>(cvVal));
+
+		if (!doVerify)
+		{
+			client.ReplyHtmlWithHeader(HtmlTag().AddContent("{\"ok\":true,\"verified\":false,\"cv\":" + to_string(cvNum) + ",\"index\":" + to_string(cvIdx) + ",\"value\":" + to_string(cvVal) + "}"));
+			return;
+		}
+
+		Utils::Utils::SleepForMilliseconds(200);
+		Hardware::Protocols::DecoderHandlerMfx::BeginMfxCvVerify(loco.GetAddress(), combinedCv);
+		manager.ProgramRead(loco.GetControlID(), ProgramModeMfx, loco.GetAddress(), combinedCv);
+		CvValue actualVal = 0;
+		const bool gotReply = Hardware::Protocols::DecoderHandlerMfx::WaitMfxCvVerify(loco.GetAddress(), combinedCv, actualVal, 1800);
+		const bool verified = gotReply && (static_cast<int>(actualVal) == cvVal);
+		const bool mismatch = gotReply && (static_cast<int>(actualVal) != cvVal);
+		const bool timeout = !gotReply;
+		string resp = "{\"ok\":true,\"cv\":" + to_string(cvNum)
+			+ ",\"index\":" + to_string(cvIdx)
+			+ ",\"value\":" + to_string(cvVal)
+			+ ",\"verified\":" + string(verified ? "true" : "false")
+			+ ",\"mismatch\":" + string(mismatch ? "true" : "false")
+			+ ",\"timeout\":" + string(timeout ? "true" : "false");
+		if (gotReply)
+		{
+			resp += ",\"actual\":" + to_string(static_cast<unsigned int>(actualVal));
+		}
+		resp += "}";
+		client.ReplyHtmlWithHeader(HtmlTag().AddContent(resp));
+	}
+
+	void WebClientLoco::HandleDccMappingRead(const map<string, string>& arguments)
+	{
+		const int onlineCount = Hardware::Protocols::DecoderHandlerMfx::GetMfxOnlineCount();
+		if (onlineCount > 1)
+		{
+			client.ReplyHtmlWithHeader(HtmlTag().AddContent("{\"ok\":false,\"blocked\":true,\"onlineCount\":" + to_string(onlineCount) + ",\"error\":\"Gesperrt: Es sind " + to_string(onlineCount) + " Loks auf dem Gleis erkannt\"}"));
+			return;
+		}
+		const bool confirmed = Utils::Utils::GetBoolMapEntry(arguments, "confirm", false);
+		if (!confirmed)
+		{
+			client.ReplyHtmlWithHeader(HtmlTag().AddContent("{\"ok\":false,\"blocked\":true,\"onlineCount\":" + to_string(onlineCount) + ",\"error\":\"Bitte zuerst bestaetigen, dass nur 1 Lok auf dem Gleis steht\"}"));
+			return;
+		}
+		const LocoID locoId = static_cast<LocoID>(Utils::Utils::GetIntegerMapEntry(arguments, "loco", LocoNone));
+		ControlID controlID = static_cast<ControlID>(Utils::Utils::GetIntegerMapEntry(arguments, "control", ControlNone));
+		if (locoId != LocoNone)
+		{
+			const DataModel::LocoConfig loco = manager.GetLoco(locoId);
+			if (loco.GetControlID() != ControlNone)
+			{
+				controlID = loco.GetControlID();
+			}
+		}
+		if (controlID == ControlNone)
+		{
+			controlID = manager.GetPossibleControlForLoco();
+		}
+		if (controlID == ControlNone)
+		{
+			client.ReplyHtmlWithHeader(HtmlTag().AddContent("{\"ok\":false,\"error\":\"No control available\"}"));
+			return;
+		}
+
+		const string type = Utils::Utils::StringToLower(Utils::Utils::GetStringMapEntry(arguments, "type", "msd3"));
+		const int row = Utils::Utils::GetIntegerMapEntry(arguments, "row", 0);
+
+		auto readDccDirect = [&](const CvNumber cv, CvValue& outVal) -> bool {
+			Manager::BeginDccCvRead(cv);
+			manager.ProgramRead(controlID, ProgramModeDccDirect, 0, cv);
+			return Manager::WaitDccCvRead(cv, outVal, 3000);
+		};
+
+		if (type == "msd3")
+		{
+			if (row < 0 || row >= 80)
+			{
+				client.ReplyHtmlWithHeader(HtmlTag().AddContent("{\"ok\":false,\"error\":\"Invalid mSD3 row (0..79)\"}"));
+				return;
+			}
+			manager.ProgramWrite(controlID, ProgramModeDccDirect, 0, 31, 17);
+			Utils::Utils::SleepForMilliseconds(220);
+			manager.ProgramWrite(controlID, ProgramModeDccDirect, 0, 32, 0);
+			Utils::Utils::SleepForMilliseconds(220);
+
+			const CvNumber cvTrig = static_cast<CvNumber>(260 + row * 3);
+			const CvNumber cvCond = static_cast<CvNumber>(261 + row * 3);
+			const CvNumber cvEvt = static_cast<CvNumber>(262 + row * 3);
+			CvValue vTrig = 0, vCond = 0, vEvt = 0;
+			const bool ok1 = readDccDirect(cvTrig, vTrig);
+			const bool ok2 = ok1 && readDccDirect(cvCond, vCond);
+			const bool ok3 = ok2 && readDccDirect(cvEvt, vEvt);
+
+			string json = "{\"ok\":" + string(ok3 ? "true" : "false")
+				+ ",\"type\":\"msd3\",\"row\":" + to_string(row)
+				+ ",\"cv31\":17,\"cv32\":0"
+				+ ",\"triggerCv\":" + to_string(cvTrig) + ",\"trigger\":" + to_string(static_cast<unsigned int>(vTrig))
+				+ ",\"condCv\":" + to_string(cvCond) + ",\"cond\":" + to_string(static_cast<unsigned int>(vCond))
+				+ ",\"eventCv\":" + to_string(cvEvt) + ",\"event\":" + to_string(static_cast<unsigned int>(vEvt));
+			if (!ok3)
+			{
+				json += ",\"error\":\"Timeout beim DCC-Lesen (steht die Lok im DCC-Programmiermodus alleine auf dem Gleis?)\"";
+			}
+			json += "}";
+			client.ReplyHtmlWithHeader(HtmlTag().AddContent(json));
+			return;
+		}
+		else if (type == "esu")
+		{
+			if (row < 0 || row >= 72)
+			{
+				client.ReplyHtmlWithHeader(HtmlTag().AddContent("{\"ok\":false,\"error\":\"Invalid ESU row (0..71)\"}"));
+				return;
+			}
+			const CvValue cv32 = static_cast<CvValue>(3 + (row / 16));
+			const CvNumber baseCv = static_cast<CvNumber>(257 + (row % 16) * 16);
+			manager.ProgramWrite(controlID, ProgramModeDccDirect, 0, 31, 16);
+			Utils::Utils::SleepForMilliseconds(220);
+			manager.ProgramWrite(controlID, ProgramModeDccDirect, 0, 32, cv32);
+			Utils::Utils::SleepForMilliseconds(220);
+
+			CvValue ctrlA = 0, ctrlB = 0, ctrlC = 0, outK = 0, outL = 0, logicN = 0, soundP = 0;
+			bool ok = readDccDirect(baseCv + 0, ctrlA);
+			ok = ok && readDccDirect(baseCv + 1, ctrlB);
+			ok = ok && readDccDirect(baseCv + 2, ctrlC);
+			ok = ok && readDccDirect(baseCv + 10, outK);
+			ok = ok && readDccDirect(baseCv + 11, outL);
+			ok = ok && readDccDirect(baseCv + 13, logicN);
+			ok = ok && readDccDirect(baseCv + 15, soundP);
+
+			string json = "{\"ok\":" + string(ok ? "true" : "false")
+				+ ",\"type\":\"esu\",\"row\":" + to_string(row)
+				+ ",\"cv31\":16,\"cv32\":" + to_string(static_cast<unsigned int>(cv32))
+				+ ",\"baseCv\":" + to_string(baseCv)
+				+ ",\"ctrlA\":" + to_string(static_cast<unsigned int>(ctrlA))
+				+ ",\"ctrlB\":" + to_string(static_cast<unsigned int>(ctrlB))
+				+ ",\"ctrlC\":" + to_string(static_cast<unsigned int>(ctrlC))
+				+ ",\"outK\":" + to_string(static_cast<unsigned int>(outK))
+				+ ",\"outL\":" + to_string(static_cast<unsigned int>(outL))
+				+ ",\"logicN\":" + to_string(static_cast<unsigned int>(logicN))
+				+ ",\"soundP\":" + to_string(static_cast<unsigned int>(soundP));
+			if (!ok)
+			{
+				json += ",\"error\":\"Timeout beim DCC-Lesen (steht der ESU-Decoder alleine auf dem Gleis?)\"";
+			}
+			json += "}";
+			client.ReplyHtmlWithHeader(HtmlTag().AddContent(json));
+			return;
+		}
+
+		client.ReplyHtmlWithHeader(HtmlTag().AddContent("{\"ok\":false,\"error\":\"Unknown mapping type\"}"));
+	}
+
+	void WebClientLoco::HandleDccMappingWrite(const map<string, string>& arguments)
+	{
+		const int onlineCount = Hardware::Protocols::DecoderHandlerMfx::GetMfxOnlineCount();
+		if (onlineCount > 1)
+		{
+			client.ReplyHtmlWithHeader(HtmlTag().AddContent("{\"ok\":false,\"blocked\":true,\"onlineCount\":" + to_string(onlineCount) + ",\"error\":\"Gesperrt: Es sind " + to_string(onlineCount) + " Loks auf dem Gleis erkannt\"}"));
+			return;
+		}
+		const bool confirmed = Utils::Utils::GetBoolMapEntry(arguments, "confirm", false);
+		if (!confirmed)
+		{
+			client.ReplyHtmlWithHeader(HtmlTag().AddContent("{\"ok\":false,\"blocked\":true,\"onlineCount\":" + to_string(onlineCount) + ",\"error\":\"Bitte zuerst bestaetigen, dass nur 1 Lok auf dem Gleis steht\"}"));
+			return;
+		}
+		const LocoID locoId = static_cast<LocoID>(Utils::Utils::GetIntegerMapEntry(arguments, "loco", LocoNone));
+		ControlID controlID = static_cast<ControlID>(Utils::Utils::GetIntegerMapEntry(arguments, "control", ControlNone));
+		if (locoId != LocoNone)
+		{
+			const DataModel::LocoConfig loco = manager.GetLoco(locoId);
+			if (loco.GetControlID() != ControlNone)
+			{
+				controlID = loco.GetControlID();
+			}
+		}
+		if (controlID == ControlNone)
+		{
+			controlID = manager.GetPossibleControlForLoco();
+		}
+		if (controlID == ControlNone)
+		{
+			client.ReplyHtmlWithHeader(HtmlTag().AddContent("{\"ok\":false,\"error\":\"No control available\"}"));
+			return;
+		}
+
+		const string type = Utils::Utils::StringToLower(Utils::Utils::GetStringMapEntry(arguments, "type", "msd3"));
+		const int row = Utils::Utils::GetIntegerMapEntry(arguments, "row", 0);
+
+		auto readDccDirect = [&](const CvNumber cv, CvValue& outVal) -> bool {
+			Manager::BeginDccCvRead(cv);
+			manager.ProgramRead(controlID, ProgramModeDccDirect, 0, cv);
+			return Manager::WaitDccCvRead(cv, outVal, 3000);
+		};
+
+		if (type == "msd3")
+		{
+			if (row < 0 || row >= 80)
+			{
+				client.ReplyHtmlWithHeader(HtmlTag().AddContent("{\"ok\":false,\"error\":\"Invalid mSD3 row (0..79)\"}"));
+				return;
+			}
+			const int trig = Utils::Utils::GetIntegerMapEntry(arguments, "trigger", -1);
+			const int cond = Utils::Utils::GetIntegerMapEntry(arguments, "cond", -1);
+			const int evt = Utils::Utils::GetIntegerMapEntry(arguments, "event", -1);
+			if (trig < 0 || trig > 255 || cond < 0 || cond > 255 || evt < 0 || evt > 255)
+			{
+				client.ReplyHtmlWithHeader(HtmlTag().AddContent("{\"ok\":false,\"error\":\"Invalid mSD3 values\"}"));
+				return;
+			}
+			manager.ProgramWrite(controlID, ProgramModeDccDirect, 0, 31, 17);
+			Utils::Utils::SleepForMilliseconds(220);
+			manager.ProgramWrite(controlID, ProgramModeDccDirect, 0, 32, 0);
+			Utils::Utils::SleepForMilliseconds(220);
+
+			const CvNumber cvTrig = static_cast<CvNumber>(260 + row * 3);
+			const CvNumber cvCond = static_cast<CvNumber>(261 + row * 3);
+			const CvNumber cvEvt = static_cast<CvNumber>(262 + row * 3);
+			manager.ProgramWrite(controlID, ProgramModeDccDirect, 0, cvTrig, static_cast<CvValue>(trig));
+			Utils::Utils::SleepForMilliseconds(220);
+			manager.ProgramWrite(controlID, ProgramModeDccDirect, 0, cvCond, static_cast<CvValue>(cond));
+			Utils::Utils::SleepForMilliseconds(220);
+			manager.ProgramWrite(controlID, ProgramModeDccDirect, 0, cvEvt, static_cast<CvValue>(evt));
+			Utils::Utils::SleepForMilliseconds(260);
+
+			CvValue rTrig = 0, rCond = 0, rEvt = 0;
+			const bool ok1 = readDccDirect(cvTrig, rTrig);
+			const bool ok2 = ok1 && readDccDirect(cvCond, rCond);
+			const bool ok3 = ok2 && readDccDirect(cvEvt, rEvt);
+			const bool verified = ok3 && (rTrig == trig) && (rCond == cond) && (rEvt == evt);
+
+			client.ReplyHtmlWithHeader(HtmlTag().AddContent("{\"ok\":true,\"verified\":" + string(verified ? "true" : "false")
+				+ ",\"row\":" + to_string(row)
+				+ ",\"trigger\":" + to_string(static_cast<unsigned int>(rTrig))
+				+ ",\"cond\":" + to_string(static_cast<unsigned int>(rCond))
+				+ ",\"event\":" + to_string(static_cast<unsigned int>(rEvt)) + "}"));
+			return;
+		}
+		else if (type == "esu")
+		{
+			if (row < 0 || row >= 72)
+			{
+				client.ReplyHtmlWithHeader(HtmlTag().AddContent("{\"ok\":false,\"error\":\"Invalid ESU row (0..71)\"}"));
+				return;
+			}
+			const CvValue cv32 = static_cast<CvValue>(3 + (row / 16));
+			const CvNumber baseCv = static_cast<CvNumber>(257 + (row % 16) * 16);
+			manager.ProgramWrite(controlID, ProgramModeDccDirect, 0, 31, 16);
+			Utils::Utils::SleepForMilliseconds(220);
+			manager.ProgramWrite(controlID, ProgramModeDccDirect, 0, 32, cv32);
+			Utils::Utils::SleepForMilliseconds(220);
+
+			struct Field { const char* key; CvNumber offset; };
+			const Field fields[] = {
+				{"ctrlA", 0}, {"ctrlB", 1}, {"ctrlC", 2},
+				{"outK", 10}, {"outL", 11}, {"logicN", 13}, {"soundP", 15}
+			};
+			bool allVerified = true;
+			bool anyWritten = false;
+			for (const Field& f : fields)
+			{
+				const int v = Utils::Utils::GetIntegerMapEntry(arguments, f.key, -1);
+				if (v >= 0 && v <= 255)
+				{
+					anyWritten = true;
+					manager.ProgramWrite(controlID, ProgramModeDccDirect, 0, baseCv + f.offset, static_cast<CvValue>(v));
+					Utils::Utils::SleepForMilliseconds(220);
+					CvValue actual = 0;
+					if (!readDccDirect(baseCv + f.offset, actual) || static_cast<int>(actual) != v)
+					{
+						allVerified = false;
+					}
+				}
+			}
+			client.ReplyHtmlWithHeader(HtmlTag().AddContent("{\"ok\":" + string(anyWritten ? "true" : "false")
+				+ ",\"verified\":" + string(anyWritten && allVerified ? "true" : "false")
+				+ ",\"row\":" + to_string(row) + "}"));
+			return;
+		}
+
+		client.ReplyHtmlWithHeader(HtmlTag().AddContent("{\"ok\":false,\"error\":\"Unknown mapping type\"}"));
+	}
+
+	void WebClientLoco::HandleTrackProtocols(const map<string, string>& arguments)
+	{
+		const int rawMask = Utils::Utils::GetIntegerMapEntry(arguments, "mask", 0x07);
+		const uint8_t mask = static_cast<uint8_t>(rawMask & 0x07);
+		if (mask == 0)
+		{
+			client.ReplyHtmlWithHeaderAndParagraph("At least one track protocol must stay enabled");
+			return;
+		}
+		manager.SetTrackProtocols(mask);
+		client.ReplyHtmlWithHeaderAndParagraph("Track protocols updated");
+	}
+
+	void WebClientLoco::HandleLocoDiscover(const map<string, string>& arguments)
+	{
+		ControlID controlID = Utils::Utils::GetIntegerMapEntry(arguments, "control", ControlIdNone);
+		if (controlID == ControlIdNone)
+		{
+			controlID = manager.GetPossibleControlForLoco();
+		}
+		const Protocol protocol = ParseProtocolArgument(Utils::Utils::GetStringMapEntry(arguments, "protocol", "dcc"));
+		if (controlID == ControlIdNone || protocol == ProtocolNone)
+		{
+			client.ReplyHtmlWithHeaderAndParagraph("Invalid discover parameters");
+			return;
+		}
+		manager.DiscoverLoco(controlID, protocol);
+		client.ReplyHtmlWithHeaderAndParagraph("Discovery started");
 	}
 
 	void WebClientLoco::HandleCheckLocoAddress(const map<string, string>& arguments)
@@ -529,6 +1104,14 @@ namespace Server { namespace Web
 		}
 
 		client.ReplyResponse(WebClientReply::ResponseInfo, Languages::TextLocoDeleted, name);
+	}
+
+	void WebClientLoco::HandleLocoCacheDelete(const map<string, string>& arguments)
+	{
+		const ControlID controlId = Utils::Utils::GetIntegerMapEntry(arguments, "control", ControlIdNone);
+		const string matchKey = Utils::Utils::GetStringMapEntry(arguments, "matchkey");
+		manager.LocoCacheDelete(controlId, matchKey);
+		HandleLocoList();
 	}
 
 	void WebClientLoco::HandleLocoSelector(const map<string,string>& arguments)

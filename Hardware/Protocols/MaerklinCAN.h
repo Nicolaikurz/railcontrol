@@ -128,6 +128,11 @@ namespace Hardware { namespace Protocols
 				MaerklinCANCommon::ProgramReadMfx(address);
 			}
 
+			void DiscoverLoco(const Protocol protocol) override
+			{
+				MaerklinCANCommon::DiscoverLoco(protocol);
+			}
+
 			void ProgramRead(const ProgramMode mode,
 				const Address address,
 				const CvNumber cv) override
@@ -167,6 +172,18 @@ namespace Hardware { namespace Protocols
 			void SetMultipleUnitIdOfMatchKey(const LocoID locoId, const std::string& matchKey) override
 			{
 				locoCache.SetLocoId(locoId, matchKey);
+			}
+
+			void DeleteCachedLoco(const std::string& matchKey) override
+			{
+				if (matchKey.empty())
+				{
+					locoCache.Clear();
+				}
+				else
+				{
+					locoCache.Delete(matchKey);
+				}
 			}
 
 		protected:

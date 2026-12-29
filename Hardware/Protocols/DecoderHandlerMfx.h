@@ -34,12 +34,41 @@ namespace Hardware { namespace Protocols
 {
 	class DecoderHandlerMfx
 	{
+		public:
+			struct MfxLiveStatus
+			{
+				unsigned int seq = 0;
+				int progress = -1;
+				bool active = false;
+				std::string text;
+			};
+
+			static MfxLiveStatus GetMfxLiveStatus();
+			static void SetMfxLiveStatus(const std::string& text, const int progress, const bool active);
+			static void SetMfxOnline(const MfxUid uid, const bool online);
+			static int GetMfxOnlineState(const MfxUid uid);
+			static int GetMfxOnlineCount();
+			static void ClearMfxOnlineStates();
+			static void RequestMfxVerifyAll();
+			static bool ConsumeMfxVerifyRequest();
+			static void RequestMfxVerifySingle(const MfxUid uid, const Address sid);
+			static bool ConsumeMfxVerifySingle(MfxUid& uid, Address& sid);
+			static bool GetCachedMfxConfig(const Address sid, DecoderDataMfx& out);
+			static void UpdateCachedMfxCv(const Address sid, const CvNumber cv, const CvIndex index, const CvValue value);
+			static void BeginMfxCvVerify(const Address sid, const CvNumber combinedCv);
+			static bool WaitMfxCvVerify(const Address sid, const CvNumber combinedCv, CvValue& actualValue, const unsigned int timeoutMs = 1800);
+			static void NotifyMfxBusBusy(const unsigned int holdMs = 2500);
+
 		protected:
 			DecoderHandlerMfx(Manager* manager, const ControlID controlID, Logger::Logger* logger);
 
 			virtual ~DecoderHandlerMfx() = default;
 
-			void ReadMfxDecoder(const Address mfxSid, const MfxUid mfxUid = 0);
+			void ReadMfxDecoder(const Address mfxSid, const MfxUid mfxUid = 0, const bool forceSave = false);
+
+			bool HasActiveMfxRead();
+
+			void CancelActiveMfxReads();
 
 			bool ParseMfxCVValue(const Address mfxSid,
 				CvNumber cv,
@@ -63,8 +92,9 @@ namespace Hardware { namespace Protocols
 
 		private:
 			// Value written to CV 0[0] before reading the decoder.
-			// The decoder then provides its extended configuration (e.g. block 04 version 2 with F0-F31).
-			static const CvValue MfxDecoderConfigurationLevel = 0x03;
+			// Level 0x04 (used by CS3/CS3plus) exposes extended mSD3/mLD3 config blocks
+			// including Block 04 CA 0x22 (80-row mapping table) and Block 06 v3 (outputs & sound volumes).
+			static const CvValue MfxDecoderConfigurationLevel = 0x04;
 
 			// Time between the configuration level write and reading the decoder.
 			static const unsigned int MfxDecoderConfigurationWaitMs = 1000;
@@ -124,7 +154,8 @@ namespace Hardware { namespace Protocols
 			{
 				MfxDecoderFunctionMappingCATypeSymbol = 0x10,
 				MfxDecoderFunctionMappingCATypeForward = 0x12,
-				MfxDecoderFunctionMappingCATypeReverse = 0x13
+				MfxDecoderFunctionMappingCATypeReverse = 0x13,
+				MfxDecoderFunctionMappingCATypeMsd3Table = 0x22
 			};
 
 			enum MfxDecoderDrivingPropertiesCAType : CvValue
@@ -213,6 +244,31 @@ namespace Hardware { namespace Protocols
 				const CvValue value);
 
 			bool ParseFunctionMappingSymbol(DecoderDataMfx& decoder,
+				const CvValue value);
+
+			bool ParseFunctionMappingDirection(DecoderDataMfx& decoder,
+				const CvValue value,
+				const bool forward);
+
+			bool ParseFunctionMappingMsd3Table(DecoderDataMfx& decoder,
+				const CvValue value);
+
+			bool ParseDrivingAccelBrake(DecoderDataMfx& decoder,
+				const CvValue value);
+
+			bool ParseDrivingTrim(DecoderDataMfx& decoder,
+				const CvValue value);
+
+			bool ParseDrivingSpeedCurve(DecoderDataMfx& decoder,
+				const CvValue value);
+
+			bool ParseSoundVolume(DecoderDataMfx& decoder,
+				const CvValue value);
+
+			bool ParseHardwareFunctionOutput(DecoderDataMfx& decoder,
+				const CvValue value);
+
+			bool ParseHardwareFunctionSoundSlot(DecoderDataMfx& decoder,
 				const CvValue value);
 
 			static std::string MfxFallbackName(const Address address);

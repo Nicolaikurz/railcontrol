@@ -215,6 +215,7 @@ namespace Hardware
 			void SignalState(const ControlType controlType, const DataModel::Signal* signal) override;
 
 			void ProgramReadMfx(const Address address) override;
+			void DiscoverLoco(const Protocol protocol) override;
 			void ProgramRead(const ProgramMode mode, const Address address, const CvNumber cv) override;
 			void ProgramWrite(const ProgramMode mode, const Address address, const CvNumber cv, const CvValue value) override;
 
@@ -226,6 +227,7 @@ namespace Hardware
 				const DataModel::LayoutItem::LayoutPosition posz) override;
 
 			void AddUnmatchedLocos(std::map<std::string,DataModel::LocoConfig>& list) const override;
+			void DeleteCachedLoco(const std::string& matchKey) override;
 			std::map<std::string,DataModel::LocoConfig> GetUnmatchedLocos(const std::string& matchKey) const override;
 			DataModel::LocoConfig GetLocoByMatchKey(const std::string& match) const override;
 

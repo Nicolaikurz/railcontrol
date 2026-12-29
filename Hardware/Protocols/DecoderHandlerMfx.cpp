@@ -23,12 +23,289 @@ along with RailControl; see the file LICENCE. If not see
 #include "Manager.h"
 #include "Utils/Utils.h"
 #include <algorithm>
+#include <atomic>
+#include <chrono>
+#include <condition_variable>
 #include <thread>
 
 using std::string;
 
 namespace Hardware { namespace Protocols
 {
+	namespace
+	{
+		std::mutex mfxLiveStatusMutex;
+		DecoderHandlerMfx::MfxLiveStatus mfxLiveStatus;
+
+		std::mutex mfxOnlineMutex;
+		std::map<MfxUid, bool> mfxOnlineStates;
+		std::atomic<bool> mfxVerifyRequested(false);
+		MfxUid mfxVerifySingleUid = 0;
+		Address mfxVerifySingleSid = AddressNone;
+		std::mutex g_mfxCachedConfigMutex;
+		std::map<Address, DecoderDataMfx> g_mfxCachedConfigs;
+
+		struct PendingMfxCvVerify
+		{
+			bool active = false;
+			bool received = false;
+			Address sid = AddressNone;
+			CvNumber combinedCv = 0;
+			CvValue actualValue = 0;
+		};
+		std::mutex mfxCvVerifyMutex;
+		std::condition_variable mfxCvVerifyCv;
+		PendingMfxCvVerify mfxCvVerifyState;
+
+		std::mutex mfxTimingMutex;
+		std::map<Address, std::chrono::steady_clock::time_point> mfxDecoderLastActivity;
+		std::chrono::steady_clock::time_point mfxBusBusyUntil = std::chrono::steady_clock::time_point::min();
+	}
+
+	void DecoderHandlerMfx::NotifyMfxBusBusy(const unsigned int holdMs)
+	{
+		std::lock_guard<std::mutex> lock(mfxTimingMutex);
+		const auto target = std::chrono::steady_clock::now() + std::chrono::milliseconds(holdMs);
+		if (target > mfxBusBusyUntil)
+		{
+			mfxBusBusyUntil = target;
+		}
+	}
+
+	void DecoderHandlerMfx::BeginMfxCvVerify(const Address sid, const CvNumber combinedCv)
+	{
+		std::lock_guard<std::mutex> lock(mfxCvVerifyMutex);
+		mfxCvVerifyState.active = true;
+		mfxCvVerifyState.received = false;
+		mfxCvVerifyState.sid = sid;
+		mfxCvVerifyState.combinedCv = combinedCv;
+		mfxCvVerifyState.actualValue = 0;
+	}
+
+	bool DecoderHandlerMfx::WaitMfxCvVerify(const Address sid, const CvNumber combinedCv, CvValue& actualValue, const unsigned int timeoutMs)
+	{
+		std::unique_lock<std::mutex> lock(mfxCvVerifyMutex);
+		const bool gotReply = mfxCvVerifyCv.wait_for(lock, std::chrono::milliseconds(timeoutMs), [&]() {
+			return mfxCvVerifyState.received
+				&& mfxCvVerifyState.sid == sid
+				&& mfxCvVerifyState.combinedCv == combinedCv;
+		});
+		if (gotReply)
+		{
+			actualValue = mfxCvVerifyState.actualValue;
+		}
+		if (mfxCvVerifyState.sid == sid && mfxCvVerifyState.combinedCv == combinedCv)
+		{
+			mfxCvVerifyState.active = false;
+			mfxCvVerifyState.received = false;
+		}
+		return gotReply;
+	}
+
+	bool DecoderHandlerMfx::GetCachedMfxConfig(const Address sid, DecoderDataMfx& out)
+	{
+		std::lock_guard<std::mutex> lock(g_mfxCachedConfigMutex);
+		const auto it = g_mfxCachedConfigs.find(sid);
+		if (it == g_mfxCachedConfigs.end())
+		{
+			return false;
+		}
+		out = it->second;
+		return true;
+	}
+
+	void DecoderHandlerMfx::UpdateCachedMfxCv(const Address sid, const CvNumber cv, const CvIndex index, const CvValue value)
+	{
+		std::lock_guard<std::mutex> lock(g_mfxCachedConfigMutex);
+		const auto it = g_mfxCachedConfigs.find(sid);
+		if (it == g_mfxCachedConfigs.end())
+		{
+			return;
+		}
+		DecoderDataMfx& d = it->second;
+		if (d.nameCv != 0 && d.nameCv == cv && index >= 1 && index <= 16)
+		{
+			const size_t pos = static_cast<size_t>(index - 1);
+			if (value == 0)
+			{
+				if (pos < d.name.size())
+				{
+					d.name.resize(pos);
+				}
+			}
+			else if (value >= 0x20 && value != 0x7F)
+			{
+				if (d.name.size() <= pos)
+				{
+					d.name.resize(pos + 1, ' ');
+				}
+				d.name[pos] = static_cast<char>(value);
+			}
+		}
+		if (d.accelBrakeCv != 0 && d.accelBrakeCv == cv)
+		{
+			if (index == 1) d.accel = value;
+			else if (index == 2) d.brake = value;
+		}
+		if (d.trimCv != 0 && d.trimCv == cv)
+		{
+			if (index == 1) d.trimFwd = value;
+			else if (index == 2) d.trimRev = value;
+		}
+		if (d.speedCv != 0 && d.speedCv == cv)
+		{
+			if (index == 1) d.vmin = value;
+			else if (index == 2) d.vmax = value;
+		}
+		if (d.volumeCv != 0 && d.volumeCv == cv)
+		{
+			if (index == 1) d.volume = value;
+		}
+		for (DecoderDataMfxFunctionMapping& m : d.functionMappings)
+		{
+			if (m.symbolCv != 0 && m.symbolCv == cv)
+			{
+				if (index == 1)
+				{
+					m.type = ((value & 0x80) ? DataModel::LocoFunctionTypeMoment : DataModel::LocoFunctionTypePermanent);
+					m.group = value & 0x7F;
+				}
+				else if (index == 2)
+				{
+					m.symbol1 = value;
+					m.icon = MfxSymbolToLocoFunctionIcon(m.symbol1, m.symbol2);
+					if (m.icon == DataModel::LocoFunctionIconNone) m.type = DataModel::LocoFunctionTypeNone;
+				}
+				else if (index == 3)
+				{
+					m.symbol2 = value;
+					m.icon = MfxSymbolToLocoFunctionIcon(m.symbol1, m.symbol2);
+					if (m.icon == DataModel::LocoFunctionIconNone) m.type = DataModel::LocoFunctionTypeNone;
+				}
+			}
+			else if (m.forwardCv != 0 && m.forwardCv == cv)
+			{
+				if (index == 1) m.fwdByte1 = value;
+				else if (index == 2) m.fwdByte2 = value;
+				else if (index == 3) m.fwdByte3 = value;
+			}
+			else if (m.reverseCv != 0 && m.reverseCv == cv)
+			{
+				if (index == 1) m.revByte1 = value;
+				else if (index == 2) m.revByte2 = value;
+				else if (index == 3) m.revByte3 = value;
+			}
+		}
+		for (DecoderDataMfxHardwareOutput& ho : d.hardwareOutputs)
+		{
+			if (ho.cv != 0 && ho.cv == cv)
+			{
+				if (index == ho.modeIdx) ho.mode = value;
+				else if (index == ho.intensityIdx) ho.intensity = value;
+				else if (index == ho.periodIdx) ho.period = value;
+			}
+		}
+		for (DecoderDataMfxMsd3Rule& r : d.msd3Mappings)
+		{
+			if (r.cv != 0 && r.cv == cv)
+			{
+				if (index == r.baseIndex) r.trigger = value;
+				else if (index == r.baseIndex + 1) r.condition = value;
+				else if (index == r.baseIndex + 2) r.event = value;
+			}
+		}
+		for (DecoderDataMfxSoundSlot& ss : d.soundSlots)
+		{
+			if (ss.cv != 0 && ss.cv == cv && index == 3)
+			{
+				ss.volume = value;
+			}
+		}
+	}
+
+	DecoderHandlerMfx::MfxLiveStatus DecoderHandlerMfx::GetMfxLiveStatus()
+	{
+		std::lock_guard<std::mutex> lock(mfxLiveStatusMutex);
+		return mfxLiveStatus;
+	}
+
+	void DecoderHandlerMfx::SetMfxLiveStatus(const std::string& text, const int progress, const bool active)
+	{
+		std::lock_guard<std::mutex> lock(mfxLiveStatusMutex);
+		++mfxLiveStatus.seq;
+		mfxLiveStatus.text = text;
+		mfxLiveStatus.progress = progress;
+		mfxLiveStatus.active = active;
+	}
+
+	void DecoderHandlerMfx::SetMfxOnline(const MfxUid uid, const bool online)
+	{
+		if (uid == 0) return;
+		std::lock_guard<std::mutex> lock(mfxOnlineMutex);
+		mfxOnlineStates[uid] = online;
+	}
+
+	int DecoderHandlerMfx::GetMfxOnlineState(const MfxUid uid)
+	{
+		if (uid == 0) return -1;
+		std::lock_guard<std::mutex> lock(mfxOnlineMutex);
+		const auto it = mfxOnlineStates.find(uid);
+		if (it == mfxOnlineStates.end()) return -1;
+		return it->second ? 1 : 0;
+	}
+
+	int DecoderHandlerMfx::GetMfxOnlineCount()
+	{
+		std::lock_guard<std::mutex> lock(mfxOnlineMutex);
+		int count = 0;
+		for (const auto& kv : mfxOnlineStates)
+		{
+			if (kv.second)
+			{
+				++count;
+			}
+		}
+		return count;
+	}
+
+	void DecoderHandlerMfx::ClearMfxOnlineStates()
+	{
+		std::lock_guard<std::mutex> lock(mfxOnlineMutex);
+		mfxOnlineStates.clear();
+	}
+
+	void DecoderHandlerMfx::RequestMfxVerifyAll()
+	{
+		mfxVerifyRequested.store(true);
+	}
+
+	bool DecoderHandlerMfx::ConsumeMfxVerifyRequest()
+	{
+		return mfxVerifyRequested.exchange(false);
+	}
+
+	void DecoderHandlerMfx::RequestMfxVerifySingle(const MfxUid uid, const Address sid)
+	{
+		if (uid == 0 || sid == AddressNone) return;
+		std::lock_guard<std::mutex> lock(mfxOnlineMutex);
+		mfxVerifySingleUid = uid;
+		mfxVerifySingleSid = sid;
+	}
+
+	bool DecoderHandlerMfx::ConsumeMfxVerifySingle(MfxUid& uid, Address& sid)
+	{
+		std::lock_guard<std::mutex> lock(mfxOnlineMutex);
+		if (mfxVerifySingleUid == 0 || mfxVerifySingleSid == AddressNone)
+		{
+			return false;
+		}
+		uid = mfxVerifySingleUid;
+		sid = mfxVerifySingleSid;
+		mfxVerifySingleUid = 0;
+		mfxVerifySingleSid = AddressNone;
+		return true;
+	}
+
 	DecoderHandlerMfx::DecoderHandlerMfx(Manager* manager, const ControlID controlID, Logger::Logger* logger)
 	: manager(manager),
 		logger(logger),
@@ -36,45 +313,150 @@ namespace Hardware { namespace Protocols
 	{
 	}
 
-	void DecoderHandlerMfx::ReadMfxDecoder(const Address mfxSid, const MfxUid mfxUid)
+	bool DecoderHandlerMfx::HasActiveMfxRead()
 	{
 		std::lock_guard<std::mutex> lock(mfxDecodersMutex);
-		mfxDecoders[mfxSid] = DecoderDataMfx();
-		DecoderDataMfx& decoder = mfxDecoders[mfxSid];
-		decoder.sid = mfxSid;
-		decoder.uid = mfxUid;
+		if (mfxDecoders.empty())
+		{
+			return false;
+		}
+		const auto now = std::chrono::steady_clock::now();
+		std::lock_guard<std::mutex> tlock(mfxTimingMutex);
+		for (auto it = mfxDecoders.begin(); it != mfxDecoders.end(); )
+		{
+			const auto actIt = mfxDecoderLastActivity.find(it->first);
+			if (actIt != mfxDecoderLastActivity.end()
+				&& std::chrono::duration_cast<std::chrono::seconds>(now - actIt->second).count() >= 12)
+			{
+				logger->Info("mfx Decoder-Auslesen fuer Adresse {0} abgebrochen (Timeout >12s ohne Antwort)", it->first);
+				mfxDecoderLastActivity.erase(actIt);
+				it = mfxDecoders.erase(it);
+				if (mfxDecoders.empty())
+				{
+					SetMfxLiveStatus("mfx-Auslesen abgebrochen (Timeout)", -1, false);
+				}
+			}
+			else
+			{
+				++it;
+			}
+		}
+		return !mfxDecoders.empty();
+	}
 
-		// Reject read responses until reading is started.
-		decoder.readCv = 0x400;
-		decoder.readIndex = 0;
+	void DecoderHandlerMfx::CancelActiveMfxReads()
+	{
+		std::lock_guard<std::mutex> lock(mfxDecodersMutex);
+		mfxDecoders.clear();
+		std::lock_guard<std::mutex> tlock(mfxTimingMutex);
+		mfxDecoderLastActivity.clear();
+	}
 
-		// Request the extended configuration before reading the decoder.
-		ProgramWrite(ProgramModeMfx, mfxSid, 0, MfxDecoderConfigurationLevel);
+	void DecoderHandlerMfx::ReadMfxDecoder(const Address mfxSid, const MfxUid mfxUid, const bool forceSave)
+	{
+		{
+			std::lock_guard<std::mutex> lock(mfxDecodersMutex);
+			mfxDecoders[mfxSid] = DecoderDataMfx();
+			DecoderDataMfx& decoder = mfxDecoders[mfxSid];
+			decoder.sid = mfxSid;
+			decoder.uid = mfxUid;
+			decoder.forceSave = forceSave;
 
-		// Give the write time to take effect without blocking the calling (receiver) thread.
+			// Reject read responses until reading is started.
+			decoder.readCv = 0x400;
+			decoder.readIndex = 0;
+
+			std::lock_guard<std::mutex> tlock(mfxTimingMutex);
+			mfxDecoderLastActivity[mfxSid] = std::chrono::steady_clock::now();
+		}
+
+		SetMfxLiveStatus("mfx #" + std::to_string(mfxSid) + ": Starte Decoder-Auslesen...", 10, true);
+
+		// Wait for any active Discovery/Verify bus window and send CV 0[0]=4 in the worker thread
+		// so Discovery and ReadMfxDecoder never collide on the Gleisbox return channel.
 		std::thread(&DecoderHandlerMfx::StartReadMfxDecoder, this, mfxSid).detach();
 	}
 
 	void DecoderHandlerMfx::StartReadMfxDecoder(const Address mfxSid)
 	{
 		Utils::Utils::SetThreadName("mfx Decoder Read");
-		Utils::Utils::SleepForMilliseconds(MfxDecoderConfigurationWaitMs);
-
-		std::lock_guard<std::mutex> lock(mfxDecodersMutex);
-		const std::map<Address,DecoderDataMfx>::iterator found = mfxDecoders.find(mfxSid);
-		if ((found == mfxDecoders.end()) || (found->second.readCv <= 0x3FF))
+		// Wait politely if a mfx Discovery or Verify packet was just sent on the bus.
 		{
-			return; // Decoder removed or reading already started.
+			int waitMs = 0;
+			{
+				std::lock_guard<std::mutex> tlock(mfxTimingMutex);
+				const auto now = std::chrono::steady_clock::now();
+				if (mfxBusBusyUntil > now)
+				{
+					waitMs = static_cast<int>(std::chrono::duration_cast<std::chrono::milliseconds>(mfxBusBusyUntil - now).count());
+				}
+			}
+			if (waitMs > 0)
+			{
+				SetMfxLiveStatus("mfx #" + std::to_string(mfxSid) + ": Warte auf Abschluss von mfx-Discovery...", 10, true);
+				Utils::Utils::SleepForMilliseconds(static_cast<unsigned int>(std::min(waitMs, 4000)));
+			}
 		}
 
-		// Request reading the decoder properties.
-		ReadCVValue(found->second, 0, 0, 4);
+		{
+			std::lock_guard<std::mutex> lock(mfxDecodersMutex);
+			if (mfxDecoders.find(mfxSid) == mfxDecoders.end())
+			{
+				return; // Cancelled before starting.
+			}
+			std::lock_guard<std::mutex> tlock(mfxTimingMutex);
+			mfxDecoderLastActivity[mfxSid] = std::chrono::steady_clock::now();
+		}
+
+		// Request the extended configuration before reading the decoder.
+		ProgramWrite(ProgramModeMfx, mfxSid, 0, MfxDecoderConfigurationLevel);
+		Utils::Utils::SleepForMilliseconds(MfxDecoderConfigurationWaitMs);
+
+		{
+			std::lock_guard<std::mutex> lock(mfxDecodersMutex);
+			const std::map<Address,DecoderDataMfx>::iterator found = mfxDecoders.find(mfxSid);
+			if ((found == mfxDecoders.end()) || (found->second.readCv <= 0x3FF))
+			{
+				return; // Decoder removed or reading already started.
+			}
+			std::lock_guard<std::mutex> tlock(mfxTimingMutex);
+			mfxDecoderLastActivity[mfxSid] = std::chrono::steady_clock::now();
+
+			SetMfxLiveStatus("mfx #" + std::to_string(mfxSid) + ": Lese Decoder-Eigenschaften...", 20, true);
+			// Request reading the decoder properties.
+			ReadCVValue(found->second, 0, 0, 4);
+		}
+
+		// Timeout-Waechter: Falls der Decoder nach 12s nicht antwortet, klaren Hinweis melden
+		Utils::Utils::SleepForMilliseconds(12000);
+		std::lock_guard<std::mutex> lock(mfxDecodersMutex);
+		const std::map<Address,DecoderDataMfx>::iterator stuck = mfxDecoders.find(mfxSid);
+		if (stuck != mfxDecoders.end() && stuck->second.readCv == 0 && stuck->second.readIndex == 0 && stuck->second.name.empty())
+		{
+			mfxDecoders.erase(stuck);
+			SetMfxLiveStatus("Keine Antwort von mfx #" + std::to_string(mfxSid) + " (Gleisspannung AN? mfx-Adresse korrekt?)", -1, false);
+			logger->Info("mfx-Auslesen #{0} abgebrochen: keine Antwort vom Decoder (Timeout)", mfxSid);
+		}
 	}
 
 	bool DecoderHandlerMfx::ParseMfxCVValue(const Address mfxSid,
 		CvNumber cv,
 		const CvValue value)
 	{
+		{
+			std::lock_guard<std::mutex> vlock(mfxCvVerifyMutex);
+			if (mfxCvVerifyState.active
+				&& mfxCvVerifyState.sid == mfxSid
+				&& mfxCvVerifyState.combinedCv == cv)
+			{
+				mfxCvVerifyState.actualValue = value;
+				mfxCvVerifyState.received = true;
+				mfxCvVerifyCv.notify_all();
+				UpdateCachedMfxCv(mfxSid, static_cast<CvNumber>(cv & 0x3FF), static_cast<CvIndex>(cv >> 10), value);
+				return true;
+			}
+		}
+
 		std::lock_guard<std::mutex> lock(mfxDecodersMutex);
 		const std::map<Address,DecoderDataMfx>::iterator found = mfxDecoders.find(mfxSid);
 		if (found == mfxDecoders.end())
@@ -83,6 +465,10 @@ namespace Hardware { namespace Protocols
 		}
 
 		DecoderDataMfx& decoder = found->second;
+		{
+			std::lock_guard<std::mutex> tlock(mfxTimingMutex);
+			mfxDecoderLastActivity[mfxSid] = std::chrono::steady_clock::now();
+		}
 		const CvIndex index = cv >> 10;
 		cv &= 0x3FF;
 
@@ -133,6 +519,83 @@ namespace Hardware { namespace Protocols
 					case MfxDecoderFunctionMappingCATypeSymbol:
 						return ParseFunctionMappingSymbol(decoder, value);
 
+					case MfxDecoderFunctionMappingCATypeForward:
+						return ParseFunctionMappingDirection(decoder, value, true);
+
+					case MfxDecoderFunctionMappingCATypeReverse:
+						return ParseFunctionMappingDirection(decoder, value, false);
+
+					case MfxDecoderFunctionMappingCATypeMsd3Table:
+						return ParseFunctionMappingMsd3Table(decoder, value);
+
+					default:
+						ReadNextCA(decoder);
+						return true;
+				}
+
+			case MfxDecoderBlockDrivingProperties:
+				switch (decoder.caType)
+				{
+					case MfxDecoderDrivingPropertiesCATypeAccelerationBraking:
+						return ParseDrivingAccelBrake(decoder, value);
+
+					case MfxDecoderDrivingPropertiesCATypeTrim:
+						return ParseDrivingTrim(decoder, value);
+
+					case MfxDecoderDrivingPropertiesCATypeSpeedCurve:
+						return ParseDrivingSpeedCurve(decoder, value);
+
+					default:
+						ReadNextCA(decoder);
+						return true;
+				}
+
+			case MfxDecoderBlockHardwareFunctions:
+				switch (decoder.caType)
+				{
+					case MfxDecoderHardwareFunctionsCATypeOutput:
+						return ParseHardwareFunctionOutput(decoder, value);
+
+					case 0x11:
+						// Logic functions in Block 0x06 v3 sit between CA 0x10 (outputs) and CA 0x12 (sounds)
+						if (decoder.blockVersion >= 3)
+						{
+							ReadNextCA(decoder);
+							return true;
+						}
+						if (!decoder.hardwareOutputs.empty())
+						{
+							ReadNextBlock(decoder);
+							return true;
+						}
+						ReadNextCA(decoder);
+						return true;
+
+					case 0x12:
+						if (decoder.blockVersion >= 3)
+						{
+							return ParseHardwareFunctionSoundSlot(decoder, value);
+						}
+						ReadNextCA(decoder);
+						return true;
+
+					default:
+						// Once we've read outputs/sounds, skip remaining internal CAs (0x14+) to save time.
+						if (!decoder.hardwareOutputs.empty() || !decoder.soundSlots.empty())
+						{
+							ReadNextBlock(decoder);
+							return true;
+						}
+						ReadNextCA(decoder);
+						return true;
+				}
+
+			case MfxDecoderBlockSoundSettings:
+				switch (decoder.caType)
+				{
+					case MfxDecoderSoundSettingsCATypeVolume:
+						return ParseSoundVolume(decoder, value);
+
 					default:
 						ReadNextCA(decoder);
 						return true;
@@ -177,6 +640,11 @@ namespace Hardware { namespace Protocols
 		if ((decoder.nextBlock < decoder.blocks.size()))
 		{
 			// Table entries omit the two zero low bits of the block address.
+			const size_t total = decoder.blocks.size();
+			const size_t cur = decoder.nextBlock + 1;
+			const int pct = 35 + static_cast<int>((cur * 55) / (total > 0 ? total : 1));
+			const string label = decoder.name.empty() ? ("mfx #" + std::to_string(decoder.sid)) : ("'" + decoder.name + "' (#" + std::to_string(decoder.sid) + ")");
+			SetMfxLiveStatus(label + ": Lese Block " + std::to_string(cur) + "/" + std::to_string(total) + "...", pct, true);
 			decoder.blockStart = static_cast<CvNumber>(decoder.blocks[decoder.nextBlock++]) * 4;
 			decoder.blockType = 0;
 			decoder.blockVersion = 0;
@@ -184,6 +652,12 @@ namespace Hardware { namespace Protocols
 			decoder.caCount = 0;
 			ReadCVValue(decoder, decoder.blockStart, 0, 4);
 			return;
+		}
+
+		// Cache full parsed mfx configuration for the mfx Decoder/Mapping UI
+		{
+			std::lock_guard<std::mutex> lock(g_mfxCachedConfigMutex);
+			g_mfxCachedConfigs[decoder.sid] = decoder;
 		}
 
 		// propagate data
@@ -345,6 +819,7 @@ namespace Hardware { namespace Protocols
 
 		if (index == 0)
 		{
+			decoder.nameCv = decoder.readCv;
 			decoder.name.clear();
 		}
 		else
@@ -357,6 +832,16 @@ namespace Hardware { namespace Protocols
 			// The name is terminated by 0 or has a maximum of 16 characters.
 			if ((value == 0) || (index >= 16))
 			{
+				while (!decoder.name.empty() && decoder.name.back() == ' ')
+				{
+					decoder.name.pop_back();
+				}
+				if (!decoder.name.empty())
+				{
+					SetMfxLiveStatus("mfx #" + std::to_string(decoder.sid) + ": Name '" + decoder.name + "' gelesen, lese Funktionen...", 45, true);
+				}
+				// Stop parsing any remaining bytes of the current 4-byte multibyte read as name characters.
+				decoder.caType = 0;
 				ReadNextCA(decoder);
 				return true;
 			}
@@ -376,6 +861,7 @@ namespace Hardware { namespace Protocols
 		{
 			case 0:
 				decoder.functionMappings.push_back(DecoderDataMfxFunctionMapping());
+				decoder.functionMappings.back().symbolCv = decoder.readCv;
 				ReadNextIndex(decoder);
 				return true;
 
@@ -406,6 +892,324 @@ namespace Hardware { namespace Protocols
 				return true;
 			}
 
+			default:
+				return false;
+		}
+	}
+
+	bool DecoderHandlerMfx::ParseFunctionMappingDirection(DecoderDataMfx& decoder,
+		const CvValue value,
+		const bool forward)
+	{
+		const CvIndex index = decoder.readIndex;
+		if (decoder.functionMappings.empty())
+		{
+			ReadNextCA(decoder);
+			return true;
+		}
+		DecoderDataMfxFunctionMapping& mapping = decoder.functionMappings.back();
+		switch (index)
+		{
+			case 0:
+				if (forward) mapping.forwardCv = decoder.readCv;
+				else mapping.reverseCv = decoder.readCv;
+				ReadNextIndex(decoder);
+				return true;
+
+			case 1:
+				if (forward) mapping.fwdByte1 = value;
+				else mapping.revByte1 = value;
+				ReadNextIndex(decoder);
+				return true;
+
+			case 2:
+				if (forward) mapping.fwdByte2 = value;
+				else mapping.revByte2 = value;
+				ReadNextIndex(decoder);
+				return true;
+
+			case 3:
+				if (forward) mapping.fwdByte3 = value;
+				else mapping.revByte3 = value;
+				ReadNextCA(decoder);
+				return true;
+
+			default:
+				return false;
+		}
+	}
+
+	bool DecoderHandlerMfx::ParseDrivingAccelBrake(DecoderDataMfx& decoder,
+		const CvValue value)
+	{
+		const CvIndex index = decoder.readIndex;
+		switch (index)
+		{
+			case 0:
+				decoder.accelBrakeCv = decoder.readCv;
+				ReadNextIndex(decoder);
+				return true;
+
+			case 1:
+				decoder.accel = value;
+				ReadNextIndex(decoder);
+				return true;
+
+			case 2:
+				decoder.brake = value;
+				ReadNextCA(decoder);
+				return true;
+
+			case 3:
+				ReadNextCA(decoder);
+				return true;
+
+			default:
+				return false;
+		}
+	}
+
+	bool DecoderHandlerMfx::ParseDrivingTrim(DecoderDataMfx& decoder,
+		const CvValue value)
+	{
+		const CvIndex index = decoder.readIndex;
+		switch (index)
+		{
+			case 0:
+				decoder.trimCv = decoder.readCv;
+				ReadNextIndex(decoder);
+				return true;
+
+			case 1:
+				decoder.trimFwd = value;
+				ReadNextIndex(decoder);
+				return true;
+
+			case 2:
+				decoder.trimRev = value;
+				ReadNextCA(decoder);
+				return true;
+
+			case 3:
+				ReadNextCA(decoder);
+				return true;
+
+			default:
+				return false;
+		}
+	}
+
+	bool DecoderHandlerMfx::ParseDrivingSpeedCurve(DecoderDataMfx& decoder,
+		const CvValue value)
+	{
+		const CvIndex index = decoder.readIndex;
+		switch (index)
+		{
+			case 0:
+				decoder.speedCv = decoder.readCv;
+				ReadNextIndex(decoder);
+				return true;
+
+			case 1:
+				decoder.vmin = value;
+				ReadNextIndex(decoder);
+				return true;
+
+			case 2:
+				decoder.vmax = value;
+				ReadNextCA(decoder);
+				return true;
+
+			default:
+				ReadNextCA(decoder);
+				return true;
+		}
+	}
+
+	bool DecoderHandlerMfx::ParseSoundVolume(DecoderDataMfx& decoder,
+		const CvValue value)
+	{
+		const CvIndex index = decoder.readIndex;
+		switch (index)
+		{
+			case 0:
+				decoder.volumeCv = decoder.readCv;
+				ReadNextIndex(decoder);
+				return true;
+
+			case 1:
+				decoder.volume = value;
+				ReadNextCA(decoder);
+				return true;
+
+			case 2:
+			case 3:
+				ReadNextCA(decoder);
+				return true;
+
+			default:
+				return false;
+		}
+	}
+
+	bool DecoderHandlerMfx::ParseFunctionMappingMsd3Table(DecoderDataMfx& decoder,
+		const CvValue value)
+	{
+		const CvIndex index = decoder.readIndex;
+		// Index 0 = CA type (0x22), indices 1..48 = 16 mapping rows x 3 bytes (trigger, condition, event).
+		// Indices 49..51 are trailing bytes of the last 4-byte multibyte read.
+		if (index == 0)
+		{
+			ReadNextIndex(decoder);
+			return true;
+		}
+		if (index >= 1 && index <= 48)
+		{
+			const uint8_t posInTriple = static_cast<uint8_t>((index - 1) % 3);
+			if (posInTriple == 0)
+			{
+				DecoderDataMfxMsd3Rule rule;
+				rule.row = static_cast<uint16_t>(decoder.msd3Mappings.size());
+				rule.cv = decoder.readCv;
+				rule.baseIndex = index;
+				rule.trigger = value;
+				decoder.msd3Mappings.push_back(rule);
+			}
+			else if (!decoder.msd3Mappings.empty())
+			{
+				if (posInTriple == 1)
+				{
+					decoder.msd3Mappings.back().condition = value;
+				}
+				else
+				{
+					decoder.msd3Mappings.back().event = value;
+				}
+			}
+			if (index == 48)
+			{
+				ReadNextCA(decoder);
+				return true;
+			}
+			ReadNextIndex(decoder);
+			return true;
+		}
+		if (index <= 51)
+		{
+			ReadNextCA(decoder);
+			return true;
+		}
+		return false;
+	}
+
+	bool DecoderHandlerMfx::ParseHardwareFunctionOutput(DecoderDataMfx& decoder,
+		const CvValue value)
+	{
+		const CvIndex index = decoder.readIndex;
+		if (decoder.blockVersion >= 3)
+		{
+			// Block 0x06 v3 (config level 4): [0]=0x10, [1]=eventId, [2]=flags, [3]=mode, [4]=intensity, [5]=period, [6]=extra
+			switch (index)
+			{
+				case 0:
+				{
+					DecoderDataMfxHardwareOutput ho;
+					ho.cv = decoder.readCv;
+					ho.modeIdx = 3;
+					ho.intensityIdx = 4;
+					ho.periodIdx = 5;
+					decoder.hardwareOutputs.push_back(ho);
+					ReadNextIndex(decoder);
+					return true;
+				}
+				case 1:
+					decoder.hardwareOutputs.back().eventId = value;
+					ReadNextIndex(decoder);
+					return true;
+				case 2:
+					ReadNextIndex(decoder);
+					return true;
+				case 3:
+					decoder.hardwareOutputs.back().mode = value;
+					ReadNextIndex(decoder);
+					return true;
+				case 4:
+					decoder.hardwareOutputs.back().intensity = value;
+					ReadNextIndex(decoder);
+					return true;
+				case 5:
+					decoder.hardwareOutputs.back().period = value;
+					ReadNextCA(decoder);
+					return true;
+				case 6:
+				case 7:
+					ReadNextCA(decoder);
+					return true;
+				default:
+					return false;
+			}
+		}
+
+		switch (index)
+		{
+			case 0:
+			{
+				DecoderDataMfxHardwareOutput ho;
+				ho.cv = decoder.readCv;
+				ho.modeIdx = 1;
+				ho.intensityIdx = 2;
+				ho.periodIdx = 3;
+				decoder.hardwareOutputs.push_back(ho);
+				ReadNextIndex(decoder);
+				return true;
+			}
+
+			case 1:
+				decoder.hardwareOutputs.back().mode = value;
+				ReadNextIndex(decoder);
+				return true;
+
+			case 2:
+				decoder.hardwareOutputs.back().intensity = value;
+				ReadNextIndex(decoder);
+				return true;
+
+			case 3:
+				decoder.hardwareOutputs.back().period = value;
+				ReadNextCA(decoder);
+				return true;
+
+			default:
+				return false;
+		}
+	}
+
+	bool DecoderHandlerMfx::ParseHardwareFunctionSoundSlot(DecoderDataMfx& decoder,
+		const CvValue value)
+	{
+		const CvIndex index = decoder.readIndex;
+		switch (index)
+		{
+			case 0:
+			{
+				DecoderDataMfxSoundSlot ss;
+				ss.cv = decoder.readCv;
+				decoder.soundSlots.push_back(ss);
+				ReadNextIndex(decoder);
+				return true;
+			}
+			case 1:
+				decoder.soundSlots.back().eventId = value;
+				ReadNextIndex(decoder);
+				return true;
+			case 2:
+				decoder.soundSlots.back().slotType = value;
+				ReadNextIndex(decoder);
+				return true;
+			case 3:
+				decoder.soundSlots.back().volume = value;
+				ReadNextCA(decoder);
+				return true;
 			default:
 				return false;
 		}
@@ -706,31 +1510,93 @@ namespace Hardware { namespace Protocols
 
 	void DecoderHandlerMfx::SaveMfxLoco(const DecoderDataMfx& decoder)
 	{
-		// Without UID (e.g. manual read via SID) the decoder can not be identified.
-		if (decoder.uid == 0)
+		// Without UID (e.g. manual read via SID) only save if explicitly requested via manual import.
+		if (decoder.uid == 0 && !decoder.forceSave)
 		{
 			return;
 		}
 
-		// Save decoder only as new loco if no loco with this mfx UID exists yet.
-		if (manager->GetLocoByMfxUid(decoder.uid).GetType() == LocoTypeLoco)
+		std::vector<DataModel::LocoFunctionEntry> functions = decoder.GetLocoFunctions();
+		if (functions.empty())
 		{
+			DataModel::LocoFunctionEntry light;
+			light.nr = 0;
+			light.type = DataModel::LocoFunctionTypePermanent;
+			light.icon = DataModel::LocoFunctionIconLight;
+			light.timer = 0;
+			light.state = DataModel::LocoFunctionStateOff;
+			functions.push_back(light);
+		}
+
+		// 1. Pruefen ob eine Lok mit dieser mfx UID bereits existiert
+		if (decoder.uid != 0)
+		{
+			DataModel::LocoConfig existingByUid = manager->GetLocoByMfxUid(decoder.uid);
+			if (existingByUid.GetType() == LocoTypeLoco)
+			{
+				if (existingByUid.GetAddress() != decoder.sid || existingByUid.GetControlID() != controlID)
+				{
+					existingByUid.SetControlID(controlID);
+					existingByUid.SetAddress(decoder.sid);
+					string res;
+					if (manager->LocoSave(existingByUid, res))
+					{
+						logger->Info("mfx-Lok '{0}' aktualisiert (neue Adresse {1})", existingByUid.GetName(), decoder.sid);
+						SetMfxLiveStatus("OK: '" + existingByUid.GetName() + "' (#" + std::to_string(decoder.sid) + ") aktualisiert", 100, false);
+					}
+				}
+				else
+				{
+					SetMfxLiveStatus("OK: '" + existingByUid.GetName() + "' (#" + std::to_string(decoder.sid) + ") bereits aktuell", 100, false);
+				}
+				return;
+			}
+		}
+
+		const string locoName = decoder.name.empty() ? MfxFallbackName(decoder.sid) : decoder.name;
+
+		// 2. Falls bereits eine mfx-Lok mit exakt diesem Namen existiert:
+		// bestehende Lok aktualisieren statt ein Duplikat anzulegen (Bild & Antrieb bleiben erhalten).
+		DataModel::LocoConfig existingByName = manager->GetLocoByName(locoName);
+		if (existingByName.IsValid() && existingByName.GetProtocol() == ProtocolMFX)
+		{
+			existingByName.SetControlID(controlID);
+			existingByName.SetAddress(decoder.sid);
+			if (decoder.uid != 0)
+			{
+				existingByName.SetMfxUid(decoder.uid);
+			}
+			if (decoder.forceSave)
+			{
+				existingByName.SetFunctionStates(functions);
+			}
+			string res;
+			if (manager->LocoSave(existingByName, res))
+			{
+				logger->Info("mfx-Lok '{0}' ueber Namen wiedererkannt & aktualisiert (Adresse {1}, {2} Funktionen)", locoName, decoder.sid, functions.size());
+				SetMfxLiveStatus("OK: '" + locoName + "' (#" + std::to_string(decoder.sid) + ", " + std::to_string(functions.size()) + " Fkt.) aktualisiert", 100, false);
+			}
 			return;
 		}
 
 		DataModel::LocoConfig loco(LocoTypeLoco);
-		loco.SetName(decoder.name.empty() ? MfxFallbackName(decoder.sid) : decoder.name);
+		loco.SetName(locoName);
 		loco.SetControlID(controlID);
 		loco.SetProtocol(ProtocolMFX);
 		loco.SetAddress(decoder.sid);
 		loco.SetMfxUid(decoder.uid);
 		loco.SetServerAddress(loco.GetLocoID());
-		const std::vector<DataModel::LocoFunctionEntry> functions = decoder.GetLocoFunctions();
-		if (!functions.empty())
-		{
-			loco.SetFunctionStates(functions);
-		}
+		loco.SetFunctionStates(functions);
 		string result;
-		manager->LocoSave(loco, result);
+		if (manager->LocoSave(loco, result))
+		{
+			logger->Info("mfx-Lok '{0}' (Adresse {1}, {2} Funktionen) automatisch uebernommen", locoName, decoder.sid, functions.size());
+			SetMfxLiveStatus("OK: '" + locoName + "' (#" + std::to_string(decoder.sid) + ", " + std::to_string(functions.size()) + " Fkt.) gespeichert!", 100, false);
+		}
+		else
+		{
+			logger->Info("mfx-Lok '{0}' konnte nicht gespeichert werden: {1}", locoName, result);
+			SetMfxLiveStatus("Fehler beim Speichern von '" + locoName + "': " + result, -1, false);
+		}
 	}
 }} // namespace

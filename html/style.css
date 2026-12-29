@@ -1086,3 +1086,169 @@ img {
 	width: 235px;
 	height: 100px;
 }
+
+.legacy_telemetry {
+	display: inline-flex;
+	align-items: center;
+	height: 30px;
+	margin: 7px 0 0 10px;
+	padding: 0 10px;
+	border-radius: 6px;
+	background-color: #222;
+	border: 1px solid #555;
+	color: #f0f0f0;
+	font-size: 13px;
+	font-weight: 600;
+	font-variant-numeric: tabular-nums;
+	vertical-align: top;
+	white-space: nowrap;
+}
+
+.prog_track_warning {
+	margin: 8px 0 10px;
+	padding: 8px 10px;
+	border: 1px solid #b45309;
+	border-radius: 6px;
+	background-color: #fef3c7;
+	color: #78350f;
+	font-size: 13px;
+}
+
+.prog_track_warning_text {
+	font-weight: 700;
+	margin-bottom: 6px;
+}
+
+.prog_track_confirm_label {
+	display: inline-flex !important;
+	align-items: center;
+	gap: 6px;
+	width: auto !important;
+	cursor: pointer;
+	font-weight: 600;
+}
+
+.prog_track_confirm_label input[type="checkbox"] {
+	width: auto !important;
+	height: auto !important;
+	margin: 0;
+}
+
+button.prog_track_gated:disabled {
+	opacity: 0.45;
+	cursor: not-allowed;
+}
+
+.mfx_prog_status {
+	display: none;
+	margin: 6px 0 10px;
+	padding: 6px 8px;
+	border-radius: 4px;
+	background-color: #e2e8f0;
+	color: #0f172a;
+	font-size: 13px;
+	font-weight: 600;
+}
+
+.legacy_mfx_section {
+	margin-top: 12px;
+}
+
+#popup .legacy_mfx_section button,
+.legacy_mfx_section button {
+	width: auto !important;
+	min-width: 80px;
+	height: auto !important;
+	min-height: 28px;
+	padding: 4px 12px !important;
+	white-space: nowrap;
+}
+
+.legacy_mfx_map_wrap {
+	overflow-x: auto;
+	margin-top: 6px;
+}
+
+.legacy_mfx_map_tbl {
+	width: 100%;
+	border-collapse: collapse;
+	font-size: 12px;
+}
+
+.legacy_mfx_map_tbl th,
+.legacy_mfx_map_tbl td {
+	border-bottom: 1px solid #aaa;
+	padding: 5px 6px;
+	text-align: left;
+	vertical-align: middle;
+}
+
+.legacy_mfx_sel {
+	height: 26px;
+	font-size: 12px;
+	max-width: 165px;
+}
+
+.legacy_mfx_bits {
+	display: flex;
+	align-items: center;
+	gap: 3px;
+	margin: 2px 0;
+	flex-wrap: nowrap;
+}
+
+.legacy_mfx_dir {
+	display: inline-block;
+	width: 30px;
+	font-size: 11px;
+	font-weight: 700;
+	color: #333;
+}
+
+#popup .legacy_mfx_section button.legacy_mfx_bit {
+	min-width: 26px !important;
+	min-height: 22px !important;
+	padding: 2px 4px !important;
+	font-size: 11px;
+	font-weight: 700;
+	background-color: #d8d8d8;
+	color: #222;
+	border: 1px solid #888;
+	border-radius: 3px;
+	cursor: pointer;
+}
+
+#popup .legacy_mfx_section button.legacy_mfx_bit.active {
+	background-color: #0284c7;
+	color: #ffffff;
+	border-color: #0369a1;
+}
+
+.legacy_mfx_section h3 {
+	margin: 8px 0;
+	font-size: 15px;
+}
+
+.legacy_mfx_bar {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	flex-wrap: wrap;
+	margin-bottom: 8px;
+}
+
+.legacy_mfx_row {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	margin-bottom: 6px;
+	flex-wrap: wrap;
+}
+
+.legacy_mfx_row label {
+	min-width: 190px;
+}
+
+.legacy_mfx_row input {
+	width: 150px;
+}

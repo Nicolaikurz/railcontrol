@@ -179,6 +179,11 @@ namespace Hardware
 			{
 			}
 
+			// discover single loco (DCC / MM / mfx)
+			virtual void DiscoverLoco(__attribute__((unused)) const Protocol protocol)
+			{
+			}
+
 			// read CV value
 			virtual void ProgramRead(__attribute__((unused)) const ProgramMode mode,
 				__attribute__((unused)) const Address address,
@@ -216,6 +221,10 @@ namespace Hardware
 
 			virtual void SetMultipleUnitIdOfMatchKey(__attribute__((unused)) const LocoID locoId,
 				__attribute__((unused)) const std::string& matchKey)
+			{
+			}
+
+			virtual void DeleteCachedLoco(__attribute__((unused)) const std::string& matchKey)
 			{
 			}
 

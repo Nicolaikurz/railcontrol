@@ -21,6 +21,7 @@ along with RailControl; see the file LICENCE. If not see
 #pragma once
 
 #include <atomic>
+#include <chrono>
 #include <map>
 #include <mutex>
 
@@ -62,6 +63,7 @@ namespace Hardware { namespace Protocols
 				const bool on);
 
 			void ProgramReadMfx(const Address address);
+			void DiscoverLoco(const Protocol protocol);
 			void ProgramRead(const ProgramMode mode, const Address address, const CvNumber cv, const uint8_t count = 1);
 			void ProgramWrite(const ProgramMode mode, const Address address, const CvNumber cv, const CvValue value) override;
 
@@ -94,7 +96,16 @@ namespace Hardware { namespace Protocols
 				uid(Utils::Integer::HexToInteger(uid)),
 				hash(CalcHash(this->uid)),
 				mfxCounter(0),
+				gleisboxUid(0),
+				lastCanRxEpochSec(0),
+				lastSentTrackProtocols(0),
+				statusConfigRequested(false),
 				hasCs2Main(false),
+				hasMs2(false),
+				mfxDiscoveryBurstActive(false),
+				mfxDiscoveryFoundNew(false),
+				lastLoggedMfxMasterActive(false),
+				mfxMasterStateLogged(false),
 				isCs2MainEmulation(isCs2MainEmulation)
 			{
 				logger->Debug(Languages::TextMaerklinCanStarting, uid, Utils::Integer::IntegerToHex(hash, 4), Languages::GetOnOff(isCs2MainEmulation));
@@ -146,6 +157,7 @@ namespace Hardware { namespace Protocols
 				CanCommandS88Event          = 0x11,
 				CanCommandPing              = 0x18,
 				CanCommandBootloaderCan     = 0x1B,
+				CanCommandStatusDataConfig  = 0x1D,
 				CanCommandRequestConfigData = 0x20,
 				CanCommandConfigData        = 0x21,
 				CanCommandHello             = 0x42
@@ -153,9 +165,12 @@ namespace Hardware { namespace Protocols
 
 			enum CanSubCommand : unsigned char
 			{
-				CanSubCommandStop       = 0x00,
-				CanSubCommandGo         = 0x01,
-				CanSubCommandMfxCounter = 0x09
+				CanSubCommandStop          = 0x00,
+				CanSubCommandGo            = 0x01,
+				CanSubCommandTrackProtocol = 0x08,
+				CanSubCommandMfxCounter    = 0x09,
+				CanSubCommandOverload      = 0x0A,
+				CanSubCommandStatus        = 0x0B
 			};
 
 			enum CanResponse : unsigned char
@@ -425,6 +440,7 @@ namespace Hardware { namespace Protocols
 			void ParseResponseReadConfig(const unsigned char* const buffer);
 			void ParseResponsePing(const unsigned char* const buffer);
 			void ParseResponseBootloaderCan(const unsigned char* const buffer);
+			void ParseResponseStatusDataConfig(const unsigned char* const buffer);
 
 			bool ParseCs2FileKeyValue(const std::string& line, std::string& key, std::string& value);
 			bool ParseCs2FileSubkeyValue(const std::string& line, std::string& key, std::string& value);
@@ -450,7 +466,19 @@ namespace Hardware { namespace Protocols
 			void PingSender();
 			void SendPing();
 			void SendBootloaderCan();
+			void SendMfxDiscovery();
+			void SendProtocolDiscovery(const uint8_t protocolCode);
+			void SendStatusDataRequest(const uint8_t channel);
+			void SendStatusDataConfigRequest(const uint8_t channel);
+			void SendTrackProtocols(const uint8_t mask);
 			void VerifyAllMfxLocos();
+			void UpdateCanParticipants();
+			bool IsMfxMasterActive() const;
+			void AdoptMfxAddressFromBus(const MfxUid mfxUid, const Address mfxSid);
+			static inline bool IsMs2DeviceType(const uint16_t deviceType)
+			{
+				return (deviceType & 0xFFF0) == 0x0030;
+			}
 			Address RegisterMfxDiscovery(const MfxUid mfxUid);
 			bool IsPendingMfxBinding(const MfxUid mfxUid, const Address sid) const;
 			void SendMfxBind(const MfxUid mfxUid, const Address sid);
@@ -463,13 +491,45 @@ namespace Hardware { namespace Protocols
 			}
 			virtual void Send(const unsigned char* buffer) = 0;
 
+			struct CanParticipant
+			{
+				uint16_t deviceType;
+				std::chrono::steady_clock::time_point lastSeen;
+			};
+
+			struct StatusChannelScale
+			{
+				double minVal = 0.0;
+				double maxVal = 0.0;
+				uint16_t rawZero = 0;
+				uint16_t rawMax = 0;
+				bool valid = false;
+				std::vector<unsigned char> rawPackets;
+			};
+
 			CanUid uid;
 			CanHash hash;
 			MfxCounter mfxCounter;
+			std::atomic<CanUid> gleisboxUid;
+			std::atomic<uint32_t> lastCanRxEpochSec;
+			std::atomic<uint32_t> lastProbePingSec{0};
+			uint8_t lastSentTrackProtocols;
+			bool statusConfigRequested;
 			std::atomic_bool hasCs2Main; // true if a CS2 main station is detected on the CAN bus
+			std::atomic_bool hasMs2; // true if an MS2 is detected on the CAN bus
+			std::atomic_bool mfxDiscoveryBurstActive;
+			std::atomic_bool mfxDiscoveryFoundNew;
+			bool lastLoggedMfxMasterActive;
+			bool mfxMasterStateLogged;
 			const bool isCs2MainEmulation; // true if this is a CS2 main station emulation (e.g. for a CS2 secondary station or an MS2)
 			std::thread receiverThread;
 			std::thread pingThread;
+
+			std::mutex canParticipantsMutex;
+			std::map<CanUid,CanParticipant> canParticipants;
+			std::mutex statusScaleMutex;
+			std::map<uint8_t,StatusChannelScale> statusChannelScales;
+			uint8_t currentStatusConfigChannel = 0;
 
 			std::vector<struct CanFile> canFiles;
 			std::map<CanHash,ConfigRequest> configRequests;

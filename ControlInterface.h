@@ -392,6 +392,10 @@ class ControlInterface
 		{
 		}
 
+		virtual void DiscoverLoco(__attribute__((unused)) const Protocol protocol)
+		{
+		}
+
 		virtual void ProgramRead(__attribute__((unused)) const ProgramMode mode,
 			__attribute__((unused)) const Address address, __attribute__((unused)) const CvNumber cv)
 		{
@@ -413,6 +417,10 @@ class ControlInterface
 		}
 
 		virtual void AddUnmatchedLocos(__attribute__((unused)) std::map<std::string,DataModel::LocoConfig>& list) const
+		{
+		}
+
+		virtual void DeleteCachedLoco(__attribute__((unused)) const std::string& matchKey)
 		{
 		}
 

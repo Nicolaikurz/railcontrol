@@ -52,12 +52,25 @@ namespace Server { namespace Web
 			void HandleLocoList();
 			void HandleLocoAskDelete(const std::map<std::string,std::string>& arguments);
 			void HandleLocoDelete(const std::map<std::string,std::string>& arguments);
+			void HandleLocoCacheDelete(const std::map<std::string,std::string>& arguments);
 			void HandleLocoRelease(const std::map<std::string,std::string>& arguments);
 			void HandleLocoAddTimeTable(const std::map<std::string,std::string>& arguments);
 			void HandleLocoSelector(const std::map<std::string,std::string>& arguments);
+			void HandleMfxMaster(const std::map<std::string,std::string>& arguments);
+			void HandleMfxRenumber();
+			void HandleMfxVerify(const std::map<std::string,std::string>& arguments);
+			void HandleMfxConfigRead(const std::map<std::string,std::string>& arguments);
+			void HandleMfxConfigGet(const std::map<std::string,std::string>& arguments);
+			void HandleMfxConfigWrite(const std::map<std::string,std::string>& arguments);
+			void HandleDccMappingRead(const std::map<std::string,std::string>& arguments);
+			void HandleDccMappingWrite(const std::map<std::string,std::string>& arguments);
+			void HandleTrackProtocols(const std::map<std::string,std::string>& arguments);
+			void HandleLocoDiscover(const std::map<std::string,std::string>& arguments);
 			void HandleCheckLocoAddress(const std::map<std::string,std::string>& arguments);
 
 		private:
+			static Protocol ParseProtocolArgument(const std::string& raw);
+			static std::string EscapeJsonString(const std::string& input);
 			static std::string ReformatLocoImage(const std::string& image,
 				const unsigned int width,
 				const unsigned int height,
