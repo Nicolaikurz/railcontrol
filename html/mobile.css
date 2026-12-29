@@ -63,23 +63,49 @@
 	font-family: inherit;
 }
 
-/* Floating Rueckschalter in der Legacy-Ansicht */
+/* Rueckschalter oben rechts in der Legacy-Menueleiste */
 #rc-legacy-switch-btn {
 	position: fixed;
-	right: 14px;
-	bottom: 14px;
+	top: 6px;
+	right: 10px;
 	z-index: 900;
+	height: 38px;
 	background: linear-gradient(135deg, #06b6d4, #0284c7);
 	color: #ffffff;
-	border-radius: 999px;
-	padding: 10px 16px;
+	border-radius: 8px;
+	padding: 0 14px;
 	font-size: 13px;
 	font-weight: 700;
 	cursor: pointer;
-	box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5);
+	box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
 	display: inline-flex;
 	align-items: center;
 	gap: 6px;
+}
+
+#rc-modern-app button.rc-ui-switch-btn {
+	justify-self: end;
+	margin-left: auto;
+	height: 30px;
+	padding: 0 10px;
+	border-radius: 8px;
+	border: 1px solid var(--rc-border);
+	background: rgba(255, 255, 255, 0.04);
+	color: var(--rc-text-muted);
+	font-size: 12px;
+	font-weight: 600;
+	cursor: pointer;
+	white-space: nowrap;
+	flex-shrink: 0;
+	display: inline-flex;
+	align-items: center;
+	transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+#rc-modern-app button.rc-ui-switch-btn:hover {
+	background: rgba(255, 255, 255, 0.1);
+	color: var(--rc-text);
+	border-color: var(--rc-accent);
 }
 
 #rc-legacy-switch-btn:hover {
@@ -825,9 +851,9 @@ body.rc-modern-ui #infobox .infoboxerror {
 
 	.rc-topbar {
 		display: grid;
-		grid-template-columns: auto minmax(0, 1fr) auto minmax(0, 1fr) auto;
+		grid-template-columns: auto minmax(0, 1fr) auto minmax(0, 1fr) auto auto;
 		align-items: center;
-		gap: 12px;
+		gap: 10px;
 		flex-wrap: nowrap;
 	}
 

@@ -1180,6 +1180,11 @@
 	function updateChromeTexts() {
 		const legacyBtn = document.getElementById('rc-legacy-switch-btn');
 		if (legacyBtn) legacyBtn.textContent = t('modernView');
+		const modernLegacyBtn = document.getElementById('rc-modern-legacy-btn');
+		if (modernLegacyBtn) {
+			modernLegacyBtn.textContent = 'Legacy';
+			modernLegacyBtn.title = t('legacyTitle');
+		}
 
 		const pillMap = { center: 'paneCenter', switchboard: 'paneSwitchboard', split: 'paneSplit', camera: 'paneCamera', more: 'paneMore' };
 		document.querySelectorAll('.rc-cockpit-pill').forEach(function (b) {
@@ -1266,6 +1271,7 @@
 			'      <button type="button" class="rc-cockpit-seg" data-side="right" data-sidemode="auto"></button>',
 			'      <button type="button" class="rc-cockpit-seg" data-side="right" data-sidemode="off"></button>',
 			'    </div>',
+			'    <button type="button" id="rc-modern-legacy-btn" class="rc-ui-switch-btn" title="Legacy UI">Legacy</button>',
 			'  </div>',
 			'  <nav class="rc-tabs" role="tablist">',
 			'    <button type="button" class="rc-tab-btn" data-tab="layout">',
@@ -1358,6 +1364,13 @@
 				}
 			}, 100);
 		});
+
+		const modernLegacyBtn = app.querySelector('#rc-modern-legacy-btn');
+		if (modernLegacyBtn) {
+			modernLegacyBtn.addEventListener('click', function () {
+				setUiMode('legacy');
+			});
+		}
 
 		app.querySelectorAll('.rc-tab-btn').forEach(function (btn) {
 			btn.addEventListener('click', function () {
