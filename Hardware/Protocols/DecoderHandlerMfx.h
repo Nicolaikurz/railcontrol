@@ -54,6 +54,8 @@ namespace Hardware { namespace Protocols
 			static bool ConsumeMfxVerifySingle(MfxUid& uid, Address& sid);
 			static bool GetCachedMfxConfig(const Address sid, DecoderDataMfx& out);
 			static void UpdateCachedMfxCv(const Address sid, const CvNumber cv, const CvIndex index, const CvValue value);
+			static void BeginMfxCvVerify(const Address sid, const CvNumber combinedCv);
+			static bool WaitMfxCvVerify(const Address sid, const CvNumber combinedCv, CvValue& actualValue, const unsigned int timeoutMs = 1800);
 
 		protected:
 			DecoderHandlerMfx(Manager* manager, const ControlID controlID, Logger::Logger* logger);

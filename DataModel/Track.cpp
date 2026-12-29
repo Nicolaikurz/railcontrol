@@ -128,6 +128,8 @@ namespace DataModel
 		{
 			case TrackTypeTurn:
 			case TrackTypeTunnelEnd:
+			case TrackTypeDoubleTurn:
+			case TrackTypeCrossing90:
 				SetHeight(Height1);
 				break;
 
@@ -135,6 +137,12 @@ namespace DataModel
 			case TrackTypeCrossingRight:
 			case TrackTypeCrossingSymetric:
 				SetHeight(Height2);
+				break;
+
+			case TrackTypeTurntable:
+			case TrackTypeTransferTable:
+				SetWidth(3);
+				SetHeight(3);
 				break;
 
 			default:

@@ -53,6 +53,9 @@ namespace Server { namespace Web
 			void HandleMoveGroup(const std::map<std::string,std::string>& arguments);
 			void HandleRotate(const std::map<std::string,std::string>& arguments);
 			void HandlePlanXmlExport();
+			void HandlePlanXmlPreloadSave(const std::map<std::string,std::string>& arguments, const std::string& postFile);
+			void HandlePlanXmlPreloadGet(const std::map<std::string,std::string>& arguments);
+			void HandlePlanXmlPreloadClear();
 			void HandleLayerCreateJson(const std::map<std::string,std::string>& arguments);
 	};
 }} // namespace Server::Web

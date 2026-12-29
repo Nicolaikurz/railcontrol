@@ -5593,7 +5593,8 @@
 						'  <div class="rc-card-head-row">',
 						'    <h2 class="rc-card-title">Gleisplan Import &amp; Export (Rocrail / RailBench plan.xml)</h2>',
 						'  </div>',
-						'  <div style="font-size:12px;color:var(--rc-text-muted);margin-bottom:10px;">Import legt neue Ebenen an – bestehende Gleise, Loks und Einstellungen bleiben unberührt.</div>',
+						'  <div id="rc-planxml-preload-banner" style="display:none;"></div>',
+						'  <div style="font-size:12px;color:var(--rc-text-muted);margin-bottom:10px;">Import öffnet ein Vorschau-Fenster zum Zuordnen der Weichen-Decoder und legt neue Ebenen an – bestehende Gleise, Loks und Einstellungen bleiben unberührt.</div>',
 						'  <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">',
 						'    <input type="file" id="rc-planxml-file" accept=".xml,text/xml,application/xml" style="display:none;">',
 						'    <button type="button" id="rc-planxml-import-btn" class="rc-btn-primary" style="width:auto;">' + rcIcon('save') + ' plan.xml importieren</button>',
@@ -5602,7 +5603,19 @@
 						'  <div id="rc-planxml-status" class="rc-cv-status" style="margin-top:8px;">Bereit (kompatibel mit RailBench &amp; Rocrail plan.xml).</div>',
 						'</div>'
 					].join('\n')
-					: ''),
+					: [
+						'<div class="rc-card">',
+						'  <div class="rc-card-head-row">',
+						'    <h2 class="rc-card-title">Gleisplan vorladen (plan.xml)</h2>',
+						'  </div>',
+						'  <div style="font-size:12px;color:var(--rc-text-muted);margin-bottom:10px;">Import &amp; Weichen-Zuordnung erfolgen am Rechner. Hier kannst du eine plan.xml vorladen und später am PC öffnen.</div>',
+						'  <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">',
+						'    <input type="file" id="rc-planxml-preload-file" accept=".xml,text/xml,application/xml" style="display:none;">',
+						'    <button type="button" id="rc-planxml-preload-btn" class="rc-btn-primary" style="width:auto;">' + rcIcon('save') + ' plan.xml vorladen</button>',
+						'  </div>',
+						'  <div id="rc-planxml-status" class="rc-cv-status" style="margin-top:8px;">Bereit zum Vorladen für den PC.</div>',
+						'</div>'
+					].join('\n')),
 				((state.cameras && state.cameras.length > 0)
 					? [
 						'<div class="rc-card">',
@@ -6014,9 +6027,14 @@
 					'    <h2 class="rc-card-title">Lok-Decoder &amp; Funktionsmapping (Desktop)</h2>',
 					'    <span class="rc-prog-badge safe">&#10003; 100 % Lokspezifisch (mfx SID #' + selLoco.address + ')</span>',
 					'  </div>',
-					'  <div style="display:flex;gap:8px;align-items:center;margin-bottom:10px;">',
-					'    <select id="rc-mfxmap-loco" class="rc-select" style="flex:1;">' + selOpts + '</select>',
+					'  <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px;">',
+					'    <select id="rc-mfxmap-loco" class="rc-select" style="flex:1;min-width:220px;">' + selOpts + '</select>',
 					'    <button type="button" id="rc-mfxmap-read" class="rc-btn-primary" style="width:auto;white-space:nowrap;">' + rcIcon('search') + ' Aus Decoder lesen</button>',
+					(cfg && cfg.cached
+						? '    <button type="button" id="rc-mfxmap-export" class="rc-btn-secondary" style="width:auto;white-space:nowrap;" title="Aktuelles mfx-Decoder-Profil als JSON sichern">' + rcIcon('save') + ' Profil sichern</button>'
+						+ '    <input type="file" id="rc-mfxmap-import-file" accept=".json,application/json" style="display:none;">'
+						+ '    <button type="button" id="rc-mfxmap-import" class="rc-btn-secondary" style="width:auto;white-space:nowrap;" title="Gesichertes mfx-Profil auf diese Lok schreiben">' + rcIcon('wrench') + ' Profil laden</button>'
+						: ''),
 					'  </div>',
 					(cfg && cfg.reading && cfg.progress >= 0
 						? '  <div class="rc-mfx-progress" style="margin-bottom:8px;"><div class="rc-mfx-progress-fill" style="width:' + Math.max(0, Math.min(100, cfg.progress)) + '%;"></div></div>'
@@ -6538,17 +6556,37 @@
 				inp.value = String(val);
 				if (!btn._origText) btn._origText = btn.textContent;
 				btn.disabled = true;
-				btn.textContent = 'Schreibe…';
-				state.mfxMap.status = 'Schreibe CV ' + cvNum + '[' + cvIdx + '] = ' + val + '…';
+				btn.textContent = 'Prüfe…';
+				state.mfxMap.status = 'Schreibe & prüfe CV ' + cvNum + '[' + cvIdx + '] = ' + val + '…';
 				const stEl = document.getElementById('rc-mfxmap-status');
 				if (stEl) stEl.textContent = state.mfxMap.status;
 				writeMfxCvValue(state.mfxMap.locoId, cvNum, cvIdx, val).then(function (res) {
-					const ok = !!(res && res.ok);
-					state.mfxMap.status = ok
-						? ('✓ CV ' + cvNum + '[' + cvIdx + '] = ' + val + ' in mfx-Decoder geschrieben.')
-						: ('Fehler: ' + ((res && res.error) || 'Schreiben fehlgeschlagen'));
-					if (stEl) stEl.textContent = state.mfxMap.status;
-					markWriteBtn(btn, btn.closest('.rc-mfxmap-param-row'), ok, state.mfxMap.status);
+					const verified = !!(res && res.ok && res.verified);
+					const mismatch = !!(res && res.ok && res.mismatch);
+					const timeout = !!(res && res.ok && res.timeout);
+					if (verified) {
+						state.mfxMap.status = '✓ Verifiziert: CV ' + cvNum + '[' + cvIdx + '] = ' + val + ' vom mfx-Decoder bestätigt.';
+						if (stEl) stEl.textContent = state.mfxMap.status;
+						markWriteBtn(btn, btn.closest('.rc-mfxmap-param-row'), true, state.mfxMap.status);
+						btn.textContent = '✓ Verifiziert';
+					} else if (mismatch) {
+						state.mfxMap.status = '! Abweichung: CV ' + cvNum + '[' + cvIdx + '] geschrieben=' + val + ', Decoder meldet ' + res.actual + ' (evtl. schreibgeschützt).';
+						if (stEl) stEl.textContent = state.mfxMap.status;
+						markWriteBtn(btn, btn.closest('.rc-mfxmap-param-row'), false, state.mfxMap.status);
+						btn.textContent = '! Ist ' + res.actual;
+					} else if (timeout) {
+						state.mfxMap.status = '✕ Keine Antwort vom mfx-Decoder bei Rücklese-Prüfung (CV ' + cvNum + '[' + cvIdx + ']).';
+						if (stEl) stEl.textContent = state.mfxMap.status;
+						markWriteBtn(btn, btn.closest('.rc-mfxmap-param-row'), false, state.mfxMap.status);
+						btn.textContent = '✕ Keine Antw.';
+					} else {
+						const ok = !!(res && res.ok);
+						state.mfxMap.status = ok
+							? ('✓ CV ' + cvNum + '[' + cvIdx + '] = ' + val + ' gesendet.')
+							: ('Fehler: ' + ((res && res.error) || 'Schreiben fehlgeschlagen'));
+						if (stEl) stEl.textContent = state.mfxMap.status;
+						markWriteBtn(btn, btn.closest('.rc-mfxmap-param-row'), ok, state.mfxMap.status);
+					}
 				}).catch(function () {
 					markWriteBtn(btn, btn.closest('.rc-mfxmap-param-row'), false, 'Fehler beim Schreiben von CV ' + cvNum);
 				});
@@ -6619,29 +6657,207 @@
 				const stEl = document.getElementById('rc-mfxmap-status');
 				if (!btn._origText) btn._origText = btn.textContent;
 				btn.disabled = true;
-				btn.textContent = 'Schreibe…';
-				state.mfxMap.status = 'Schreibe F' + nr + ' (' + writes.length + ' CVs)…';
+				btn.textContent = 'Prüfe…';
+				state.mfxMap.status = 'Schreibe & prüfe F' + nr + ' (' + writes.length + ' CVs)…';
 				if (stEl) stEl.textContent = state.mfxMap.status;
-				let allOk = true;
+				let verifiedCount = 0;
+				let mismatchCount = 0;
+				let timeoutCount = 0;
+				let errCount = 0;
 				let chain = Promise.resolve();
 				writes.forEach(function (w) {
 					chain = chain.then(function () {
 						return writeMfxCvValue(state.mfxMap.locoId, w.cv, w.idx, w.val).then(function (res) {
-							if (!res || !res.ok) allOk = false;
-						}).catch(function () { allOk = false; });
-					}).then(function () {
-						return new Promise(function (r) { setTimeout(r, 150); });
+							if (!res || !res.ok) errCount++;
+							else if (res.verified) verifiedCount++;
+							else if (res.mismatch) mismatchCount++;
+							else if (res.timeout) timeoutCount++;
+						}).catch(function () { errCount++; });
 					});
 				});
 				chain.then(function () {
-					state.mfxMap.status = allOk
-						? ('✓ F' + nr + ' (' + writes.length + ' CVs) in mfx-Decoder geschrieben.')
-						: ('Fehler beim Schreiben von F' + nr + '.');
-					if (stEl) stEl.textContent = state.mfxMap.status;
-					markWriteBtn(btn, btn.closest('tr'), allOk, state.mfxMap.status);
+					const allVerified = (verifiedCount === writes.length && writes.length > 0);
+					if (allVerified) {
+						state.mfxMap.status = '✓ Verifiziert: F' + nr + ' (' + verifiedCount + '/' + writes.length + ' CVs) vom mfx-Decoder bestätigt.';
+						if (stEl) stEl.textContent = state.mfxMap.status;
+						markWriteBtn(btn, btn.closest('tr'), true, state.mfxMap.status);
+						btn.textContent = '✓ Verifiziert';
+					} else if (mismatchCount > 0) {
+						state.mfxMap.status = '! F' + nr + ': ' + verifiedCount + ' verifiziert, ' + mismatchCount + ' Abweichung(en) vom Decoder gemeldet.';
+						if (stEl) stEl.textContent = state.mfxMap.status;
+						markWriteBtn(btn, btn.closest('tr'), false, state.mfxMap.status);
+						btn.textContent = '! Abweichung';
+					} else if (timeoutCount > 0) {
+						state.mfxMap.status = '✕ F' + nr + ': Keine Antwort bei ' + timeoutCount + '/' + writes.length + ' CV-Prüfungen.';
+						if (stEl) stEl.textContent = state.mfxMap.status;
+						markWriteBtn(btn, btn.closest('tr'), false, state.mfxMap.status);
+						btn.textContent = '✕ Keine Antw.';
+					} else {
+						state.mfxMap.status = 'Fehler beim Schreiben von F' + nr + '.';
+						if (stEl) stEl.textContent = state.mfxMap.status;
+						markWriteBtn(btn, btn.closest('tr'), false, state.mfxMap.status);
+					}
 				});
 			});
 		});
+
+		const mfxExportBtn = document.getElementById('rc-mfxmap-export');
+		if (mfxExportBtn) {
+			mfxExportBtn.addEventListener('click', function () {
+				const cfg = state.mfxMap.data;
+				if (!cfg || !cfg.cached) return;
+				const profile = {
+					format: 'railcontrol-mfx-profile',
+					version: 1,
+					exportedAt: new Date().toISOString(),
+					locoName: cfg.name || ('mfx_' + cfg.sid),
+					manufacturer: cfg.manufacturer,
+					product: cfg.product,
+					mappingVersion: cfg.mappingVersion || 1,
+					params: {
+						accel: cfg.accel,
+						brake: cfg.brake,
+						vmin: cfg.vmin,
+						vmax: cfg.vmax,
+						volume: cfg.volume
+					},
+					mappings: (cfg.mappings || []).map(function (m) {
+						return {
+							nr: m.nr,
+							moment: !!m.moment,
+							group: m.group || 0,
+							symbol1: m.symbol1 || 0,
+							symbol2: m.symbol2 || 0,
+							fwd1: m.fwd1 || 0,
+							fwd2: m.fwd2 || 0,
+							fwd3: m.fwd3 || 0,
+							rev1: m.rev1 || 0,
+							rev2: m.rev2 || 0,
+							rev3: m.rev3 || 0
+						};
+					})
+				};
+				const safeName = String(profile.locoName || 'mfx-decoder').replace(/[^a-zA-Z0-9_-]+/g, '_');
+				const blob = new Blob([JSON.stringify(profile, null, 2) + '\n'], { type: 'application/json;charset=utf-8' });
+				const url = URL.createObjectURL(blob);
+				const a = document.createElement('a');
+				a.href = url;
+				a.download = safeName + '.mfx-profile.json';
+				document.body.appendChild(a);
+				a.click();
+				setTimeout(function () { a.remove(); URL.revokeObjectURL(url); }, 300);
+				const stEl = document.getElementById('rc-mfxmap-status');
+				state.mfxMap.status = '✓ mfx-Profil „' + safeName + '.mfx-profile.json“ gesichert.';
+				if (stEl) stEl.textContent = state.mfxMap.status;
+				showWriteToast('✓ mfx-Profil gesichert', false);
+			});
+		}
+
+		const mfxImportBtn = document.getElementById('rc-mfxmap-import');
+		const mfxImportFile = document.getElementById('rc-mfxmap-import-file');
+		if (mfxImportBtn && mfxImportFile) {
+			mfxImportBtn.addEventListener('click', function () { mfxImportFile.click(); });
+			mfxImportFile.addEventListener('change', function () {
+				const file = mfxImportFile.files && mfxImportFile.files[0];
+				if (!file) return;
+				const cfg = state.mfxMap.data;
+				const stEl = document.getElementById('rc-mfxmap-status');
+				if (!cfg || !cfg.cached) {
+					if (stEl) stEl.textContent = 'Bitte Ziel-Decoder zuerst auslesen, bevor ein Profil geschrieben wird.';
+					mfxImportFile.value = '';
+					return;
+				}
+				const reader = new FileReader();
+				reader.onload = function () {
+					let prof = null;
+					try { prof = JSON.parse(String(reader.result || '')); } catch (e) { prof = null; }
+					if (!prof || prof.format !== 'railcontrol-mfx-profile') {
+						if (stEl) stEl.textContent = 'Ungültige Datei: Kein gültiges RailControl mfx-Profil (.mfx-profile.json).';
+						mfxImportFile.value = '';
+						return;
+					}
+					const sameType = (prof.manufacturer === cfg.manufacturer)
+						&& (prof.product === cfg.product)
+						&& ((prof.mappingVersion || 1) === (cfg.mappingVersion || 1));
+					const warnMsg = sameType
+						? ('Profil „' + (prof.locoName || file.name) + '“ auf „' + (cfg.name || ('#' + cfg.sid)) + '“ übertragen?\nEs werden nur abweichende CVs geschrieben und verifiziert.')
+						: ('ACHTUNG: Anderer Decoder-Typ!\nProfil: Hersteller ' + prof.manufacturer + ' · Produkt ' + prof.product + ' (Block v' + (prof.mappingVersion || 1) + ')\nZiel-Lok: Hersteller ' + cfg.manufacturer + ' · Produkt ' + cfg.product + ' (Block v' + (cfg.mappingVersion || 1) + ')\n\nTrotzdem alle passenden Parameter & Funktionszuordnungen schreiben?');
+					if (!window.confirm(warnMsg)) {
+						mfxImportFile.value = '';
+						return;
+					}
+					const writes = [];
+					const p = prof.params || {};
+					if (cfg.accelBrakeCv > 0) {
+						if (typeof p.accel === 'number' && p.accel !== cfg.accel) writes.push({ cv: cfg.accelBrakeCv, idx: 1, val: p.accel });
+						if (typeof p.brake === 'number' && p.brake !== cfg.brake) writes.push({ cv: cfg.accelBrakeCv, idx: 2, val: p.brake });
+					}
+					if (cfg.trimCv > 0) {
+						if (typeof p.vmin === 'number' && p.vmin !== cfg.vmin) writes.push({ cv: cfg.trimCv, idx: 1, val: p.vmin });
+						if (typeof p.vmax === 'number' && p.vmax !== cfg.vmax) writes.push({ cv: cfg.trimCv, idx: 2, val: p.vmax });
+					}
+					if (cfg.volumeCv > 0 && typeof p.volume === 'number' && p.volume !== cfg.volume) {
+						writes.push({ cv: cfg.volumeCv, idx: 1, val: p.volume });
+					}
+					(prof.mappings || []).forEach(function (pm) {
+						const tm = (cfg.mappings || []).find(function (x) { return x.nr === pm.nr; });
+						if (!tm) return;
+						if (tm.symbolCv > 0) {
+							const b1 = (pm.moment ? 0x80 : 0) | ((pm.group || 0) & 0x7F);
+							const curB1 = (tm.moment ? 0x80 : 0) | ((tm.group || 0) & 0x7F);
+							if (b1 !== curB1) writes.push({ cv: tm.symbolCv, idx: 1, val: b1 });
+							if ((pm.symbol1 || 0) !== (tm.symbol1 || 0)) writes.push({ cv: tm.symbolCv, idx: 2, val: pm.symbol1 || 0 });
+							if ((pm.symbol2 || 0) !== (tm.symbol2 || 0)) writes.push({ cv: tm.symbolCv, idx: 3, val: pm.symbol2 || 0 });
+						}
+						if (tm.forwardCv > 0) {
+							[1, 2, 3].forEach(function (bi) {
+								const nv = pm['fwd' + bi] || 0;
+								if (nv !== (tm['fwd' + bi] || 0)) writes.push({ cv: tm.forwardCv, idx: bi, val: nv });
+							});
+						}
+						if (tm.reverseCv > 0) {
+							[1, 2, 3].forEach(function (bi) {
+								const nv = pm['rev' + bi] || 0;
+								if (nv !== (tm['rev' + bi] || 0)) writes.push({ cv: tm.reverseCv, idx: bi, val: nv });
+							});
+						}
+					});
+					if (writes.length === 0) {
+						state.mfxMap.status = '✓ Profil ist bereits identisch mit dem aktuellen Decoder-Stand (0 CVs zu schreiben).';
+						if (stEl) stEl.textContent = state.mfxMap.status;
+						showWriteToast('✓ Profil bereits identisch', false);
+						mfxImportFile.value = '';
+						return;
+					}
+					mfxImportBtn.disabled = true;
+					let done = 0;
+					let verified = 0;
+					let failed = 0;
+					let chain = Promise.resolve();
+					writes.forEach(function (w) {
+						chain = chain.then(function () {
+							if (stEl) stEl.textContent = 'Übertrage Profil: CV ' + (done + 1) + ' / ' + writes.length + ' (CV ' + w.cv + '[' + w.idx + '] = ' + w.val + ')…';
+							return writeMfxCvValue(state.mfxMap.locoId, w.cv, w.idx, w.val).then(function (res) {
+								done++;
+								if (res && res.ok && res.verified) verified++;
+								else failed++;
+							}).catch(function () { done++; failed++; });
+						});
+					});
+					chain.then(function () {
+						mfxImportBtn.disabled = false;
+						mfxImportFile.value = '';
+						state.mfxMap.status = failed === 0
+							? ('✓ Profil übertragen & verifiziert (' + verified + '/' + writes.length + ' CVs).')
+							: ('! Profil übertragen: ' + verified + ' verifiziert, ' + failed + ' Abweichung/Timeout.');
+						if (stEl) stEl.textContent = state.mfxMap.status;
+						showWriteToast(state.mfxMap.status, failed > 0);
+						fetchMfxConfig(state.mfxMap.locoId, false);
+					});
+				};
+				reader.readAsText(file);
+			});
+		}
 
 		const qrThumb = document.getElementById('rc-qr-thumb');
 		const qrOpenBtn = document.getElementById('rc-qr-open-btn');
@@ -6680,6 +6896,476 @@
 			});
 		}
 
+		function parsePlanXmlDoc(raw, fallbackName) {
+			const doc = new DOMParser().parseFromString(raw, 'application/xml');
+			const planEl = doc.querySelector('plan');
+			if (!planEl) return null;
+			function oriToRot(ori) {
+				const o = String(ori || 'west').toLowerCase();
+				if (o === 'north') return 0;
+				if (o === 'west') return 1;
+				if (o === 'south') return 2;
+				if (o === 'east') return 3;
+				return 1;
+			}
+			const title = planEl.getAttribute('title') || String(fallbackName || 'Import').replace(/\.xml$/i, '') || 'Import';
+			const zNames = {};
+			Array.from(doc.querySelectorAll('zlevel')).forEach(function (zl) {
+				const z = parseInt(zl.getAttribute('z') || '0', 10) || 0;
+				zNames[z] = zl.getAttribute('title') || ('Ebene ' + (z + 1));
+			});
+			const tracks = [];
+			Array.from(doc.querySelectorAll('tk')).forEach(function (el, idx) {
+				const ttypeRaw = (el.getAttribute('type') || 'straight').toLowerCase();
+				const ttype = ttypeRaw === 'curve' ? 1
+					: (ttypeRaw === 'buffer' ? 2
+						: (ttypeRaw === 'connector' ? 6
+							: (ttypeRaw === 'dcurve' ? 10
+								: (ttypeRaw === 'crossing' ? 11
+									: (ttypeRaw === 'turntable' ? 12
+										: (ttypeRaw === 'transfertable' ? 13 : 0))))));
+				tracks.push({
+					idx: idx,
+					name: el.getAttribute('id') || ('T' + (idx + 1)),
+					z: parseInt(el.getAttribute('z') || '0', 10) || 0,
+					x: Math.max(0, parseInt(el.getAttribute('x') || '0', 10) || 0),
+					y: Math.max(0, parseInt(el.getAttribute('y') || '0', 10) || 0),
+					rot: oriToRot(el.getAttribute('ori')),
+					ttype: ttype,
+					size: (ttype === 12 || ttype === 13) ? 3 : 1
+				});
+			});
+			Array.from(doc.querySelectorAll('tt')).forEach(function (el, idx) {
+				tracks.push({
+					idx: tracks.length,
+					name: el.getAttribute('id') || ('DS' + (idx + 1)),
+					z: parseInt(el.getAttribute('z') || '0', 10) || 0,
+					x: Math.max(0, parseInt(el.getAttribute('x') || '0', 10) || 0),
+					y: Math.max(0, parseInt(el.getAttribute('y') || '0', 10) || 0),
+					rot: 0,
+					ttype: 12,
+					size: 3
+				});
+			});
+			Array.from(doc.querySelectorAll('seltab')).forEach(function (el, idx) {
+				tracks.push({
+					idx: tracks.length,
+					name: el.getAttribute('id') || ('SB' + (idx + 1)),
+					z: parseInt(el.getAttribute('z') || '0', 10) || 0,
+					x: Math.max(0, parseInt(el.getAttribute('x') || '0', 10) || 0),
+					y: Math.max(0, parseInt(el.getAttribute('y') || '0', 10) || 0),
+					rot: 0,
+					ttype: 13,
+					size: 3
+				});
+			});
+			const switches = Array.from(doc.querySelectorAll('sw')).map(function (el, idx) {
+				const st = (el.getAttribute('type') || 'left').toLowerCase();
+				const swType = st === 'right' ? 1 : (st === 'threeway' ? 2 : (st === 'dcrossing' ? 3 : 0));
+				return {
+					idx: idx,
+					name: el.getAttribute('id') || ('W' + (idx + 1)),
+					z: parseInt(el.getAttribute('z') || '0', 10) || 0,
+					x: Math.max(0, parseInt(el.getAttribute('x') || '0', 10) || 0),
+					y: Math.max(0, parseInt(el.getAttribute('y') || '0', 10) || 0),
+					rot: oriToRot(el.getAttribute('ori')),
+					swType: swType,
+					addr: Math.max(1, parseInt(el.getAttribute('addr1') || '0', 10) || (idx + 1)),
+					prot: (el.getAttribute('prot') || '').toUpperCase() === 'N' ? 5 : 9,
+					inv: (el.getAttribute('inv') || '').toLowerCase() === 'true'
+				};
+			});
+			const signals = Array.from(doc.querySelectorAll('sg')).map(function (el, idx) {
+				return {
+					idx: idx,
+					name: el.getAttribute('id') || ('S' + (idx + 1)),
+					z: parseInt(el.getAttribute('z') || '0', 10) || 0,
+					x: Math.max(0, parseInt(el.getAttribute('x') || '0', 10) || 0),
+					y: Math.max(0, parseInt(el.getAttribute('y') || '0', 10) || 0),
+					rot: oriToRot(el.getAttribute('ori')),
+					addr: Math.max(1, parseInt(el.getAttribute('addr') || '0', 10) || (idx + 1)),
+					prot: (el.getAttribute('prot') || '').toUpperCase() === 'N' ? 5 : 9
+				};
+			});
+			const usedZs = {};
+			tracks.concat(switches, signals).forEach(function (item) { usedZs[item.z] = true; });
+			const zList = Object.keys(usedZs).map(function (k) { return parseInt(k, 10); }).sort(function (a, b) { return a - b; });
+			return { title: title, zNames: zNames, zList: zList, tracks: tracks, switches: switches, signals: signals };
+		}
+
+		function buildPlanPreviewSvg(parsed, activeZ, selectedSwIdx) {
+			const edge = 36;
+			let maxX = 12;
+			let maxY = 6;
+			const layerTracks = parsed.tracks.filter(function (t) { return t.z === activeZ; });
+			const layerSwitches = parsed.switches.filter(function (s) { return s.z === activeZ; });
+			const layerSignals = parsed.signals.filter(function (s) { return s.z === activeZ; });
+			layerTracks.forEach(function (t) { maxX = Math.max(maxX, t.x + t.size + 1); maxY = Math.max(maxY, t.y + t.size + 1); });
+			layerSwitches.forEach(function (s) { maxX = Math.max(maxX, s.x + 2); maxY = Math.max(maxY, s.y + 2); });
+			const W = maxX * edge;
+			const H = maxY * edge;
+			const parts = [
+				'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + W + ' ' + H + '" width="' + W + '" height="' + H + '">',
+				'<rect width="100%" height="100%" fill="#0b1220"/>',
+				'<g stroke="#1e293b" stroke-width="1">'
+			];
+			for (let gx = 0; gx <= W; gx += edge) parts.push('<line x1="' + gx + '" y1="0" x2="' + gx + '" y2="' + H + '"/>');
+			for (let gy = 0; gy <= H; gy += edge) parts.push('<line x1="0" y1="' + gy + '" x2="' + W + '" y2="' + gy + '"/>');
+			parts.push('</g>');
+
+			function trackShape(tt) {
+				if (tt === 1) return '<polygon fill="#e2e8f0" points="0,21 0,15 21,36 15,36"/>';
+				if (tt === 2) return '<polygon fill="#e2e8f0" points="15,5 21,5 21,36 15,36"/><polygon fill="#e2e8f0" points="4,10 4,5 32,5 32,10"/>';
+				if (tt === 6) return '<polygon fill="#38bdf8" points="15,22 21,22 21,36 15,36"/><polygon fill="#38bdf8" points="18,1 6,22 30,22"/>';
+				if (tt === 10) return '<polygon fill="#e2e8f0" points="0,21 0,15 21,36 15,36"/><polygon fill="#e2e8f0" points="15,0 21,0 36,15 36,21"/>';
+				if (tt === 11) return '<polygon fill="#e2e8f0" points="15,0 21,0 21,36 15,36"/><polygon fill="#e2e8f0" points="0,15 36,15 36,21 0,21"/>';
+				if (tt === 12) return '<circle cx="54" cy="54" r="48" fill="none" stroke="#94a3b8" stroke-width="3"/><circle cx="54" cy="54" r="40" fill="none" stroke="#64748b" stroke-width="1" stroke-dasharray="4,4"/><line x1="54" y1="0" x2="54" y2="8" stroke="#94a3b8" stroke-width="6"/><line x1="100" y1="54" x2="108" y2="54" stroke="#94a3b8" stroke-width="6"/><line x1="54" y1="100" x2="54" y2="108" stroke="#94a3b8" stroke-width="6"/><line x1="0" y1="54" x2="8" y2="54" stroke="#94a3b8" stroke-width="6"/><polygon fill="#e2e8f0" points="51,6 57,6 57,102 51,102"/><rect x="57" y="46" width="8" height="16" fill="#94a3b8"/>';
+				if (tt === 13) return '<rect x="22" y="4" width="64" height="100" fill="none" stroke="#94a3b8" stroke-width="2"/><line x1="34" y1="4" x2="34" y2="104" stroke="#94a3b8" stroke-width="2"/><line x1="74" y1="4" x2="74" y2="104" stroke="#94a3b8" stroke-width="2"/><polygon fill="#e2e8f0" points="0,15 22,15 22,21 0,21"/><polygon fill="#e2e8f0" points="0,51 22,51 22,57 0,57"/><polygon fill="#e2e8f0" points="0,87 22,87 22,93 0,93"/><polygon fill="#e2e8f0" points="86,15 108,15 108,21 86,21"/><polygon fill="#e2e8f0" points="86,51 108,51 108,57 86,57"/><polygon fill="#e2e8f0" points="86,87 108,87 108,93 86,93"/><polygon fill="#e2e8f0" points="22,51 86,51 86,57 22,57"/><rect x="46" y="40" width="16" height="11" fill="#94a3b8"/>';
+				return '<polygon fill="#e2e8f0" points="15,0 21,0 21,36 15,36"/>';
+			}
+
+			function switchShape(st, isSel) {
+				const straightCol = isSel ? '#fde047' : '#38bdf8';
+				const branchCol = isSel ? '#f59e0b' : '#94a3b8';
+				if (st === 1) return '<polygon fill="' + branchCol + '" points="21,30 36,15 36,21 21,36"/><polygon fill="' + straightCol + '" points="15,0 21,0 21,30 15,36"/>';
+				if (st === 2) return '<polygon fill="' + branchCol + '" points="0,15 15,30 15,36 0,21"/><polygon fill="' + straightCol + '" points="15,0 21,0 21,36 15,36"/><polygon fill="' + branchCol + '" points="21,30 36,15 36,21 21,36"/>';
+				if (st === 3) return '<polygon fill="' + straightCol + '" points="15,0 21,0 21,36 15,36"/><polygon fill="' + branchCol + '" points="0,15 36,51 36,57 0,21"/>';
+				return '<polygon fill="' + branchCol + '" points="0,15 15,30 15,36 0,21"/><polygon fill="' + straightCol + '" points="15,0 21,0 21,36 15,30"/>';
+			}
+
+			layerTracks.forEach(function (t) {
+				const cx = t.size * 18;
+				const cy = t.size * 18;
+				const deg = (t.rot % 4) * 90;
+				const tf = 'translate(' + (t.x * edge) + ',' + (t.y * edge) + ')' + (deg ? (' rotate(' + deg + ',' + cx + ',' + cy + ')') : '');
+				parts.push('<g transform="' + tf + '">' + trackShape(t.ttype) + '</g>');
+			});
+
+			layerSignals.forEach(function (sg) {
+				const sx = sg.x * edge + 18;
+				const sy = sg.y * edge + 18;
+				parts.push('<circle cx="' + sx + '" cy="' + sy + '" r="6" fill="#22c55e" stroke="#0f172a" stroke-width="1.5"/>');
+			});
+
+			layerSwitches.forEach(function (sw) {
+				const isSel = (sw.idx === selectedSwIdx);
+				const x0 = sw.x * edge;
+				const y0 = sw.y * edge;
+				const deg = (sw.rot % 4) * 90;
+				const tf = 'translate(' + x0 + ',' + y0 + ')' + (deg ? (' rotate(' + deg + ',18,18)') : '');
+				parts.push('<g class="rc-pi-sw-hit" data-pi-sw="' + sw.idx + '">');
+				if (isSel) {
+					parts.push('<rect x="' + (x0 - 4) + '" y="' + (y0 - 4) + '" width="44" height="44" rx="7" fill="rgba(245,158,11,0.22)" stroke="#f59e0b" stroke-width="2.5"/>');
+				} else {
+					parts.push('<rect x="' + x0 + '" y="' + y0 + '" width="36" height="36" fill="transparent"/>');
+				}
+				parts.push('<g transform="' + tf + '">' + switchShape(sw.swType, isSel) + '</g>');
+				const labelY = Math.max(12, y0 - 6);
+				if (isSel) {
+					parts.push('<rect x="' + (x0 - 6) + '" y="' + (labelY - 12) + '" width="78" height="16" rx="4" fill="#f59e0b"/>');
+					parts.push('<text x="' + (x0 - 2) + '" y="' + labelY + '" fill="#0f172a" font-family="sans-serif" font-size="10" font-weight="800">' + escapeHtml(sw.name) + ' #' + sw.addr + '</text>');
+				}
+				parts.push('</g>');
+			});
+
+			parts.push('</svg>');
+			return parts.join('');
+		}
+
+		function openPlanXmlImportModal(parsed, stEl, fromPreload, fileInputToClear) {
+			if (!parsed || parsed.zList.length === 0) {
+				if (stEl) stEl.textContent = 'Keine Gleis-, Weichen- oder Signal-Elemente in der XML gefunden.';
+				return;
+			}
+			const existing = document.getElementById('rc-planimport-modal');
+			if (existing) existing.remove();
+
+			let activeZ = parsed.switches.length > 0 ? parsed.switches[0].z : parsed.zList[0];
+			let selectedSwIdx = parsed.switches.length > 0 ? parsed.switches[0].idx : -1;
+
+			const backdrop = document.createElement('div');
+			backdrop.id = 'rc-planimport-modal';
+			backdrop.className = 'rc-modal-backdrop';
+			const box = document.createElement('div');
+			box.className = 'rc-modal-box rc-planimport-modal';
+			backdrop.appendChild(box);
+			document.body.appendChild(backdrop);
+
+			function closeModal() {
+				backdrop.remove();
+				if (fileInputToClear) fileInputToClear.value = '';
+			}
+
+			const tabsHtml = parsed.zList.map(function (z) {
+				return '<button type="button" class="rc-planimport-tab' + (z === activeZ ? ' active' : '') + '" data-pi-z="' + z + '">' + escapeHtml(parsed.zNames[z] || ('Ebene ' + (z + 1))) + '</button>';
+			}).join('');
+
+			const rowsHtml = parsed.switches.length > 0
+				? parsed.switches.map(function (sw) {
+					const lname = parsed.zNames[sw.z] || ('Ebene ' + (sw.z + 1));
+					return '<div class="rc-planimport-row' + (sw.idx === selectedSwIdx ? ' active' : '') + '" data-pi-row="' + sw.idx + '">'
+						+ '<div class="rc-planimport-row-left">'
+						+ '  <span class="rc-planimport-sw-name">' + escapeHtml(sw.name) + '</span>'
+						+ '  <span class="rc-planimport-layer-badge">' + escapeHtml(lname) + '</span>'
+						+ '  <select data-pi-type="' + sw.idx + '">'
+						+ '    <option value="0"' + (sw.swType === 0 ? ' selected' : '') + '>Linksweiche</option>'
+						+ '    <option value="1"' + (sw.swType === 1 ? ' selected' : '') + '>Rechtsweiche</option>'
+						+ '    <option value="2"' + (sw.swType === 2 ? ' selected' : '') + '>Dreiwegweiche</option>'
+						+ '    <option value="3"' + (sw.swType === 3 ? ' selected' : '') + '>DKW</option>'
+						+ '  </select>'
+						+ '  <label class="rc-planimport-inv"><input type="checkbox" data-pi-inv="' + sw.idx + '"' + (sw.inv ? ' checked' : '') + '> Inv.</label>'
+						+ '</div>'
+						+ '<div class="rc-planimport-row-right">'
+						+ '  <select data-pi-prot="' + sw.idx + '">'
+						+ '    <option value="5"' + (sw.prot === 5 ? ' selected' : '') + '>DCC</option>'
+						+ '    <option value="9"' + (sw.prot === 9 ? ' selected' : '') + '>MM</option>'
+						+ '  </select>'
+						+ '  <input type="number" min="1" max="2048" data-pi-addr="' + sw.idx + '" value="' + sw.addr + '" aria-label="Adresse ' + escapeHtml(sw.name) + '">'
+						+ '</div>'
+						+ '</div>';
+				}).join('')
+				: '<div style="font-size:12px;color:var(--rc-text-muted);padding:12px;text-align:center;">Keine Weichen in dieser plan.xml enthalten.</div>';
+
+			box.innerHTML = [
+				'<div class="rc-planimport-head">',
+				'  <div>',
+				'    <h3 class="rc-planimport-title">Gleisplan importieren: ' + escapeHtml(parsed.title) + '</h3>',
+				'    <div style="font-size:12px;color:var(--rc-text-muted);">' + parsed.zList.length + ' Ebene(n) · ' + parsed.tracks.length + ' Gleise · ' + parsed.switches.length + ' Weichen · ' + parsed.signals.length + ' Signale</div>',
+				'  </div>',
+				'  <div class="rc-planimport-tabs">' + tabsHtml + '</div>',
+				'</div>',
+				'<div id="rc-pi-preview" class="rc-planimport-preview"></div>',
+				'<div class="rc-planimport-list-head"><span>Links: Weiche &amp; Typ</span><span>Rechts: Protokoll &amp; Adresse</span></div>',
+				'<div id="rc-pi-list" class="rc-planimport-list">' + rowsHtml + '</div>',
+				'<div class="rc-planimport-footer">',
+				'  <span id="rc-pi-status" style="font-size:12px;color:var(--rc-text-muted);">Klicke oben auf eine Weiche oder unten in die Liste zum Highlighten.</span>',
+				'  <div class="rc-planimport-actions">',
+				'    <button type="button" id="rc-pi-cancel" class="rc-btn-secondary">Abbrechen</button>',
+				'    <button type="button" id="rc-pi-confirm" class="rc-btn-primary">Jetzt importieren</button>',
+				'  </div>',
+				'</div>'
+			].join('\n');
+
+			function updatePreview() {
+				const prevEl = document.getElementById('rc-pi-preview');
+				if (prevEl) {
+					prevEl.innerHTML = buildPlanPreviewSvg(parsed, activeZ, selectedSwIdx);
+					prevEl.querySelectorAll('[data-pi-sw]').forEach(function (g) {
+						g.addEventListener('click', function () {
+							const idx = parseInt(g.getAttribute('data-pi-sw'), 10);
+							selectSwitch(idx, true);
+						});
+					});
+				}
+				box.querySelectorAll('[data-pi-z]').forEach(function (tb) {
+					tb.classList.toggle('active', parseInt(tb.getAttribute('data-pi-z'), 10) === activeZ);
+				});
+				box.querySelectorAll('[data-pi-row]').forEach(function (row) {
+					row.classList.toggle('active', parseInt(row.getAttribute('data-pi-row'), 10) === selectedSwIdx);
+				});
+			}
+
+			function selectSwitch(idx, focusAddr) {
+				const sw = parsed.switches.find(function (s) { return s.idx === idx; });
+				if (!sw) return;
+				selectedSwIdx = idx;
+				activeZ = sw.z;
+				updatePreview();
+				const row = box.querySelector('[data-pi-row="' + idx + '"]');
+				if (row) {
+					row.scrollIntoView({ block: 'nearest' });
+					if (focusAddr) {
+						const inp = row.querySelector('[data-pi-addr]');
+						if (inp) { inp.focus(); inp.select(); }
+					}
+				}
+			}
+
+			box.querySelectorAll('[data-pi-z]').forEach(function (tb) {
+				tb.addEventListener('click', function () {
+					activeZ = parseInt(tb.getAttribute('data-pi-z'), 10);
+					updatePreview();
+				});
+			});
+			box.querySelectorAll('[data-pi-row]').forEach(function (row) {
+				const idx = parseInt(row.getAttribute('data-pi-row'), 10);
+				row.addEventListener('click', function (ev) {
+					if (ev.target && (ev.target.tagName === 'SELECT' || ev.target.tagName === 'INPUT')) return;
+					selectSwitch(idx, true);
+				});
+				row.addEventListener('focusin', function () {
+					if (selectedSwIdx !== idx) selectSwitch(idx, false);
+				});
+			});
+			box.querySelectorAll('[data-pi-type]').forEach(function (sel) {
+				const idx = parseInt(sel.getAttribute('data-pi-type'), 10);
+				sel.addEventListener('change', function () {
+					const sw = parsed.switches.find(function (s) { return s.idx === idx; });
+					if (sw) { sw.swType = parseInt(sel.value, 10) || 0; selectSwitch(idx, false); }
+				});
+			});
+			box.querySelectorAll('[data-pi-inv]').forEach(function (chk) {
+				const idx = parseInt(chk.getAttribute('data-pi-inv'), 10);
+				chk.addEventListener('change', function () {
+					const sw = parsed.switches.find(function (s) { return s.idx === idx; });
+					if (sw) { sw.inv = !!chk.checked; selectSwitch(idx, false); }
+				});
+			});
+			box.querySelectorAll('[data-pi-prot]').forEach(function (sel) {
+				const idx = parseInt(sel.getAttribute('data-pi-prot'), 10);
+				sel.addEventListener('change', function () {
+					const sw = parsed.switches.find(function (s) { return s.idx === idx; });
+					if (sw) { sw.prot = parseInt(sel.value, 10) || 9; selectSwitch(idx, false); }
+				});
+			});
+			box.querySelectorAll('[data-pi-addr]').forEach(function (inp) {
+				const idx = parseInt(inp.getAttribute('data-pi-addr'), 10);
+				inp.addEventListener('input', function () {
+					const sw = parsed.switches.find(function (s) { return s.idx === idx; });
+					if (sw) { sw.addr = Math.max(1, parseInt(inp.value, 10) || 1); updatePreview(); }
+				});
+			});
+
+			document.getElementById('rc-pi-cancel').addEventListener('click', closeModal);
+			backdrop.addEventListener('click', function (ev) { if (ev.target === backdrop) closeModal(); });
+
+			document.getElementById('rc-pi-confirm').addEventListener('click', function () {
+				const confirmBtn = document.getElementById('rc-pi-confirm');
+				const piSt = document.getElementById('rc-pi-status');
+				confirmBtn.disabled = true;
+				const cid = getDefaultControlId(state.slots.left) || 0;
+				const zToLayerId = {};
+				let chain = Promise.resolve();
+				if (piSt) piSt.textContent = 'Lege ' + parsed.zList.length + ' neue Ebene(n) an…';
+				parsed.zList.forEach(function (z) {
+					const lname = parsed.title + (parsed.zList.length > 1 ? (' · ' + (parsed.zNames[z] || ('Ebene ' + (z + 1)))) : '');
+					chain = chain.then(function () {
+						return fetch('/?cmd=layercreatejson&name=' + encodeURIComponent(lname), { cache: 'no-store' })
+							.then(function (r) { return r.text(); })
+							.then(function (txt) {
+								const res = parseJsonFromHtml(txt);
+								if (res && res.ok && res.id > 0) zToLayerId[z] = res.id;
+							});
+					});
+				});
+				const tasks = [];
+				parsed.tracks.forEach(function (t) {
+					tasks.push(function () {
+						const lid = zToLayerId[t.z] || 1;
+						return fetch('/?cmd=tracksave&track=0&name=' + encodeURIComponent(t.name) + '&showname=0&posx=' + t.x + '&posy=' + t.y + '&posz=' + lid + '&rotation=' + t.rot + '&tracktype=' + t.ttype + '&length=' + t.size, { cache: 'no-store' });
+					});
+				});
+				parsed.switches.forEach(function (sw) {
+					const inv = sw.inv ? '&inverted=1' : '';
+					tasks.push(function () {
+						const lid = zToLayerId[sw.z] || 1;
+						return fetch('/?cmd=switchsave&switch=0&name=' + encodeURIComponent(sw.name) + '&type=' + sw.swType + '&control=' + cid + '&protocol=' + sw.prot + '&address=' + sw.addr + '&posx=' + sw.x + '&posy=' + sw.y + '&posz=' + lid + '&rotation=' + sw.rot + '&duration=250' + inv, { cache: 'no-store' });
+					});
+				});
+				parsed.signals.forEach(function (sg) {
+					tasks.push(function () {
+						const lid = zToLayerId[sg.z] || 1;
+						return fetch('/?cmd=signalsave&signal=0&name=' + encodeURIComponent(sg.name) + '&control=' + cid + '&protocol=' + sg.prot + '&address=' + sg.addr + '&posx=' + sg.x + '&posy=' + sg.y + '&posz=' + lid + '&rotation=' + sg.rot + '&duration=250', { cache: 'no-store' });
+					});
+				});
+				let done = 0;
+				tasks.forEach(function (fn) {
+					chain = chain.then(function () {
+						return fn().then(function () {
+							done++;
+							if (piSt) piSt.textContent = 'Importiere ' + done + ' / ' + tasks.length + ' Elemente…';
+						}).catch(function () {});
+					});
+				});
+				chain.then(function () {
+					if (fromPreload) {
+						fetch('/?cmd=planxmlpreloadclear', { cache: 'no-store' }).catch(function () {});
+					}
+					closeModal();
+					if (stEl) stEl.textContent = '✓ Import abgeschlossen: ' + done + ' Elemente auf ' + parsed.zList.length + ' neuer Ebene angelegt.';
+					showWriteToast('✓ plan.xml importiert (' + done + ' Elemente)', false);
+					setTimeout(function () { refreshUiStatus(); renderMorePane(); }, 400);
+				});
+			});
+
+			updatePreview();
+		}
+
+		// Desktop: Preload-Banner prüfen
+		const preloadBanner = document.getElementById('rc-planxml-preload-banner');
+		if (preloadBanner && isDesktopOrTablet()) {
+			fetch('/?cmd=planxmlpreloadget', { cache: 'no-store' })
+				.then(function (r) { return r.text(); })
+				.then(function (txt) {
+					const info = parseJsonFromHtml(txt);
+					if (!info || !info.ok || !info.hasPreload) return;
+					preloadBanner.style.display = 'flex';
+					preloadBanner.className = 'rc-planimport-preload-banner';
+					preloadBanner.innerHTML = '<span>Vorgeladene Datei: <strong>' + escapeHtml(info.name || 'plan.xml') + '</strong> (' + Math.round((info.size || 0) / 1024) + ' KB)</span>'
+						+ '<div style="display:flex;gap:6px;">'
+						+ '  <button type="button" id="rc-preload-open-btn" class="rc-cv-btn write">Öffnen &amp; anpassen</button>'
+						+ '  <button type="button" id="rc-preload-clear-btn" class="rc-cv-btn">Verwerfen</button>'
+						+ '</div>';
+					const openBtn = document.getElementById('rc-preload-open-btn');
+					if (openBtn) {
+						openBtn.addEventListener('click', function () {
+							fetch('/?cmd=planxmlpreloadget&raw=1', { cache: 'no-store' })
+								.then(function (r) { return r.text(); })
+								.then(function (xmlText) {
+									const s = xmlText.indexOf('<?xml');
+									const pIdx = xmlText.indexOf('<plan');
+									const start = (s !== -1) ? s : pIdx;
+									const end = xmlText.lastIndexOf('</plan>');
+									const clean = (start !== -1 && end !== -1) ? xmlText.slice(start, end + 7) : xmlText;
+									const parsed = parsePlanXmlDoc(clean, info.name || 'plan.xml');
+									openPlanXmlImportModal(parsed, document.getElementById('rc-planxml-status'), true, null);
+								});
+						});
+					}
+					const clrBtn = document.getElementById('rc-preload-clear-btn');
+					if (clrBtn) {
+						clrBtn.addEventListener('click', function () {
+							fetch('/?cmd=planxmlpreloadclear', { cache: 'no-store' }).then(function () {
+								preloadBanner.style.display = 'none';
+							});
+						});
+					}
+				})
+				.catch(function () {});
+		}
+
+		// Smartphone: nur Preload auf Server
+		const planPreloadBtn = document.getElementById('rc-planxml-preload-btn');
+		const planPreloadFile = document.getElementById('rc-planxml-preload-file');
+		if (planPreloadBtn && planPreloadFile) {
+			planPreloadBtn.addEventListener('click', function () { planPreloadFile.click(); });
+			planPreloadFile.addEventListener('change', function () {
+				const file = planPreloadFile.files && planPreloadFile.files[0];
+				if (!file) return;
+				const stEl = document.getElementById('rc-planxml-status');
+				if (stEl) stEl.textContent = 'Lade „' + file.name + '“ für den PC vor…';
+				const fd = new FormData();
+				fd.append('file', file, file.name);
+				fetch('/?cmd=planxmlpreloadsave&name=' + encodeURIComponent(file.name), { method: 'POST', body: fd })
+					.then(function (r) { return r.text(); })
+					.then(function (txt) {
+						const res = parseJsonFromHtml(txt);
+						if (res && res.ok) {
+							if (stEl) stEl.textContent = '✓ „' + file.name + '“ vorgeladen. Jetzt am PC unter „Mehr → Übersicht“ öffnen.';
+							showWriteToast('✓ plan.xml für PC vorgeladen', false);
+						} else {
+							if (stEl) stEl.textContent = 'Fehler: ' + ((res && res.error) || 'Vorladen fehlgeschlagen.');
+						}
+						planPreloadFile.value = '';
+					})
+					.catch(function () {
+						if (stEl) stEl.textContent = 'Fehler beim Hochladen.';
+						planPreloadFile.value = '';
+					});
+			});
+		}
+
+		// Desktop: Direkter Import mit Vorschau-Modal
 		const planXmlImportBtn = document.getElementById('rc-planxml-import-btn');
 		const planXmlFile = document.getElementById('rc-planxml-file');
 		if (planXmlImportBtn && planXmlFile) {
@@ -6691,113 +7377,13 @@
 				const reader = new FileReader();
 				reader.onload = function () {
 					const raw = String(reader.result || '');
-					const doc = new DOMParser().parseFromString(raw, 'application/xml');
-					const planEl = doc.querySelector('plan');
-					if (!planEl) {
+					const parsed = parsePlanXmlDoc(raw, file.name);
+					if (!parsed) {
 						if (stEl) stEl.textContent = 'Ungültige Datei: Kein <plan>-Element gefunden.';
-						return;
-					}
-					const title = planEl.getAttribute('title') || file.name.replace(/\.xml$/i, '') || 'Import';
-					const zlevels = Array.from(doc.querySelectorAll('zlevel'));
-					const zNames = {};
-					zlevels.forEach(function (zl) {
-						const z = parseInt(zl.getAttribute('z') || '0', 10) || 0;
-						zNames[z] = zl.getAttribute('title') || ('Ebene ' + (z + 1));
-					});
-					const tks = Array.from(doc.querySelectorAll('tk'));
-					const sws = Array.from(doc.querySelectorAll('sw'));
-					const sgs = Array.from(doc.querySelectorAll('sg'));
-					const fbs = Array.from(doc.querySelectorAll('fb'));
-					const usedZs = {};
-					tks.concat(sws, sgs, fbs).forEach(function (el) {
-						const z = parseInt(el.getAttribute('z') || '0', 10) || 0;
-						usedZs[z] = true;
-					});
-					const zList = Object.keys(usedZs).map(function (k) { return parseInt(k, 10); }).sort(function (a, b) { return a - b; });
-					if (zList.length === 0) {
-						if (stEl) stEl.textContent = 'Keine Gleis-, Weichen- oder Signal-Elemente in der XML gefunden.';
-						return;
-					}
-					function oriToRot(ori) {
-						const o = String(ori || 'west').toLowerCase();
-						if (o === 'north') return 0;
-						if (o === 'west') return 1;
-						if (o === 'south') return 2;
-						if (o === 'east') return 3;
-						return 1;
-					}
-					const cid = getDefaultControlId(state.slots.left) || 0;
-					const zToLayerId = {};
-					let chain = Promise.resolve();
-					if (stEl) stEl.textContent = 'Lege ' + zList.length + ' neue Ebene(n) an…';
-					zList.forEach(function (z) {
-						const lname = title + (zList.length > 1 ? (' · ' + (zNames[z] || ('Ebene ' + (z + 1)))) : '');
-						chain = chain.then(function () {
-							return fetch('/?cmd=layercreatejson&name=' + encodeURIComponent(lname), { cache: 'no-store' })
-								.then(function (r) { return r.text(); })
-								.then(function (txt) {
-									const res = parseJsonFromHtml(txt);
-									if (res && res.ok && res.id > 0) zToLayerId[z] = res.id;
-								});
-						});
-					});
-					const tasks = [];
-					tks.forEach(function (el, idx) {
-						const z = parseInt(el.getAttribute('z') || '0', 10) || 0;
-						const x = Math.max(0, parseInt(el.getAttribute('x') || '0', 10) || 0);
-						const y = Math.max(0, parseInt(el.getAttribute('y') || '0', 10) || 0);
-						const ttype = el.getAttribute('type') === 'curve' ? 1 : (el.getAttribute('type') === 'buffer' ? 2 : 0);
-						const rot = oriToRot(el.getAttribute('ori'));
-						const name = el.getAttribute('id') || ('T' + (idx + 1));
-						tasks.push(function () {
-							const lid = zToLayerId[z] || 1;
-							return fetch('/?cmd=tracksave&track=0&name=' + encodeURIComponent(name) + '&showname=0&posx=' + x + '&posy=' + y + '&posz=' + lid + '&rotation=' + rot + '&tracktype=' + ttype + '&length=1', { cache: 'no-store' });
-						});
-					});
-					sws.forEach(function (el, idx) {
-						const z = parseInt(el.getAttribute('z') || '0', 10) || 0;
-						const x = Math.max(0, parseInt(el.getAttribute('x') || '0', 10) || 0);
-						const y = Math.max(0, parseInt(el.getAttribute('y') || '0', 10) || 0);
-						const st = el.getAttribute('type') || 'left';
-						const swType = st === 'right' ? 1 : (st === 'threeway' ? 2 : (st === 'dcrossing' ? 3 : 0));
-						const rot = oriToRot(el.getAttribute('ori'));
-						const name = el.getAttribute('id') || ('W' + (idx + 1));
-						const addr = Math.max(1, parseInt(el.getAttribute('addr1') || '0', 10) || (idx + 1));
-						const prot = (el.getAttribute('prot') || '').toUpperCase() === 'N' ? 5 : 9;
-						const inv = (el.getAttribute('inv') || '').toLowerCase() === 'true' ? '&inverted=1' : '';
-						tasks.push(function () {
-							const lid = zToLayerId[z] || 1;
-							return fetch('/?cmd=switchsave&switch=0&name=' + encodeURIComponent(name) + '&type=' + swType + '&control=' + cid + '&protocol=' + prot + '&address=' + addr + '&posx=' + x + '&posy=' + y + '&posz=' + lid + '&rotation=' + rot + '&duration=250' + inv, { cache: 'no-store' });
-						});
-					});
-					sgs.forEach(function (el, idx) {
-						const z = parseInt(el.getAttribute('z') || '0', 10) || 0;
-						const x = Math.max(0, parseInt(el.getAttribute('x') || '0', 10) || 0);
-						const y = Math.max(0, parseInt(el.getAttribute('y') || '0', 10) || 0);
-						const rot = oriToRot(el.getAttribute('ori'));
-						const name = el.getAttribute('id') || ('S' + (idx + 1));
-						const addr = Math.max(1, parseInt(el.getAttribute('addr') || '0', 10) || (idx + 1));
-						const prot = (el.getAttribute('prot') || '').toUpperCase() === 'N' ? 5 : 9;
-						tasks.push(function () {
-							const lid = zToLayerId[z] || 1;
-							return fetch('/?cmd=signalsave&signal=0&name=' + encodeURIComponent(name) + '&control=' + cid + '&protocol=' + prot + '&address=' + addr + '&posx=' + x + '&posy=' + y + '&posz=' + lid + '&rotation=' + rot + '&duration=250', { cache: 'no-store' });
-						});
-					});
-					let done = 0;
-					tasks.forEach(function (fn) {
-						chain = chain.then(function () {
-							return fn().then(function () {
-								done++;
-								if (stEl) stEl.textContent = 'Importiere ' + done + ' / ' + tasks.length + ' Elemente…';
-							}).catch(function () {});
-						});
-					});
-					chain.then(function () {
-						if (stEl) stEl.textContent = '✓ Import abgeschlossen: ' + done + ' Elemente auf ' + zList.length + ' neuer Ebene angelegt.';
-						showWriteToast('✓ plan.xml importiert (' + done + ' Elemente)', false);
 						planXmlFile.value = '';
-						setTimeout(function () { refreshUiStatus(); }, 400);
-					});
+						return;
+					}
+					openPlanXmlImportModal(parsed, stEl, false, planXmlFile);
 				};
 				reader.readAsText(file);
 			});

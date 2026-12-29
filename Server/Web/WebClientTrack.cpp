@@ -151,6 +151,8 @@ namespace Server { namespace Web
 		{
 			case DataModel::TrackTypeTurn:
 			case DataModel::TrackTypeTunnelEnd:
+			case DataModel::TrackTypeDoubleTurn:
+			case DataModel::TrackTypeCrossing90:
 				height = DataModel::LayoutItem::Height1;
 				break;
 
@@ -158,6 +160,11 @@ namespace Server { namespace Web
 			case DataModel::TrackTypeCrossingRight:
 			case DataModel::TrackTypeCrossingSymetric:
 				height = DataModel::LayoutItem::Height2;
+				break;
+
+			case DataModel::TrackTypeTurntable:
+			case DataModel::TrackTypeTransferTable:
+				height = 3;
 				break;
 
 			default:
@@ -239,9 +246,13 @@ namespace Server { namespace Web
 		{
 			case DataModel::TrackTypeTurn:
 			case DataModel::TrackTypeTunnelEnd:
+			case DataModel::TrackTypeDoubleTurn:
+			case DataModel::TrackTypeCrossing90:
 			case DataModel::TrackTypeCrossingLeft:
 			case DataModel::TrackTypeCrossingRight:
 			case DataModel::TrackTypeCrossingSymetric:
+			case DataModel::TrackTypeTurntable:
+			case DataModel::TrackTypeTransferTable:
 				i_length.AddClass("hidden");
 				break;
 
@@ -292,6 +303,8 @@ namespace Server { namespace Web
 		{
 			case DataModel::TrackTypeTurn:
 			case DataModel::TrackTypeTunnelEnd:
+			case DataModel::TrackTypeDoubleTurn:
+			case DataModel::TrackTypeCrossing90:
 				height = DataModel::LayoutItem::Height1;
 				break;
 
@@ -299,6 +312,11 @@ namespace Server { namespace Web
 			case DataModel::TrackTypeCrossingRight:
 			case DataModel::TrackTypeCrossingSymetric:
 				height = DataModel::LayoutItem::Height2;
+				break;
+
+			case DataModel::TrackTypeTurntable:
+			case DataModel::TrackTypeTransferTable:
+				height = 3;
 				break;
 
 			default:

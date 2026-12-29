@@ -19,9 +19,14 @@ along with RailControl; see the file LICENCE. If not see
 */
 
 #include <climits>
+#include <cstdio>
+#include <cstdlib>
 #include <deque>
+#include <fstream>
 #include <limits>
 #include <map>
+#include <mutex>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -64,6 +69,9 @@ namespace Server { namespace Web
 		commands.Add("movegroup", [this](const Arguments& arguments) { HandleMoveGroup(arguments); });
 		commands.Add("rotate", [this](const Arguments& arguments) { HandleRotate(arguments); });
 		commands.Add("planxmlexport", [this](const Arguments&) { HandlePlanXmlExport(); });
+		commands.AddWithPostFile("planxmlpreloadsave", [this](const Arguments& arguments, const string& postFile) { HandlePlanXmlPreloadSave(arguments, postFile); });
+		commands.Add("planxmlpreloadget", [this](const Arguments& arguments) { HandlePlanXmlPreloadGet(arguments); });
+		commands.Add("planxmlpreloadclear", [this](const Arguments&) { HandlePlanXmlPreloadClear(); });
 		commands.Add("layercreatejson", [this](const Arguments& arguments) { HandleLayerCreateJson(arguments); });
 	}
 
@@ -450,6 +458,11 @@ namespace Server { namespace Web
 			const char* ttype = "straight";
 			if (tr->GetTrackType() == TrackTypeTurn) ttype = "curve";
 			else if (tr->GetTrackType() == TrackTypeEnd) ttype = "buffer";
+			else if (tr->GetTrackType() == TrackTypeLink) ttype = "connector";
+			else if (tr->GetTrackType() == TrackTypeDoubleTurn) ttype = "dcurve";
+			else if (tr->GetTrackType() == TrackTypeCrossing90) ttype = "crossing";
+			else if (tr->GetTrackType() == TrackTypeTurntable) ttype = "turntable";
+			else if (tr->GetTrackType() == TrackTypeTransferTable) ttype = "transfertable";
 			xml += "    <tk id=\"tk" + to_string(tr->GetID())
 				+ "\" type=\"" + ttype
 				+ "\" x=\"" + to_string(static_cast<int>(tr->GetPosX()))
@@ -518,6 +531,137 @@ namespace Server { namespace Web
 		xml += "</plan>\n";
 
 		client.ReplyHtmlWithHeader(HtmlTag().AddContent(xml));
+	}
+
+	namespace
+	{
+		std::mutex g_planPreloadMutex;
+
+		string GetPlanPreloadBasePath()
+		{
+			const char* xdg = std::getenv("XDG_CONFIG_HOME");
+			if (xdg != nullptr && xdg[0] != '\0')
+			{
+				return string(xdg) + "/railcontrol/preloaded-plan";
+			}
+			const char* home = std::getenv("HOME");
+			if (home != nullptr && home[0] != '\0')
+			{
+				return string(home) + "/.config/railcontrol/preloaded-plan";
+			}
+			return "preloaded-plan";
+		}
+
+		string EscapeJsonStr(const string& in)
+		{
+			string out;
+			out.reserve(in.size() + 8);
+			for (const char c : in)
+			{
+				switch (c)
+				{
+					case '"': out += "\\\""; break;
+					case '\\': out += "\\\\"; break;
+					case '\n': out += "\\n"; break;
+					case '\r': out += "\\r"; break;
+					case '\t': out += "\\t"; break;
+					default:
+						out += (static_cast<unsigned char>(c) < 0x20) ? ' ' : c;
+						break;
+				}
+			}
+			return out;
+		}
+	}
+
+	void WebClientLayer::HandlePlanXmlPreloadSave(const map<string, string>& arguments, const string& postFile)
+	{
+		if (postFile.empty() || postFile.size() > 2 * 1024 * 1024)
+		{
+			client.ReplyHtmlWithHeader(HtmlTag().AddContent("{\"ok\":false,\"error\":\"Ungueltige Dateigroesse (max. 2 MB).\"}"));
+			return;
+		}
+		if (postFile.find("<plan") == string::npos)
+		{
+			client.ReplyHtmlWithHeader(HtmlTag().AddContent("{\"ok\":false,\"error\":\"Keine gueltige plan.xml (<plan> fehlt).\"}"));
+			return;
+		}
+		string name = Utils::Utils::GetStringMapEntry(arguments, "name", "plan.xml");
+		if (name.empty())
+		{
+			name = "plan.xml";
+		}
+		if (name.size() > 120)
+		{
+			name = name.substr(0, 120);
+		}
+		std::lock_guard<std::mutex> lock(g_planPreloadMutex);
+		const string base = GetPlanPreloadBasePath();
+		const string xmlPath = base + ".xml";
+		const string metaPath = base + ".meta";
+		std::ofstream xout(xmlPath, std::ios::binary | std::ios::trunc);
+		if (!xout.is_open())
+		{
+			client.ReplyHtmlWithHeader(HtmlTag().AddContent("{\"ok\":false,\"error\":\"Speichern fehlgeschlagen.\"}"));
+			return;
+		}
+		xout.write(postFile.data(), static_cast<std::streamsize>(postFile.size()));
+		xout.close();
+		std::ofstream mout(metaPath, std::ios::trunc);
+		if (mout.is_open())
+		{
+			mout << name;
+			mout.close();
+		}
+		client.ReplyHtmlWithHeader(HtmlTag().AddContent("{\"ok\":true,\"name\":\"" + EscapeJsonStr(name) + "\",\"size\":" + to_string(postFile.size()) + "}"));
+	}
+
+	void WebClientLayer::HandlePlanXmlPreloadGet(const map<string, string>& arguments)
+	{
+		const bool raw = Utils::Utils::GetBoolMapEntry(arguments, "raw", false);
+		std::lock_guard<std::mutex> lock(g_planPreloadMutex);
+		const string base = GetPlanPreloadBasePath();
+		const string xmlPath = base + ".xml";
+		const string metaPath = base + ".meta";
+		std::ifstream xin(xmlPath, std::ios::binary);
+		if (!xin.is_open())
+		{
+			if (raw)
+			{
+				client.ReplyHtmlWithHeader(HtmlTag().AddContent(""));
+			}
+			else
+			{
+				client.ReplyHtmlWithHeader(HtmlTag().AddContent("{\"ok\":true,\"hasPreload\":false}"));
+			}
+			return;
+		}
+		std::ostringstream ss;
+		ss << xin.rdbuf();
+		const string content = ss.str();
+		xin.close();
+		if (raw)
+		{
+			client.ReplyHtmlWithHeader(HtmlTag().AddContent(content));
+			return;
+		}
+		string name = "plan.xml";
+		std::ifstream min(metaPath);
+		if (min.is_open())
+		{
+			std::getline(min, name);
+			min.close();
+		}
+		client.ReplyHtmlWithHeader(HtmlTag().AddContent("{\"ok\":true,\"hasPreload\":true,\"name\":\"" + EscapeJsonStr(name) + "\",\"size\":" + to_string(content.size()) + "}"));
+	}
+
+	void WebClientLayer::HandlePlanXmlPreloadClear()
+	{
+		std::lock_guard<std::mutex> lock(g_planPreloadMutex);
+		const string base = GetPlanPreloadBasePath();
+		std::remove((base + ".xml").c_str());
+		std::remove((base + ".meta").c_str());
+		client.ReplyHtmlWithHeader(HtmlTag().AddContent("{\"ok\":true}"));
 	}
 }} // namespace Server::Web
 

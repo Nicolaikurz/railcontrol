@@ -358,10 +358,38 @@ namespace Server { namespace Web
 			client.ReplyHtmlWithHeader(HtmlTag().AddContent("{\"ok\":false,\"error\":\"Invalid CV parameters\"}"));
 			return;
 		}
+		const bool doVerify = Utils::Utils::GetBoolMapEntry(arguments, "verify", true);
 		const CvNumber combinedCv = static_cast<CvNumber>(((cvIdx & 0x3F) << 10) | (cvNum & 0x3FF));
 		manager.ProgramWrite(loco.GetControlID(), ProgramModeMfx, loco.GetAddress(), combinedCv, static_cast<CvValue>(cvVal));
 		Hardware::Protocols::DecoderHandlerMfx::UpdateCachedMfxCv(loco.GetAddress(), static_cast<CvNumber>(cvNum), static_cast<CvIndex>(cvIdx), static_cast<CvValue>(cvVal));
-		client.ReplyHtmlWithHeader(HtmlTag().AddContent("{\"ok\":true,\"cv\":" + to_string(cvNum) + ",\"index\":" + to_string(cvIdx) + ",\"value\":" + to_string(cvVal) + "}"));
+
+		if (!doVerify)
+		{
+			client.ReplyHtmlWithHeader(HtmlTag().AddContent("{\"ok\":true,\"verified\":false,\"cv\":" + to_string(cvNum) + ",\"index\":" + to_string(cvIdx) + ",\"value\":" + to_string(cvVal) + "}"));
+			return;
+		}
+
+		// Wait briefly for the mfx decoder to commit the write, then read back this single CV to verify.
+		Utils::Utils::SleepForMilliseconds(200);
+		Hardware::Protocols::DecoderHandlerMfx::BeginMfxCvVerify(loco.GetAddress(), combinedCv);
+		manager.ProgramRead(loco.GetControlID(), ProgramModeMfx, loco.GetAddress(), combinedCv);
+		CvValue actualVal = 0;
+		const bool gotReply = Hardware::Protocols::DecoderHandlerMfx::WaitMfxCvVerify(loco.GetAddress(), combinedCv, actualVal, 1800);
+		const bool verified = gotReply && (static_cast<int>(actualVal) == cvVal);
+		const bool mismatch = gotReply && (static_cast<int>(actualVal) != cvVal);
+		const bool timeout = !gotReply;
+		string resp = "{\"ok\":true,\"cv\":" + to_string(cvNum)
+			+ ",\"index\":" + to_string(cvIdx)
+			+ ",\"value\":" + to_string(cvVal)
+			+ ",\"verified\":" + string(verified ? "true" : "false")
+			+ ",\"mismatch\":" + string(mismatch ? "true" : "false")
+			+ ",\"timeout\":" + string(timeout ? "true" : "false");
+		if (gotReply)
+		{
+			resp += ",\"actual\":" + to_string(static_cast<unsigned int>(actualVal));
+		}
+		resp += "}";
+		client.ReplyHtmlWithHeader(HtmlTag().AddContent(resp));
 	}
 
 	void WebClientLoco::HandleTrackProtocols(const map<string, string>& arguments)

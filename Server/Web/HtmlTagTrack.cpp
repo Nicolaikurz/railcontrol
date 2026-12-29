@@ -86,6 +86,45 @@ namespace Server { namespace Web
 				image = "<polygon class=\"track\" points=\"0,21 0,15 21,36 15,36\"/>";
 				break;
 
+			case DataModel::TrackTypeDoubleTurn:
+				image = "<polygon class=\"track\" points=\"0,21 0,15 21,36 15,36\"/>"
+					"<polygon class=\"track\" points=\"15,0 21,0 36,15 36,21\"/>";
+				break;
+
+			case DataModel::TrackTypeCrossing90:
+				image = "<polygon class=\"track\" points=\"15,0 21,0 21,36 15,36\"/>"
+					"<polygon class=\"track\" points=\"0,15 36,15 36,21 0,21\"/>";
+				break;
+
+			case DataModel::TrackTypeTurntable:
+				image = "<circle cx=\"54\" cy=\"54\" r=\"48\" fill=\"none\" stroke=\"gray\" stroke-width=\"3\"/>"
+					"<circle cx=\"54\" cy=\"54\" r=\"40\" fill=\"none\" stroke=\"gray\" stroke-width=\"1\" stroke-dasharray=\"4,4\"/>"
+					"<line x1=\"54\" y1=\"0\" x2=\"54\" y2=\"8\" stroke=\"gray\" stroke-width=\"6\"/>"
+					"<line x1=\"100\" y1=\"54\" x2=\"108\" y2=\"54\" stroke=\"gray\" stroke-width=\"6\"/>"
+					"<line x1=\"54\" y1=\"100\" x2=\"54\" y2=\"108\" stroke=\"gray\" stroke-width=\"6\"/>"
+					"<line x1=\"0\" y1=\"54\" x2=\"8\" y2=\"54\" stroke=\"gray\" stroke-width=\"6\"/>"
+					"<line x1=\"16\" y1=\"16\" x2=\"22\" y2=\"22\" stroke=\"gray\" stroke-width=\"5\"/>"
+					"<line x1=\"86\" y1=\"22\" x2=\"92\" y2=\"16\" stroke=\"gray\" stroke-width=\"5\"/>"
+					"<line x1=\"86\" y1=\"86\" x2=\"92\" y2=\"92\" stroke=\"gray\" stroke-width=\"5\"/>"
+					"<line x1=\"16\" y1=\"92\" x2=\"22\" y2=\"86\" stroke=\"gray\" stroke-width=\"5\"/>"
+					"<polygon class=\"track\" points=\"51,6 57,6 57,102 51,102\"/>"
+					"<rect x=\"57\" y=\"46\" width=\"8\" height=\"16\" fill=\"gray\"/>";
+				break;
+
+			case DataModel::TrackTypeTransferTable:
+				image = "<rect x=\"22\" y=\"4\" width=\"64\" height=\"100\" fill=\"none\" stroke=\"gray\" stroke-width=\"2\"/>"
+					"<line x1=\"34\" y1=\"4\" x2=\"34\" y2=\"104\" stroke=\"gray\" stroke-width=\"2\"/>"
+					"<line x1=\"74\" y1=\"4\" x2=\"74\" y2=\"104\" stroke=\"gray\" stroke-width=\"2\"/>"
+					"<polygon class=\"track\" points=\"0,15 22,15 22,21 0,21\"/>"
+					"<polygon class=\"track\" points=\"0,51 22,51 22,57 0,57\"/>"
+					"<polygon class=\"track\" points=\"0,87 22,87 22,93 0,93\"/>"
+					"<polygon class=\"track\" points=\"86,15 108,15 108,21 86,21\"/>"
+					"<polygon class=\"track\" points=\"86,51 108,51 108,57 86,57\"/>"
+					"<polygon class=\"track\" points=\"86,87 108,87 108,93 86,93\"/>"
+					"<polygon class=\"track\" points=\"22,51 86,51 86,57 22,57\"/>"
+					"<rect x=\"46\" y=\"40\" width=\"16\" height=\"11\" fill=\"gray\"/>";
+				break;
+
 			case DataModel::TrackTypeEnd:
 				image = "<polygon class=\"track\" points=\"15,5 21,5 21," + layoutHeight + " 15," + layoutHeight + "\"/>"
 					"<polygon class=\"track\" points=\"4,10 4,5 32,5 32,10\"/>";

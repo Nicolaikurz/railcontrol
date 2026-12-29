@@ -3150,7 +3150,7 @@ bool Manager::TrackPosition(const TrackID trackID,
 		return false;
 	}
 
-	if (!CheckLayoutItemPosition(track, posX, posY, track->GetPosZ(), LayoutItem::Width1, track->GetHeight(), track->GetRotation(), result))
+	if (!CheckLayoutItemPosition(track, posX, posY, track->GetPosZ(), track->GetWidth(), track->GetHeight(), track->GetRotation(), result))
 	{
 		return false;
 	}
@@ -3174,7 +3174,7 @@ bool Manager::TrackRotate(const TrackID trackID,
 
 	LayoutRotation newRotation = track->GetRotation();
 	++newRotation;
-	if (!CheckLayoutItemPosition(track, track->GetPosX(), track->GetPosY(), track->GetPosZ(), LayoutItem::Width1, track->GetHeight(), newRotation, result))
+	if (!CheckLayoutItemPosition(track, track->GetPosX(), track->GetPosY(), track->GetPosZ(), track->GetWidth(), track->GetHeight(), newRotation, result))
 	{
 		return false;
 	}
@@ -3196,17 +3196,20 @@ bool Manager::TrackChangeType(const TrackID trackID,
 		return false;
 	}
 
-	const unsigned int typeCount = static_cast<unsigned int>(TrackTypeCrossingSymetric) + 1;
+	const unsigned int typeCount = static_cast<unsigned int>(TrackTypeTransferTable) + 1;
 	unsigned int type = static_cast<unsigned int>(track->GetTrackType());
 	for (unsigned int i = 1; i < typeCount; ++i)
 	{
 		type = forward ? ((type + 1) % typeCount) : ((type + typeCount - 1) % typeCount);
 		const TrackType newType = static_cast<TrackType>(type);
+		LayoutItemSize newWidth = LayoutItem::Width1;
 		LayoutItemSize newHeight;
 		switch (newType)
 		{
 			case TrackTypeTurn:
 			case TrackTypeTunnelEnd:
+			case TrackTypeDoubleTurn:
+			case TrackTypeCrossing90:
 				newHeight = LayoutItem::Height1;
 				break;
 
@@ -3216,17 +3219,24 @@ bool Manager::TrackChangeType(const TrackID trackID,
 				newHeight = LayoutItem::Height2;
 				break;
 
+			case TrackTypeTurntable:
+			case TrackTypeTransferTable:
+				newWidth = 3;
+				newHeight = 3;
+				break;
+
 			default:
 				newHeight = track->GetHeight();
 				break;
 		}
 
-		if (!CheckLayoutItemPosition(track, track->GetPosX(), track->GetPosY(), track->GetPosZ(), LayoutItem::Width1, newHeight, track->GetRotation(), result))
+		if (!CheckLayoutItemPosition(track, track->GetPosX(), track->GetPosY(), track->GetPosZ(), newWidth, newHeight, track->GetRotation(), result))
 		{
 			continue;
 		}
 
 		track->SetTrackType(newType);
+		track->SetWidth(newWidth);
 		track->SetHeight(newHeight);
 
 		TrackSaveAndPublishSettings(track);

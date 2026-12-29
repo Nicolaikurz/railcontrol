@@ -24,6 +24,8 @@ along with RailControl; see the file LICENCE. If not see
 #include "Utils/Utils.h"
 #include <algorithm>
 #include <atomic>
+#include <chrono>
+#include <condition_variable>
 #include <thread>
 
 using std::string;
@@ -42,6 +44,48 @@ namespace Hardware { namespace Protocols
 		Address mfxVerifySingleSid = AddressNone;
 		std::mutex g_mfxCachedConfigMutex;
 		std::map<Address, DecoderDataMfx> g_mfxCachedConfigs;
+
+		struct PendingMfxCvVerify
+		{
+			bool active = false;
+			bool received = false;
+			Address sid = AddressNone;
+			CvNumber combinedCv = 0;
+			CvValue actualValue = 0;
+		};
+		std::mutex mfxCvVerifyMutex;
+		std::condition_variable mfxCvVerifyCv;
+		PendingMfxCvVerify mfxCvVerifyState;
+	}
+
+	void DecoderHandlerMfx::BeginMfxCvVerify(const Address sid, const CvNumber combinedCv)
+	{
+		std::lock_guard<std::mutex> lock(mfxCvVerifyMutex);
+		mfxCvVerifyState.active = true;
+		mfxCvVerifyState.received = false;
+		mfxCvVerifyState.sid = sid;
+		mfxCvVerifyState.combinedCv = combinedCv;
+		mfxCvVerifyState.actualValue = 0;
+	}
+
+	bool DecoderHandlerMfx::WaitMfxCvVerify(const Address sid, const CvNumber combinedCv, CvValue& actualValue, const unsigned int timeoutMs)
+	{
+		std::unique_lock<std::mutex> lock(mfxCvVerifyMutex);
+		const bool gotReply = mfxCvVerifyCv.wait_for(lock, std::chrono::milliseconds(timeoutMs), [&]() {
+			return mfxCvVerifyState.received
+				&& mfxCvVerifyState.sid == sid
+				&& mfxCvVerifyState.combinedCv == combinedCv;
+		});
+		if (gotReply)
+		{
+			actualValue = mfxCvVerifyState.actualValue;
+		}
+		if (mfxCvVerifyState.sid == sid && mfxCvVerifyState.combinedCv == combinedCv)
+		{
+			mfxCvVerifyState.active = false;
+			mfxCvVerifyState.received = false;
+		}
+		return gotReply;
 	}
 
 	bool DecoderHandlerMfx::GetCachedMfxConfig(const Address sid, DecoderDataMfx& out)
@@ -248,6 +292,20 @@ namespace Hardware { namespace Protocols
 		CvNumber cv,
 		const CvValue value)
 	{
+		{
+			std::lock_guard<std::mutex> vlock(mfxCvVerifyMutex);
+			if (mfxCvVerifyState.active
+				&& mfxCvVerifyState.sid == mfxSid
+				&& mfxCvVerifyState.combinedCv == cv)
+			{
+				mfxCvVerifyState.actualValue = value;
+				mfxCvVerifyState.received = true;
+				mfxCvVerifyCv.notify_all();
+				UpdateCachedMfxCv(mfxSid, static_cast<CvNumber>(cv & 0x3FF), static_cast<CvIndex>(cv >> 10), value);
+				return true;
+			}
+		}
+
 		std::lock_guard<std::mutex> lock(mfxDecodersMutex);
 		const std::map<Address,DecoderDataMfx>::iterator found = mfxDecoders.find(mfxSid);
 		if (found == mfxDecoders.end())

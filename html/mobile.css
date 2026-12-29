@@ -6317,3 +6317,229 @@ body.rc-modern-ui #rc-modern-app label.rc-dcc-cv29-opt input[type="checkbox"] {
 #rc-layout-host.rc-addr-rot90 .rc-layout-addr-badge {
 	transform: rotate(-90deg);
 }
+
+/* Interaktives plan.xml Import-Fenster (nur Desktop) */
+.rc-planimport-modal {
+	width: min(920px, 96vw);
+	max-height: 92vh;
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	padding: 16px;
+}
+
+.rc-planimport-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 10px;
+	flex-wrap: wrap;
+}
+
+.rc-planimport-title {
+	font-size: 16px;
+	font-weight: 800;
+	color: var(--rc-text);
+	margin: 0;
+}
+
+.rc-planimport-tabs {
+	display: flex;
+	gap: 6px;
+	flex-wrap: wrap;
+}
+
+.rc-planimport-modal button.rc-planimport-tab {
+	padding: 6px 12px;
+	border-radius: 8px;
+	border: 1px solid var(--rc-border-strong);
+	background: var(--rc-bg-soft, #0f172a);
+	color: var(--rc-text-muted);
+	font-size: 12px;
+	font-weight: 700;
+	cursor: pointer;
+}
+
+.rc-planimport-modal button.rc-planimport-tab.active {
+	background: #0284c7;
+	border-color: #38bdf8;
+	color: #fff;
+}
+
+.rc-planimport-preview {
+	background: #0b1220;
+	border: 1px solid var(--rc-border-strong);
+	border-radius: 10px;
+	padding: 8px;
+	min-height: 170px;
+	max-height: 40vh;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	overflow: auto;
+}
+
+.rc-planimport-preview svg {
+	max-width: 100%;
+	max-height: calc(40vh - 20px);
+	height: auto;
+	display: block;
+}
+
+.rc-planimport-preview .rc-pi-sw-hit {
+	cursor: pointer;
+}
+
+.rc-planimport-list-head {
+	display: flex;
+	justify-content: space-between;
+	font-size: 11px;
+	font-weight: 700;
+	text-transform: uppercase;
+	letter-spacing: 0.4px;
+	color: var(--rc-text-muted);
+	padding: 0 8px;
+}
+
+.rc-planimport-list {
+	flex: 1;
+	min-height: 140px;
+	max-height: 30vh;
+	overflow-y: auto;
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	padding-right: 4px;
+}
+
+.rc-planimport-row {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 10px;
+	padding: 8px 10px;
+	border-radius: 9px;
+	background: rgba(15, 23, 42, 0.72);
+	border: 1px solid var(--rc-border);
+	flex-wrap: wrap;
+}
+
+.rc-planimport-row.active {
+	border-color: #f59e0b;
+	background: rgba(245, 158, 11, 0.14);
+	box-shadow: 0 0 0 1px rgba(245, 158, 11, 0.35);
+}
+
+.rc-planimport-row-left {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	flex-wrap: wrap;
+}
+
+.rc-planimport-row-right {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	margin-left: auto;
+}
+
+.rc-planimport-sw-name {
+	font-weight: 800;
+	font-size: 13px;
+	min-width: 44px;
+	color: var(--rc-text);
+}
+
+.rc-planimport-layer-badge {
+	font-size: 11px;
+	color: var(--rc-text-muted);
+	background: rgba(148, 163, 184, 0.14);
+	border-radius: 5px;
+	padding: 2px 6px;
+}
+
+.rc-planimport-modal select,
+.rc-planimport-modal input[type="number"] {
+	background: #0f172a;
+	color: var(--rc-text);
+	border: 1px solid var(--rc-border-strong);
+	border-radius: 7px;
+	padding: 5px 8px;
+	font-size: 13px;
+	height: 32px;
+}
+
+.rc-planimport-modal input[type="number"] {
+	width: 78px;
+	font-variant-numeric: tabular-nums;
+	font-weight: 700;
+}
+
+.rc-planimport-inv {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	font-size: 12px;
+	color: var(--rc-text-muted);
+	cursor: pointer;
+	white-space: nowrap;
+}
+
+.rc-planimport-footer {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 10px;
+	flex-wrap: wrap;
+	border-top: 1px solid var(--rc-border);
+	padding-top: 10px;
+}
+
+.rc-planimport-actions {
+	display: flex;
+	gap: 8px;
+	margin-left: auto;
+}
+
+.rc-planimport-modal button.rc-btn-primary {
+	padding: 8px 16px;
+	border-radius: 8px;
+	background: #0284c7;
+	border: 1px solid #38bdf8;
+	color: #fff;
+	font-size: 13px;
+	font-weight: 700;
+	cursor: pointer;
+}
+
+.rc-planimport-modal button.rc-btn-primary:disabled {
+	opacity: 0.6;
+	cursor: default;
+}
+
+.rc-planimport-modal button.rc-btn-secondary {
+	padding: 8px 14px;
+	border-radius: 8px;
+	background: rgba(148, 163, 184, 0.14);
+	border: 1px solid var(--rc-border-strong);
+	color: var(--rc-text);
+	font-size: 13px;
+	font-weight: 700;
+	cursor: pointer;
+}
+
+.rc-planimport-preload-banner {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	flex-wrap: wrap;
+	padding: 8px 10px;
+	margin-bottom: 10px;
+	border-radius: 8px;
+	background: rgba(2, 132, 199, 0.14);
+	border: 1px solid rgba(56, 189, 248, 0.45);
+	font-size: 12px;
+	color: var(--rc-text);
+}
