@@ -48,6 +48,7 @@ namespace Server { namespace Web
 			}
 
 			virtual void ReplyHtmlWithHeader(const HtmlTag& tag) = 0;
+			virtual void ReplyXmlWithHeader(const std::string& xml, const std::string& filename = "plan.xml") = 0;
 
 			inline void ReplyResponse(const std::string& text)
 			{

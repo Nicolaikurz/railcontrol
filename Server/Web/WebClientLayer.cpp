@@ -19,9 +19,14 @@ along with RailControl; see the file LICENCE. If not see
 */
 
 #include <climits>
+#include <cstdio>
+#include <cstdlib>
 #include <deque>
+#include <fstream>
 #include <limits>
 #include <map>
+#include <mutex>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -63,6 +68,11 @@ namespace Server { namespace Web
 		commands.Add("layout", [this](const Arguments& arguments) { HandleLayout(arguments); });
 		commands.Add("movegroup", [this](const Arguments& arguments) { HandleMoveGroup(arguments); });
 		commands.Add("rotate", [this](const Arguments& arguments) { HandleRotate(arguments); });
+		commands.Add("planxmlexport", [this](const Arguments&) { HandlePlanXmlExport(); });
+		commands.AddWithPostFile("planxmlpreloadsave", [this](const Arguments& arguments, const string& postFile) { HandlePlanXmlPreloadSave(arguments, postFile); });
+		commands.Add("planxmlpreloadget", [this](const Arguments& arguments) { HandlePlanXmlPreloadGet(arguments); });
+		commands.Add("planxmlpreloadclear", [this](const Arguments&) { HandlePlanXmlPreloadClear(); });
+		commands.Add("layercreatejson", [this](const Arguments& arguments) { HandleLayerCreateJson(arguments); });
 	}
 
 	void WebClientLayer::HandleLayerEdit(const map<string, string>& arguments)
@@ -350,6 +360,328 @@ namespace Server { namespace Web
 		string result;
 		manager.LayoutItemRotate(ObjectIdentifier(arguments), result);
 		client.ReplyHtmlWithHeaderAndParagraph(result);
+	}
+
+	namespace
+	{
+		string EscapeXmlAttr(const string& in)
+		{
+			string out;
+			out.reserve(in.size());
+			for (const char c : in)
+			{
+				switch (c)
+				{
+					case '&': out += "&amp;"; break;
+					case '<': out += "&lt;"; break;
+					case '>': out += "&gt;"; break;
+					case '"': out += "&quot;"; break;
+					case '\'': out += "&apos;"; break;
+					default: out += c; break;
+				}
+			}
+			return out;
+		}
+
+		const char* RotationToRocrailOri(const LayoutItem::LayoutRotation rot)
+		{
+			switch (rot)
+			{
+				case LayoutItem::Rotation0: return "north";
+				case LayoutItem::Rotation90: return "west";
+				case LayoutItem::Rotation180: return "south";
+				case LayoutItem::Rotation270: return "east";
+				default: return "west";
+			}
+		}
+
+		const char* ProtocolToRocrailProt(const Protocol p)
+		{
+			if (p == ProtocolDCC) return "N";
+			if (p == ProtocolMM || p == ProtocolMM1 || p == ProtocolMM2 || p == ProtocolMFX) return "M";
+			return "D";
+		}
+	}
+
+	void WebClientLayer::HandleLayerCreateJson(const map<string, string>& arguments)
+	{
+		const string name = Utils::Utils::GetStringMapEntry(arguments, "name", "Import");
+		string result;
+		if (!manager.LayerSave(LayerNone, name, result))
+		{
+			client.ReplyHtmlWithHeader(HtmlTag().AddContent("{\"ok\":false,\"error\":\"" + EscapeXmlAttr(result) + "\"}"));
+			return;
+		}
+		LayerID createdId = LayerNone;
+		for (const auto& entry : manager.LayerListByName())
+		{
+			if (entry.first == name)
+			{
+				createdId = entry.second;
+				break;
+			}
+			if (entry.second > createdId)
+			{
+				createdId = entry.second;
+			}
+		}
+		client.ReplyHtmlWithHeader(HtmlTag().AddContent("{\"ok\":true,\"id\":" + to_string(static_cast<unsigned int>(createdId)) + "}"));
+	}
+
+	void WebClientLayer::HandlePlanXmlExport()
+	{
+		string xml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n";
+		xml += "<plan title=\"RailControl\" rocrailversion=\"2.1\" healthy=\"true\">\n";
+
+		map<LayerID, int> layerToZ;
+		int zIdx = 0;
+		for (const auto& entry : manager.LayerListByName())
+		{
+			const LayerID lid = entry.second;
+			layerToZ[lid] = zIdx;
+			xml += "  <zlevel title=\"" + EscapeXmlAttr(entry.first) + "\" z=\"" + to_string(zIdx) + "\"/>\n";
+			++zIdx;
+		}
+		if (layerToZ.empty())
+		{
+			layerToZ[LayerUndeletable] = 0;
+			xml += "  <zlevel title=\"Ebene 1\" z=\"0\"/>\n";
+		}
+
+		xml += "  <tklist>\n";
+		for (const auto& entry : manager.TrackList())
+		{
+			const Track* tr = entry.second;
+			if (!tr || tr->GetVisible() != LayoutItem::VisibleYes) continue;
+			const auto zit = layerToZ.find(static_cast<LayerID>(tr->GetPosZ()));
+			if (zit == layerToZ.end()) continue;
+			const char* ttype = "straight";
+			if (tr->GetTrackType() == TrackTypeTurn) ttype = "curve";
+			else if (tr->GetTrackType() == TrackTypeEnd) ttype = "buffer";
+			else if (tr->GetTrackType() == TrackTypeBridge) ttype = "bridge";
+			else if (tr->GetTrackType() == TrackTypeTunnel) ttype = "tunnel";
+			else if (tr->GetTrackType() == TrackTypeTunnelEnd) ttype = "tunnelend";
+			else if (tr->GetTrackType() == TrackTypeLink) ttype = "connector";
+			else if (tr->GetTrackType() == TrackTypeCrossingLeft) ttype = "crossingleft";
+			else if (tr->GetTrackType() == TrackTypeCrossingRight) ttype = "crossingright";
+			else if (tr->GetTrackType() == TrackTypeCrossingSymetric) ttype = "crossingsym";
+			else if (tr->GetTrackType() == TrackTypeDoubleTurn) ttype = "dcurve";
+			else if (tr->GetTrackType() == TrackTypeCrossing90) ttype = "crossing";
+			else if (tr->GetTrackType() == TrackTypeTurntable) ttype = "turntable";
+			else if (tr->GetTrackType() == TrackTypeTransferTable) ttype = "transfertable";
+			const DataModel::LayoutItem::LayoutRotation rot = tr->GetRotation();
+			const int baseX = static_cast<int>(tr->GetPosX());
+			const int baseY = static_cast<int>(tr->GetPosY());
+			const int len = (tr->GetTrackType() == TrackTypeStraight) ? std::max<int>(1, static_cast<int>(tr->GetHeight())) : 1;
+			const bool isHoriz = (rot == LayoutItem::Rotation90 || rot == LayoutItem::Rotation270);
+			for (int seg = 0; seg < len; ++seg)
+			{
+				const int sx = baseX + (isHoriz ? seg : 0);
+				const int sy = baseY + (isHoriz ? 0 : seg);
+				const string segId = (seg == 0) ? ("tk" + to_string(tr->GetID())) : ("tk" + to_string(tr->GetID()) + "_" + to_string(seg));
+				xml += "    <tk id=\"" + segId
+					+ "\" type=\"" + ttype
+					+ "\" x=\"" + to_string(sx)
+					+ "\" y=\"" + to_string(sy)
+					+ "\" z=\"" + to_string(zit->second)
+					+ "\" ori=\"" + RotationToRocrailOri(rot) + "\"/>\n";
+			}
+		}
+		xml += "  </tklist>\n";
+
+		xml += "  <swlist>\n";
+		for (const auto& entry : manager.SwitchList())
+		{
+			const Switch* sw = entry.second;
+			if (!sw || sw->GetVisible() != LayoutItem::VisibleYes) continue;
+			const auto zit = layerToZ.find(static_cast<LayerID>(sw->GetPosZ()));
+			if (zit == layerToZ.end()) continue;
+			const char* stype = "left";
+			bool dkwRight = false;
+			if (sw->GetAccessoryType() == SwitchTypeRight) stype = "right";
+			else if (sw->GetAccessoryType() == SwitchTypeThreeWay) stype = "threeway";
+			else if (sw->GetAccessoryType() == SwitchTypeMaerklinLeft) stype = "dcrossing";
+			else if (sw->GetAccessoryType() == SwitchTypeMaerklinRight) { stype = "dcrossing"; dkwRight = true; }
+			xml += "    <sw id=\"" + EscapeXmlAttr(sw->GetName())
+				+ "\" type=\"" + stype
+				+ "\" x=\"" + to_string(static_cast<int>(sw->GetPosX()))
+				+ "\" y=\"" + to_string(static_cast<int>(sw->GetPosY()))
+				+ "\" z=\"" + to_string(zit->second)
+				+ "\" ori=\"" + RotationToRocrailOri(sw->GetRotation())
+				+ "\" addr1=\"" + to_string(sw->GetAddress())
+				+ "\" prot=\"" + ProtocolToRocrailProt(sw->GetProtocol()) + "\""
+				+ (dkwRight ? " dir=\"true\"" : "")
+				+ (sw->GetInverted() ? " inv=\"true\"" : "") + "/>\n";
+		}
+		xml += "  </swlist>\n";
+
+		xml += "  <sglist>\n";
+		for (const auto& entry : manager.SignalList())
+		{
+			const Signal* sig = entry.second;
+			if (!sig || sig->GetVisible() != LayoutItem::VisibleYes) continue;
+			const auto zit = layerToZ.find(static_cast<LayerID>(sig->GetPosZ()));
+			if (zit == layerToZ.end()) continue;
+			xml += "    <sg id=\"" + EscapeXmlAttr(sig->GetName())
+				+ "\" type=\"light\" signal=\"main\" aspects=\"2\""
+				+ " x=\"" + to_string(static_cast<int>(sig->GetPosX()))
+				+ "\" y=\"" + to_string(static_cast<int>(sig->GetPosY()))
+				+ "\" z=\"" + to_string(zit->second)
+				+ "\" ori=\"" + RotationToRocrailOri(sig->GetRotation())
+				+ "\" addr=\"" + to_string(sig->GetAddress())
+				+ "\" prot=\"" + ProtocolToRocrailProt(sig->GetProtocol()) + "\"/>\n";
+		}
+		xml += "  </sglist>\n";
+
+		xml += "  <fblist>\n";
+		for (const auto& entry : manager.FeedbackList())
+		{
+			const Feedback* fb = entry.second;
+			if (!fb || fb->GetVisible() != LayoutItem::VisibleYes) continue;
+			const auto zit = layerToZ.find(static_cast<LayerID>(fb->GetPosZ()));
+			if (zit == layerToZ.end()) continue;
+			xml += "    <fb id=\"" + EscapeXmlAttr(fb->GetName())
+				+ "\" x=\"" + to_string(static_cast<int>(fb->GetPosX()))
+				+ "\" y=\"" + to_string(static_cast<int>(fb->GetPosY()))
+				+ "\" z=\"" + to_string(zit->second)
+				+ "\" ori=\"" + RotationToRocrailOri(fb->GetRotation())
+				+ "\" addr=\"" + to_string(fb->GetPin()) + "\"/>\n";
+		}
+		xml += "  </fblist>\n";
+		xml += "</plan>\n";
+
+		client.ReplyXmlWithHeader(xml, "plan.xml");
+	}
+
+	namespace
+	{
+		std::mutex g_planPreloadMutex;
+
+		string GetPlanPreloadBasePath()
+		{
+			const char* xdg = std::getenv("XDG_CONFIG_HOME");
+			if (xdg != nullptr && xdg[0] != '\0')
+			{
+				return string(xdg) + "/railcontrol/preloaded-plan";
+			}
+			const char* home = std::getenv("HOME");
+			if (home != nullptr && home[0] != '\0')
+			{
+				return string(home) + "/.config/railcontrol/preloaded-plan";
+			}
+			return "preloaded-plan";
+		}
+
+		string EscapeJsonStr(const string& in)
+		{
+			string out;
+			out.reserve(in.size() + 8);
+			for (const char c : in)
+			{
+				switch (c)
+				{
+					case '"': out += "\\\""; break;
+					case '\\': out += "\\\\"; break;
+					case '\n': out += "\\n"; break;
+					case '\r': out += "\\r"; break;
+					case '\t': out += "\\t"; break;
+					default:
+						out += (static_cast<unsigned char>(c) < 0x20) ? ' ' : c;
+						break;
+				}
+			}
+			return out;
+		}
+	}
+
+	void WebClientLayer::HandlePlanXmlPreloadSave(const map<string, string>& arguments, const string& postFile)
+	{
+		if (postFile.empty() || postFile.size() > 2 * 1024 * 1024)
+		{
+			client.ReplyHtmlWithHeader(HtmlTag().AddContent("{\"ok\":false,\"error\":\"Ungueltige Dateigroesse (max. 2 MB).\"}"));
+			return;
+		}
+		if (postFile.find("<plan") == string::npos)
+		{
+			client.ReplyHtmlWithHeader(HtmlTag().AddContent("{\"ok\":false,\"error\":\"Keine gueltige plan.xml (<plan> fehlt).\"}"));
+			return;
+		}
+		string name = Utils::Utils::GetStringMapEntry(arguments, "name", "plan.xml");
+		if (name.empty())
+		{
+			name = "plan.xml";
+		}
+		if (name.size() > 120)
+		{
+			name = name.substr(0, 120);
+		}
+		std::lock_guard<std::mutex> lock(g_planPreloadMutex);
+		const string base = GetPlanPreloadBasePath();
+		const string xmlPath = base + ".xml";
+		const string metaPath = base + ".meta";
+		std::ofstream xout(xmlPath, std::ios::binary | std::ios::trunc);
+		if (!xout.is_open())
+		{
+			client.ReplyHtmlWithHeader(HtmlTag().AddContent("{\"ok\":false,\"error\":\"Speichern fehlgeschlagen.\"}"));
+			return;
+		}
+		xout.write(postFile.data(), static_cast<std::streamsize>(postFile.size()));
+		xout.close();
+		std::ofstream mout(metaPath, std::ios::trunc);
+		if (mout.is_open())
+		{
+			mout << name;
+			mout.close();
+		}
+		client.ReplyHtmlWithHeader(HtmlTag().AddContent("{\"ok\":true,\"name\":\"" + EscapeJsonStr(name) + "\",\"size\":" + to_string(postFile.size()) + "}"));
+	}
+
+	void WebClientLayer::HandlePlanXmlPreloadGet(const map<string, string>& arguments)
+	{
+		const bool raw = Utils::Utils::GetBoolMapEntry(arguments, "raw", false);
+		std::lock_guard<std::mutex> lock(g_planPreloadMutex);
+		const string base = GetPlanPreloadBasePath();
+		const string xmlPath = base + ".xml";
+		const string metaPath = base + ".meta";
+		std::ifstream xin(xmlPath, std::ios::binary);
+		if (!xin.is_open())
+		{
+			if (raw)
+			{
+				client.ReplyHtmlWithHeader(HtmlTag().AddContent(""));
+			}
+			else
+			{
+				client.ReplyHtmlWithHeader(HtmlTag().AddContent("{\"ok\":true,\"hasPreload\":false}"));
+			}
+			return;
+		}
+		std::ostringstream ss;
+		ss << xin.rdbuf();
+		const string content = ss.str();
+		xin.close();
+		if (raw)
+		{
+			client.ReplyHtmlWithHeader(HtmlTag().AddContent(content));
+			return;
+		}
+		string name = "plan.xml";
+		std::ifstream min(metaPath);
+		if (min.is_open())
+		{
+			std::getline(min, name);
+			min.close();
+		}
+		client.ReplyHtmlWithHeader(HtmlTag().AddContent("{\"ok\":true,\"hasPreload\":true,\"name\":\"" + EscapeJsonStr(name) + "\",\"size\":" + to_string(content.size()) + "}"));
+	}
+
+	void WebClientLayer::HandlePlanXmlPreloadClear()
+	{
+		std::lock_guard<std::mutex> lock(g_planPreloadMutex);
+		const string base = GetPlanPreloadBasePath();
+		std::remove((base + ".xml").c_str());
+		std::remove((base + ".meta").c_str());
+		client.ReplyHtmlWithHeader(HtmlTag().AddContent("{\"ok\":true}"));
 	}
 }} // namespace Server::Web
 
