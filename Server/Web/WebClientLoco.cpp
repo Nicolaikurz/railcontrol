@@ -299,15 +299,19 @@ namespace Server { namespace Web
 		if (cached)
 		{
 			json += ",\"name\":\"" + EscapeJsonString(cfg.name) + "\"";
+			json += ",\"nameCv\":" + to_string(cfg.nameCv);
 			json += ",\"manufacturer\":" + to_string(cfg.manufacturer & 0xFF);
 			json += ",\"product\":" + to_string(cfg.product);
 			json += ",\"mappingVersion\":" + to_string(cfg.functionMappingVersion);
 			json += ",\"accelBrakeCv\":" + to_string(cfg.accelBrakeCv);
 			json += ",\"accel\":" + to_string(cfg.accel);
 			json += ",\"brake\":" + to_string(cfg.brake);
-			json += ",\"trimCv\":" + to_string(cfg.trimCv);
+			json += ",\"speedCv\":" + to_string(cfg.speedCv);
 			json += ",\"vmin\":" + to_string(cfg.vmin);
 			json += ",\"vmax\":" + to_string(cfg.vmax);
+			json += ",\"trimCv\":" + to_string(cfg.trimCv);
+			json += ",\"trimFwd\":" + to_string(cfg.trimFwd);
+			json += ",\"trimRev\":" + to_string(cfg.trimRev);
 			json += ",\"volumeCv\":" + to_string(cfg.volumeCv);
 			json += ",\"volume\":" + to_string(cfg.volume);
 			json += ",\"mappings\":[";
@@ -362,6 +366,35 @@ namespace Server { namespace Web
 		const CvNumber combinedCv = static_cast<CvNumber>(((cvIdx & 0x3F) << 10) | (cvNum & 0x3FF));
 		manager.ProgramWrite(loco.GetControlID(), ProgramModeMfx, loco.GetAddress(), combinedCv, static_cast<CvValue>(cvVal));
 		Hardware::Protocols::DecoderHandlerMfx::UpdateCachedMfxCv(loco.GetAddress(), static_cast<CvNumber>(cvNum), static_cast<CvIndex>(cvIdx), static_cast<CvValue>(cvVal));
+
+		// Keep RailControl's Loco DB immediately in sync when function symbols/types or decoder name are edited
+		{
+			Hardware::Protocols::DecoderDataMfx updatedCfg;
+			if (Hardware::Protocols::DecoderHandlerMfx::GetCachedMfxConfig(loco.GetAddress(), updatedCfg))
+			{
+				bool syncLoco = false;
+				DataModel::LocoConfig locoCopy = loco;
+				if (updatedCfg.nameCv != 0 && updatedCfg.nameCv == static_cast<CvNumber>(cvNum) && !updatedCfg.name.empty() && updatedCfg.name != locoCopy.GetName())
+				{
+					locoCopy.SetName(updatedCfg.name);
+					syncLoco = true;
+				}
+				for (const auto& m : updatedCfg.functionMappings)
+				{
+					if (m.symbolCv != 0 && m.symbolCv == static_cast<CvNumber>(cvNum))
+					{
+						locoCopy.SetFunctionStates(updatedCfg.GetLocoFunctions());
+						syncLoco = true;
+						break;
+					}
+				}
+				if (syncLoco)
+				{
+					string saveRes;
+					manager.LocoSave(locoCopy, saveRes);
+				}
+			}
+		}
 
 		if (!doVerify)
 		{

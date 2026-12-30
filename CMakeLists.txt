@@ -377,6 +377,13 @@ if(NOT ZLIB_FOUND)
 endif()
 target_link_libraries(${PROJECT_NAME} PRIVATE ZLIB::ZLIB)
 
+find_package(OpenSSL QUIET)
+if(OpenSSL_FOUND)
+	message(STATUS "OpenSSL found: enabling built-in HTTPS support (WITH_OPENSSL)")
+	target_compile_definitions(${PROJECT_NAME} PRIVATE WITH_OPENSSL)
+	target_link_libraries(${PROJECT_NAME} PRIVATE OpenSSL::SSL OpenSSL::Crypto)
+endif()
+
 set(CMAKE_SHARED_LIBRARY_LINK_CXX_FLAGS "")
 set(CMAKE_CXX_STANDARD 11)
 set(CMAKE_CXX_STANDARD_REQUIRED True)

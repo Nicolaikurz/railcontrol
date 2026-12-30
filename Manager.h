@@ -864,6 +864,9 @@ class Manager
 			return defaultClientUrl;
 		}
 
+		bool GetHttpsEnabled(const bool defaultValue = false) const;
+		void SaveHttpsEnabled(const bool enabled);
+
 		bool SettingsSave(const Languages::Language language,
 			const Logger::Logger::Level logLevel,
 			const std::string& defaultClientUrl,

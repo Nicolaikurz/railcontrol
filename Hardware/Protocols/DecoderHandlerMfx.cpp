@@ -109,12 +109,36 @@ namespace Hardware { namespace Protocols
 			return;
 		}
 		DecoderDataMfx& d = it->second;
+		if (d.nameCv != 0 && d.nameCv == cv && index >= 1 && index <= 16)
+		{
+			const size_t pos = static_cast<size_t>(index - 1);
+			if (value == 0)
+			{
+				if (pos < d.name.size())
+				{
+					d.name.resize(pos);
+				}
+			}
+			else if (value >= 0x20 && value != 0x7F)
+			{
+				if (d.name.size() <= pos)
+				{
+					d.name.resize(pos + 1, ' ');
+				}
+				d.name[pos] = static_cast<char>(value);
+			}
+		}
 		if (d.accelBrakeCv != 0 && d.accelBrakeCv == cv)
 		{
 			if (index == 1) d.accel = value;
 			else if (index == 2) d.brake = value;
 		}
 		if (d.trimCv != 0 && d.trimCv == cv)
+		{
+			if (index == 1) d.trimFwd = value;
+			else if (index == 2) d.trimRev = value;
+		}
+		if (d.speedCv != 0 && d.speedCv == cv)
 		{
 			if (index == 1) d.vmin = value;
 			else if (index == 2) d.vmax = value;
@@ -384,6 +408,9 @@ namespace Hardware { namespace Protocols
 					case MfxDecoderDrivingPropertiesCATypeTrim:
 						return ParseDrivingTrim(decoder, value);
 
+					case MfxDecoderDrivingPropertiesCATypeSpeedCurve:
+						return ParseDrivingSpeedCurve(decoder, value);
+
 					default:
 						ReadNextCA(decoder);
 						return true;
@@ -618,6 +645,7 @@ namespace Hardware { namespace Protocols
 
 		if (index == 0)
 		{
+			decoder.nameCv = decoder.readCv;
 			decoder.name.clear();
 		}
 		else
@@ -630,10 +658,16 @@ namespace Hardware { namespace Protocols
 			// The name is terminated by 0 or has a maximum of 16 characters.
 			if ((value == 0) || (index >= 16))
 			{
+				while (!decoder.name.empty() && decoder.name.back() == ' ')
+				{
+					decoder.name.pop_back();
+				}
 				if (!decoder.name.empty())
 				{
 					SetMfxLiveStatus("mfx #" + std::to_string(decoder.sid) + ": Name '" + decoder.name + "' gelesen, lese Funktionen...", 45, true);
 				}
+				// Stop parsing any remaining bytes of the current 4-byte multibyte read as name characters.
+				decoder.caType = 0;
 				ReadNextCA(decoder);
 				return true;
 			}
@@ -773,12 +807,12 @@ namespace Hardware { namespace Protocols
 				return true;
 
 			case 1:
-				decoder.vmin = value;
+				decoder.trimFwd = value;
 				ReadNextIndex(decoder);
 				return true;
 
 			case 2:
-				decoder.vmax = value;
+				decoder.trimRev = value;
 				ReadNextCA(decoder);
 				return true;
 
@@ -788,6 +822,33 @@ namespace Hardware { namespace Protocols
 
 			default:
 				return false;
+		}
+	}
+
+	bool DecoderHandlerMfx::ParseDrivingSpeedCurve(DecoderDataMfx& decoder,
+		const CvValue value)
+	{
+		const CvIndex index = decoder.readIndex;
+		switch (index)
+		{
+			case 0:
+				decoder.speedCv = decoder.readCv;
+				ReadNextIndex(decoder);
+				return true;
+
+			case 1:
+				decoder.vmin = value;
+				ReadNextIndex(decoder);
+				return true;
+
+			case 2:
+				decoder.vmax = value;
+				ReadNextCA(decoder);
+				return true;
+
+			default:
+				ReadNextCA(decoder);
+				return true;
 		}
 	}
 

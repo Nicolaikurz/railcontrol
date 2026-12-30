@@ -17,6 +17,11 @@ LDFLAGS=-g
 LIBS=-lpthread -ldl -lsqlite3 -lz
 LIBSAMALGAMATION=-lpthread -ldl -lsqlite3 -lz
 
+ifneq ($(shell pkg-config --exists openssl 2>/dev/null && echo yes),)
+CXXFLAGS += -DWITH_OPENSSL
+LIBS += $(shell pkg-config --libs openssl)
+endif
+
 TMPDIR=/tmp/RailControl
 TMPDIRCYGWIN=/RailControl
 

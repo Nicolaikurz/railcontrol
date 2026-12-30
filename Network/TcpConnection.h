@@ -27,6 +27,11 @@ along with RailControl; see the file LICENCE. If not see
 
 #include "Utils/Network.h"
 
+#ifdef WITH_OPENSSL
+typedef struct ssl_st SSL;
+typedef struct ssl_ctx_st SSL_CTX;
+#endif
+
 namespace Network
 {
 	class TcpConnection
@@ -40,6 +45,9 @@ namespace Network
 				const struct sockaddr_storage* address = nullptr)
 			:	connectionSocket(socket),
 				connected(socket != 0)
+#ifdef WITH_OPENSSL
+				, ssl(nullptr)
+#endif
 			{
 				if (address)
 				{
@@ -57,8 +65,14 @@ namespace Network
 			:	connectionSocket(other.connectionSocket),
 				connected(other.connected.exchange(false)),
 				address(other.address)
+#ifdef WITH_OPENSSL
+				, ssl(other.ssl)
+#endif
 			{
 				other.connectionSocket = 0;
+#ifdef WITH_OPENSSL
+				other.ssl = nullptr;
+#endif
 			}
 
 			inline ~TcpConnection()
@@ -67,6 +81,20 @@ namespace Network
 			}
 
 			void Terminate() const;
+
+#ifdef WITH_OPENSSL
+			bool EnableTlsServer(SSL_CTX* ctx) const;
+
+			inline bool IsTls() const
+			{
+				return ssl != nullptr;
+			}
+#else
+			inline bool IsTls() const
+			{
+				return false;
+			}
+#endif
 
 			// Shuts down the receiving direction of the connection.
 			// A thread waiting in Receive() returns immediately, sending is still possible.
@@ -112,5 +140,8 @@ namespace Network
 			// otherwise the socket number could already be reused by another socket
 			mutable std::mutex socketMutex;
 			struct sockaddr_storage address;
+#ifdef WITH_OPENSSL
+			mutable SSL* ssl;
+#endif
 	};
 }

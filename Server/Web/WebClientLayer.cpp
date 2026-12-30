@@ -458,17 +458,34 @@ namespace Server { namespace Web
 			const char* ttype = "straight";
 			if (tr->GetTrackType() == TrackTypeTurn) ttype = "curve";
 			else if (tr->GetTrackType() == TrackTypeEnd) ttype = "buffer";
+			else if (tr->GetTrackType() == TrackTypeBridge) ttype = "bridge";
+			else if (tr->GetTrackType() == TrackTypeTunnel) ttype = "tunnel";
+			else if (tr->GetTrackType() == TrackTypeTunnelEnd) ttype = "tunnelend";
 			else if (tr->GetTrackType() == TrackTypeLink) ttype = "connector";
+			else if (tr->GetTrackType() == TrackTypeCrossingLeft) ttype = "crossingleft";
+			else if (tr->GetTrackType() == TrackTypeCrossingRight) ttype = "crossingright";
+			else if (tr->GetTrackType() == TrackTypeCrossingSymetric) ttype = "crossingsym";
 			else if (tr->GetTrackType() == TrackTypeDoubleTurn) ttype = "dcurve";
 			else if (tr->GetTrackType() == TrackTypeCrossing90) ttype = "crossing";
 			else if (tr->GetTrackType() == TrackTypeTurntable) ttype = "turntable";
 			else if (tr->GetTrackType() == TrackTypeTransferTable) ttype = "transfertable";
-			xml += "    <tk id=\"tk" + to_string(tr->GetID())
-				+ "\" type=\"" + ttype
-				+ "\" x=\"" + to_string(static_cast<int>(tr->GetPosX()))
-				+ "\" y=\"" + to_string(static_cast<int>(tr->GetPosY()))
-				+ "\" z=\"" + to_string(zit->second)
-				+ "\" ori=\"" + RotationToRocrailOri(tr->GetRotation()) + "\"/>\n";
+			const DataModel::LayoutItem::LayoutRotation rot = tr->GetRotation();
+			const int baseX = static_cast<int>(tr->GetPosX());
+			const int baseY = static_cast<int>(tr->GetPosY());
+			const int len = (tr->GetTrackType() == TrackTypeStraight) ? std::max<int>(1, static_cast<int>(tr->GetHeight())) : 1;
+			const bool isHoriz = (rot == LayoutItem::Rotation90 || rot == LayoutItem::Rotation270);
+			for (int seg = 0; seg < len; ++seg)
+			{
+				const int sx = baseX + (isHoriz ? seg : 0);
+				const int sy = baseY + (isHoriz ? 0 : seg);
+				const string segId = (seg == 0) ? ("tk" + to_string(tr->GetID())) : ("tk" + to_string(tr->GetID()) + "_" + to_string(seg));
+				xml += "    <tk id=\"" + segId
+					+ "\" type=\"" + ttype
+					+ "\" x=\"" + to_string(sx)
+					+ "\" y=\"" + to_string(sy)
+					+ "\" z=\"" + to_string(zit->second)
+					+ "\" ori=\"" + RotationToRocrailOri(rot) + "\"/>\n";
+			}
 		}
 		xml += "  </tklist>\n";
 
@@ -480,9 +497,11 @@ namespace Server { namespace Web
 			const auto zit = layerToZ.find(static_cast<LayerID>(sw->GetPosZ()));
 			if (zit == layerToZ.end()) continue;
 			const char* stype = "left";
+			bool dkwRight = false;
 			if (sw->GetAccessoryType() == SwitchTypeRight) stype = "right";
 			else if (sw->GetAccessoryType() == SwitchTypeThreeWay) stype = "threeway";
-			else if (sw->GetAccessoryType() == SwitchTypeMaerklinLeft || sw->GetAccessoryType() == SwitchTypeMaerklinRight) stype = "dcrossing";
+			else if (sw->GetAccessoryType() == SwitchTypeMaerklinLeft) stype = "dcrossing";
+			else if (sw->GetAccessoryType() == SwitchTypeMaerklinRight) { stype = "dcrossing"; dkwRight = true; }
 			xml += "    <sw id=\"" + EscapeXmlAttr(sw->GetName())
 				+ "\" type=\"" + stype
 				+ "\" x=\"" + to_string(static_cast<int>(sw->GetPosX()))
@@ -491,6 +510,7 @@ namespace Server { namespace Web
 				+ "\" ori=\"" + RotationToRocrailOri(sw->GetRotation())
 				+ "\" addr1=\"" + to_string(sw->GetAddress())
 				+ "\" prot=\"" + ProtocolToRocrailProt(sw->GetProtocol()) + "\""
+				+ (dkwRight ? " dir=\"true\"" : "")
 				+ (sw->GetInverted() ? " inv=\"true\"" : "") + "/>\n";
 		}
 		xml += "  </swlist>\n";

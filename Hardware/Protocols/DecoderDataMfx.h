@@ -78,10 +78,14 @@ namespace Hardware { namespace Protocols
 			std::vector<DecoderDataMfxFunctionMapping> functionMappings;
 
 			// Additional parsed mfx configuration blocks (CV number 0 = not reported by decoder)
+			CvNumber nameCv = 0;       // Block 0x01, CA 0x18: idx 1..16 = 16-char ASCII loco name (0-terminated)
 			CvNumber accelBrakeCv = 0; // Block 0x05, CA 0x13: idx 1 = accel, idx 2 = brake
 			CvValue accel = 0;
 			CvValue brake = 0;
-			CvNumber trimCv = 0;       // Block 0x05, CA 0x14: idx 1 = vmin, idx 2 = vmax
+			CvNumber trimCv = 0;       // Block 0x05, CA 0x14: idx 1 = forward trim (128=100%), idx 2 = reverse trim
+			CvValue trimFwd = 128;
+			CvValue trimRev = 128;
+			CvNumber speedCv = 0;      // Block 0x05, CA 0x17: idx 1 = Vmin, idx 2 = Vmax
 			CvValue vmin = 0;
 			CvValue vmax = 0;
 			CvNumber volumeCv = 0;     // Block 0x08, CA 0x10: idx 1 = master volume

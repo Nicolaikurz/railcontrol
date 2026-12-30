@@ -89,6 +89,14 @@ namespace Server { namespace Web
 		tabMenu.AddChildTag(WebClientStatic::HtmlTagTabMenuItem("database", Languages::TextDatabase));
 		{
 			const Languages::Language lang = Languages::GetDefaultLanguage();
+			const string trackProtoLabel = (lang == Languages::DE) ? "Gleis / mfx" : ((lang == Languages::ES) ? "Vía / mfx" : "Track / mfx");
+			HtmlTag trackProtoTabBtn("button");
+			trackProtoTabBtn.AddClass("tab_button");
+			trackProtoTabBtn.AddId("tab_button_trackproto");
+			trackProtoTabBtn.AddAttribute("onclick", "ShowTab('trackproto');");
+			trackProtoTabBtn.AddContent(trackProtoLabel);
+			tabMenu.AddChildTag(trackProtoTabBtn);
+
 			const string shortcutsLabel = (lang == Languages::DE) ? "Tastatur" : ((lang == Languages::ES) ? "Teclado" : "Shortcuts");
 			HtmlTag shortcutsTabBtn("button");
 			shortcutsTabBtn.AddClass("tab_button");
@@ -121,7 +129,23 @@ namespace Server { namespace Web
 		else if (browserUrls.size() > 1)
 		{
 			const string& savedUrl = manager.GetDefaultClientUrl();
-			defaultClientUrl = (browserUrls.count(savedUrl) == 1 ? savedUrl : browserUrls.begin()->first);
+			if (browserUrls.count(savedUrl) == 1)
+			{
+				defaultClientUrl = savedUrl;
+			}
+			else
+			{
+				defaultClientUrl = browserUrls.begin()->first;
+				for (const auto& entry : browserUrls)
+				{
+					const string& u = entry.first;
+					if (u.find("localhost") == string::npos && u.find("127.0.0.1") == string::npos && u.find("[::1]") == string::npos)
+					{
+						defaultClientUrl = u;
+						break;
+					}
+				}
+			}
 			HtmlTag urlSelector("div");
 			urlSelector.AddClass("input_select_with_label");
 			urlSelector.AddChildTag(HtmlTagLabel(Languages::TextDefaultClientUrl, "s_defaultclienturl"));
@@ -192,6 +216,41 @@ namespace Server { namespace Web
 		}
 		formContent.AddChildTag(databaseContent);
 
+		HtmlTag trackProtoContent("div");
+		trackProtoContent.AddId("tab_trackproto");
+		trackProtoContent.AddClass("tab_content");
+		trackProtoContent.AddClass("hidden");
+		trackProtoContent.AddChildTag(HtmlTagInputHidden("has_trackproto", "1"));
+		{
+			const Languages::Language lang = Languages::GetDefaultLanguage();
+			const bool mfxMaster = manager.GetMfxMasterEnabled();
+			const uint8_t protoMask = manager.GetTrackProtocols();
+			auto makeChkRow = [](const string& name, const string& label, const bool checked) -> HtmlTag
+			{
+				HtmlTag row("div");
+				row.AddClass("input_checkbox_with_label");
+				HtmlTag lbl("label");
+				lbl.AddAttribute("for", "c_" + name);
+				lbl.AddContent(label);
+				row.AddChildTag(lbl);
+				HtmlTagInputCheckbox chk(name, name, checked);
+				row.AddChildTag(chk);
+				return row;
+			};
+			const string mfxMasterLbl = (lang == Languages::DE) ? "mfx-Master (Stand-alone Gleisbox)" : ((lang == Languages::ES) ? "Maestro mfx (Gleisbox autónoma)" : "mfx Master (Stand-alone Trackbox)");
+			const string protoHint = (lang == Languages::DE)
+				? "Aktive Gleisprotokolle (mindestens ein Protokoll muss aktiviert bleiben):"
+				: ((lang == Languages::ES)
+					? "Protocolos de vía activos (al menos uno debe permanecer activo):"
+					: "Active track protocols (at least one must stay enabled):");
+			trackProtoContent.AddChildTag(makeChkRow("mfxmaster", mfxMasterLbl, mfxMaster));
+			trackProtoContent.AddChildTag(HtmlTag("p").AddContent(protoHint));
+			trackProtoContent.AddChildTag(makeChkRow("proto_mm2", "MM2 (Märklin Motorola)", (protoMask & 0x01) != 0));
+			trackProtoContent.AddChildTag(makeChkRow("proto_mfx", "mfx", (protoMask & 0x02) != 0));
+			trackProtoContent.AddChildTag(makeChkRow("proto_dcc", "DCC", (protoMask & 0x04) != 0));
+		}
+		formContent.AddChildTag(trackProtoContent);
+
 		HtmlTag shortcutsContent("div");
 		shortcutsContent.AddId("tab_shortcuts");
 		shortcutsContent.AddClass("tab_content");
@@ -226,6 +285,19 @@ namespace Server { namespace Web
 			stopOnFeedbackInFreeTrack,
 			selectRouteApproach,
 			nrOfTracksToReserve);
+		if (Utils::Utils::GetBoolMapEntry(arguments, "has_trackproto", false))
+		{
+			const bool mfxMaster = Utils::Utils::GetBoolMapEntry(arguments, "mfxmaster", false);
+			manager.SetMfxMasterEnabled(mfxMaster);
+			uint8_t mask = 0;
+			if (Utils::Utils::GetBoolMapEntry(arguments, "proto_mm2", false)) mask |= 0x01;
+			if (Utils::Utils::GetBoolMapEntry(arguments, "proto_mfx", false)) mask |= 0x02;
+			if (Utils::Utils::GetBoolMapEntry(arguments, "proto_dcc", false)) mask |= 0x04;
+			if (mask != 0)
+			{
+				manager.SetTrackProtocols(mask);
+			}
+		}
 		client.ReplyResponse(WebClientReply::ResponseInfo, Languages::TextSettingsSaved);
 	}
 

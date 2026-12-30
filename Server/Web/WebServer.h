@@ -33,6 +33,10 @@ along with RailControl; see the file LICENCE. If not see
 #include "Manager.h"
 #include "Network/TcpServer.h"
 
+#ifdef WITH_OPENSSL
+typedef struct ssl_ctx_st SSL_CTX;
+#endif
+
 namespace Server { namespace Web
 {
 	class WebClient;
@@ -44,7 +48,14 @@ namespace Server { namespace Web
 			WebServer(const WebServer&) = delete;
 			WebServer& operator=(const WebServer&) = delete;
 
-			WebServer(Manager& manager, const std::string& webserveraddress, const unsigned short port);
+			WebServer(Manager& manager,
+				const std::string& webserveraddress,
+				const unsigned short port,
+				const unsigned short httpsPort = 8443,
+				const bool httpsEnabledInit = false,
+				const std::string& tlsCertPath = "",
+				const std::string& tlsKeyPath = "",
+				const std::string& tlsCaCertPath = "");
 			~WebServer();
 
 			void Start() override;
@@ -52,6 +63,14 @@ namespace Server { namespace Web
 			void Stop() override;
 
 			void Work(Network::TcpConnection* connection) override;
+			void WorkTls(Network::TcpConnection* connection);
+
+			bool IsHttpsSupported() const;
+			bool IsHttpsEnabled() const;
+			unsigned short GetHttpsPort() const { return httpsPort; }
+			std::string GetTlsCaCertPath() const;
+			bool HasTlsCaCert() const;
+			bool SetHttpsEnabled(const bool enable, std::string& errorOut);
 
 			void Warning(__attribute__((unused)) Languages::TextSelector textSelector) override
 			{
@@ -248,7 +267,25 @@ namespace Server { namespace Web
 			Logger::Logger* logger;
 			unsigned int lastClientID;
 			std::vector<WebClient*> clients;
+			std::mutex clientsMutex;
 			Manager& manager;
+
+			std::string webserverAddress;
+			unsigned short httpsPort;
+			bool httpsEnabledInit;
+			std::string tlsCertPath;
+			std::string tlsKeyPath;
+			std::string tlsCaCertPath;
+			mutable std::mutex httpsMutex;
+			std::atomic<bool> httpsActive;
+#ifdef WITH_OPENSSL
+			class HttpsListener;
+			SSL_CTX* sslCtx;
+			HttpsListener* httpsListener;
+			bool StartHttpsLocked(std::string& errorOut);
+			void StopHttpsLocked();
+			bool EnsureTlsCertificatesLocked(std::string& errorOut);
+#endif
 
 			std::map<unsigned int,std::string> updates;
 			std::mutex updateMutex;

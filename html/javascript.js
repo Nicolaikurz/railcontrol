@@ -1017,8 +1017,24 @@ function onClickAddresses(signal)
 	requestUpdateItem('addresses', url);
 }
 
+function onChangeProgTrackConfirm()
+{
+	var chk = document.getElementById('prog_track_confirm');
+	var allowed = !!(chk && chk.checked);
+	var btns = document.querySelectorAll('.prog_track_gated');
+	for (var i = 0; i < btns.length; ++i)
+	{
+		btns[i].disabled = !allowed;
+	}
+}
+
 function onClickProgramRead()
 {
+	var confirmChk = document.getElementById('prog_track_confirm');
+	if (confirmChk && !confirmChk.checked)
+	{
+		return false;
+	}
 	var controlElement = document.getElementById('s_controlraw');
 	if (!controlElement)
 	{
@@ -1088,8 +1104,208 @@ function onClickProgramReadMfx()
 	return false;
 }
 
+var legacyMfxPollTimer = null;
+var legacyMfxCfgCache = null;
+
+function setLegacyMfxStatus(msg)
+{
+	var el = document.getElementById('mfx_prog_status');
+	if (el)
+	{
+		el.textContent = msg || '';
+		el.style.display = msg ? 'block' : 'none';
+	}
+}
+
+function onClickProgramScanMfx()
+{
+	var controlElement = document.getElementById('s_controlmfx');
+	var control = controlElement ? controlElement.value : '0';
+	setLegacyMfxStatus('mfx-Suche gestartet…');
+	fireRequestAndForget('?cmd=locodiscover&control=' + encodeURIComponent(control) + '&mode=mfx');
+	return false;
+}
+
+function onChangeLegacyMfxLoco()
+{
+	var sel = document.getElementById('s_legacy_mfx_loco');
+	if (!sel || !sel.value) return;
+	fetchLegacyMfxConfig(sel.value, false);
+}
+
+function onClickLegacyMfxConfigRead()
+{
+	var sel = document.getElementById('s_legacy_mfx_loco');
+	if (!sel || !sel.value) return false;
+	var lid = sel.value;
+	setLegacyMfxStatus('Lese mfx-Decoder aus…');
+	fetch('/?cmd=mfxconfigread&loco=' + encodeURIComponent(lid), { cache: 'no-store' })
+		.then(function(r) { return r.text(); })
+		.then(function() {
+			if (legacyMfxPollTimer) clearTimeout(legacyMfxPollTimer);
+			legacyMfxPollTimer = setTimeout(function() { fetchLegacyMfxConfig(lid, true); }, 1200);
+		})
+		.catch(function() { setLegacyMfxStatus('Fehler beim Auslesen.'); });
+	return false;
+}
+
+function fetchLegacyMfxConfig(lid, pollWhileReading)
+{
+	fetch('/?cmd=mfxconfigget&loco=' + encodeURIComponent(lid), { cache: 'no-store' })
+		.then(function(r) { return r.text(); })
+		.then(function(txt) {
+			var s = txt.indexOf('{');
+			var e = txt.lastIndexOf('}');
+			if (s < 0 || e < s) return;
+			var cfg = JSON.parse(txt.slice(s, e + 1));
+			legacyMfxCfgCache = cfg;
+			if (cfg.status) setLegacyMfxStatus(cfg.status + (cfg.reading && cfg.progress >= 0 ? (' (' + cfg.progress + '%)') : ''));
+			renderLegacyMfxEditor(lid, cfg);
+			if (pollWhileReading && cfg.reading)
+			{
+				if (legacyMfxPollTimer) clearTimeout(legacyMfxPollTimer);
+				legacyMfxPollTimer = setTimeout(function() { fetchLegacyMfxConfig(lid, true); }, 1200);
+			}
+		})
+		.catch(function() {});
+}
+
+function renderLegacyMfxEditor(lid, cfg)
+{
+	var host = document.getElementById('legacy_mfx_editor');
+	if (!host) return;
+	if (!cfg || !cfg.cached)
+	{
+		host.innerHTML = '<p style="margin:6px 0;color:#444;">Noch nicht ausgelesen — klicke auf „Aus Decoder lesen“.</p>';
+		return;
+	}
+	var html = '';
+	if (cfg.nameCv > 0)
+	{
+		var safeName = String(cfg.name || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+		html += '<div class="legacy_mfx_row">'
+			+ '<label for="legacy_mfx_name">Lokname (CV ' + cfg.nameCv + '[1..16]):</label>'
+			+ '<input type="text" id="legacy_mfx_name" maxlength="16" value="' + safeName + '">'
+			+ '<button type="button" class="wide_button" onclick="writeLegacyMfxName(' + lid + ',' + cfg.nameCv + ',this);return false;">Schreiben</button>'
+			+ '</div>';
+	}
+	var params = [];
+	if (cfg.accelBrakeCv > 0)
+	{
+		params.push({ lbl: 'ABV (Anfahrverz.)', cv: cfg.accelBrakeCv, idx: 1, val: cfg.accel });
+		params.push({ lbl: 'Bremsverzögerung', cv: cfg.accelBrakeCv, idx: 2, val: cfg.brake });
+	}
+	if (cfg.speedCv > 0)
+	{
+		params.push({ lbl: 'Vmin', cv: cfg.speedCv, idx: 1, val: cfg.vmin });
+		params.push({ lbl: 'Vmax', cv: cfg.speedCv, idx: 2, val: cfg.vmax });
+	}
+	if (cfg.trimCv > 0)
+	{
+		params.push({ lbl: 'Vorwärts-Trimmung', cv: cfg.trimCv, idx: 1, val: cfg.trimFwd });
+		params.push({ lbl: 'Rückwärts-Trimmung', cv: cfg.trimCv, idx: 2, val: cfg.trimRev });
+	}
+	if (cfg.volumeCv > 0)
+	{
+		params.push({ lbl: 'Gesamtlautstärke', cv: cfg.volumeCv, idx: 1, val: cfg.volume });
+	}
+	for (var i = 0; i < params.length; ++i)
+	{
+		var p = params[i];
+		html += '<div class="legacy_mfx_row">'
+			+ '<label for="legacy_mfx_p_' + i + '">' + p.lbl + ' (CV ' + p.cv + '[' + p.idx + ']):</label>'
+			+ '<input type="number" id="legacy_mfx_p_' + i + '" min="0" max="255" value="' + p.val + '">'
+			+ '<button type="button" class="wide_button" onclick="writeLegacyMfxParam(' + lid + ',' + p.cv + ',' + p.idx + ',\'legacy_mfx_p_' + i + '\',this);return false;">Schreiben</button>'
+			+ '</div>';
+	}
+	host.innerHTML = html;
+}
+
+function writeLegacyMfxParam(lid, cv, idx, inputId, btn)
+{
+	var inp = document.getElementById(inputId);
+	if (!inp) return;
+	var val = Math.max(0, Math.min(255, parseInt(inp.value, 10) || 0));
+	inp.value = String(val);
+	if (btn) { btn.disabled = true; btn.textContent = 'Prüfe…'; }
+	setLegacyMfxStatus('Schreibe & prüfe CV ' + cv + '[' + idx + '] = ' + val + '…');
+	fetch('/?cmd=mfxconfigwrite&loco=' + encodeURIComponent(lid) + '&cv=' + cv + '&index=' + idx + '&value=' + val + '&verify=1', { cache: 'no-store' })
+		.then(function(r) { return r.text(); })
+		.then(function(txt) {
+			var s = txt.indexOf('{');
+			var e = txt.lastIndexOf('}');
+			var res = (s >= 0 && e > s) ? JSON.parse(txt.slice(s, e + 1)) : null;
+			if (res && res.verified) setLegacyMfxStatus('✓ CV ' + cv + '[' + idx + '] = ' + val + ' im Decoder verifiziert.');
+			else if (res && res.mismatch) setLegacyMfxStatus('! Abweichung: CV ' + cv + '[' + idx + '] liest ' + res.actual + ' statt ' + val + '.');
+			else setLegacyMfxStatus('Gesendet (keine Rücklese-Antwort).');
+		})
+		.catch(function() { setLegacyMfxStatus('Fehler beim Schreiben.'); })
+		.finally(function() { if (btn) { btn.disabled = false; btn.textContent = 'Schreiben'; } });
+}
+
+function writeLegacyMfxName(lid, cvNum, btn)
+{
+	var inp = document.getElementById('legacy_mfx_name');
+	if (!inp) return;
+	var rawName = String(inp.value || '').replace(/[^\x20-\x7E]/g, '').trim().slice(0, 16);
+	if (!rawName) { setLegacyMfxStatus('Bitte 1–16 ASCII-Zeichen eingeben.'); return; }
+	inp.value = rawName;
+	var oldName = (legacyMfxCfgCache && legacyMfxCfgCache.name) ? String(legacyMfxCfgCache.name) : '';
+	var bytes = [];
+	for (var i = 0; i < 16; ++i)
+	{
+		var ch = i < rawName.length ? rawName.charCodeAt(i) : 0;
+		var oldCh = i < oldName.length ? oldName.charCodeAt(i) : -1;
+		if (i >= rawName.length || ch !== oldCh)
+		{
+			bytes.push({ idx: i + 1, val: ch, isClear: i >= rawName.length });
+		}
+	}
+	if (bytes.length === 0) { setLegacyMfxStatus('Lokname ist bereits identisch.'); return; }
+	if (btn) btn.disabled = true;
+	var done = 0, okCnt = 0, failCnt = 0, useSpacePad = false;
+	function nextByte()
+	{
+		if (done >= bytes.length)
+		{
+			if (btn) { btn.disabled = false; btn.textContent = 'Schreiben'; }
+			if (failCnt === 0)
+			{
+				if (legacyMfxCfgCache) legacyMfxCfgCache.name = rawName;
+				setLegacyMfxStatus('✓ Lokname „' + rawName + '“ gespeichert & verifiziert (' + okCnt + '/' + bytes.length + ' Bytes).');
+			}
+			else
+			{
+				setLegacyMfxStatus('! Lokname teilweise geschrieben (' + okCnt + ' ok, ' + failCnt + ' Fehler).');
+			}
+			return;
+		}
+		var b = bytes[done];
+		var valToWrite = (b.isClear && useSpacePad) ? 0x20 : b.val;
+		if (btn) btn.textContent = (done + 1) + '/' + bytes.length + '…';
+		setLegacyMfxStatus('Schreibe Lokname-Byte ' + (done + 1) + '/' + bytes.length + ' (CV ' + cvNum + '[' + b.idx + '])…');
+		fetch('/?cmd=mfxconfigwrite&loco=' + encodeURIComponent(lid) + '&cv=' + cvNum + '&index=' + b.idx + '&value=' + valToWrite + '&verify=1', { cache: 'no-store' })
+			.then(function(r) { return r.text(); })
+			.then(function(txt) {
+				var s = txt.indexOf('{');
+				var e = txt.lastIndexOf('}');
+				var res = (s >= 0 && e > s) ? JSON.parse(txt.slice(s, e + 1)) : null;
+				if (res && res.verified) { okCnt++; done++; nextByte(); }
+				else if (b.isClear && !useSpacePad && valToWrite === 0) { useSpacePad = true; nextByte(); }
+				else { failCnt++; done++; nextByte(); }
+			})
+			.catch(function() { failCnt++; done++; nextByte(); });
+	}
+	nextByte();
+}
+
 function onClickProgramWrite()
 {
+	var confirmChk = document.getElementById('prog_track_confirm');
+	if (confirmChk && !confirmChk.checked)
+	{
+		return false;
+	}
 	var controlElement = document.getElementById('s_controlraw');
 	if (!controlElement)
 	{
@@ -2566,6 +2782,29 @@ function dataUpdate(event)
 		var on = argumentMap.get('on');
 		setToggleButton(elementName, on);
 	}
+	else if (command == 'telemetry')
+	{
+		var telEl = document.getElementById('legacy_telemetry');
+		if (telEl)
+		{
+			var parts = [];
+			var v = argumentMap.get('v');
+			var c = argumentMap.get('c');
+			var t = argumentMap.get('t');
+			if (v !== undefined) parts.push(v + ' V');
+			if (c !== undefined) parts.push(c + ' A');
+			if (t !== undefined) parts.push(t + ' °C');
+			if (parts.length > 0)
+			{
+				telEl.textContent = '\u26A1 ' + parts.join(' \u00B7 ');
+				telEl.style.display = 'inline-flex';
+			}
+			else
+			{
+				telEl.style.display = 'none';
+			}
+		}
+	}
 	else if (command == 'locospeed')
 	{
 		var speed = argumentMap.get('speed');
@@ -2820,9 +3059,18 @@ function loadPopup(url, prevCmd)
 		url = addUrlParameter(url, 'prevcmd', prevCmd);
 	}
 
-	url += '&posx=' + window.layoutPosX;
-	url += '&posy=' + window.layoutPosY;
-	url += '&posz=' + document.getElementById('s_layer').value;
+	if (url.indexOf('&posx=') === -1 && url.indexOf('?posx=') === -1)
+	{
+		url += '&posx=' + window.layoutPosX;
+	}
+	if (url.indexOf('&posy=') === -1 && url.indexOf('?posy=') === -1)
+	{
+		url += '&posy=' + window.layoutPosY;
+	}
+	if (url.indexOf('&posz=') === -1 && url.indexOf('?posz=') === -1)
+	{
+		url += '&posz=' + document.getElementById('s_layer').value;
+	}
 	var xmlHttp = new XMLHttpRequest();
 	xmlHttp.onreadystatechange = function() {
 		if (xmlHttp.readyState !== 4 || xmlHttp.status !== 200)
@@ -4222,14 +4470,9 @@ function enableNoSleep()
 {
 	document.removeEventListener('click', enableNoSleep, false);
 	requestNativeWakeLock().then(function(acquired) {
-		if (!acquired)
+		if (!acquired && typeof noSleep !== 'undefined' && noSleep && typeof noSleep.enable === 'function')
 		{
-			var allowVideoFallback = false;
-			try { allowVideoFallback = (localStorage.getItem('rc_nosleep_video') === '1'); } catch (e) {}
-			if (allowVideoFallback && typeof noSleep !== 'undefined' && noSleep && typeof noSleep.enable === 'function')
-			{
-				noSleep.enable();
-			}
+			noSleep.enable();
 		}
 	});
 }

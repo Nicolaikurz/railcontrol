@@ -254,6 +254,9 @@ namespace Hardware { namespace Protocols
 			bool ParseDrivingTrim(DecoderDataMfx& decoder,
 				const CvValue value);
 
+			bool ParseDrivingSpeedCurve(DecoderDataMfx& decoder,
+				const CvValue value);
+
 			bool ParseSoundVolume(DecoderDataMfx& decoder,
 				const CvValue value);
 

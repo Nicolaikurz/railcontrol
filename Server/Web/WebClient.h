@@ -50,6 +50,10 @@ along with RailControl; see the file LICENCE. If not see
 #include "Server/Web/WebClientText.h"
 #include "Server/Web/WebClientTrack.h"
 
+#ifdef WITH_OPENSSL
+typedef struct ssl_ctx_st SSL_CTX;
+#endif
+
 namespace Server { namespace Web
 {
 	class WebServer;
@@ -66,11 +70,18 @@ namespace Server { namespace Web
 			inline WebClient(const unsigned int id,
 				Network::TcpConnection* connection, // connection must be deleted after using!
 				WebServer &webserver,
-				Manager& manager)
+				Manager& manager
+#ifdef WITH_OPENSSL
+				, SSL_CTX* tlsCtx = nullptr
+#endif
+				)
 			:	WebClientReply(),
 				logger(Logger::Logger::GetLogger("WebClient # " + std::to_string(id))),
 				id(id),
 				connection(connection),
+#ifdef WITH_OPENSSL
+				tlsCtx(tlsCtx),
+#endif
 				run(true),
 				terminated(false),
 				server(webserver),
@@ -171,11 +182,16 @@ namespace Server { namespace Web
 			void HandleGetLog(const std::map<std::string,std::string>& arguments);
 			void HandleSlaveAdd(const std::map<std::string,std::string>& arguments);
 			void HandleLocoImage(const std::string& uri);
+			void HandleCaCertDownload();
+			void HandleHttpsConfig(const std::map<std::string,std::string>& arguments);
 			void HandleUpdater(const std::map<std::string,std::string>& headers);
 
 			Logger::Logger* logger;
 			unsigned int id;
 			Network::TcpConnection* connection;
+#ifdef WITH_OPENSSL
+			SSL_CTX* tlsCtx;
+#endif
 			volatile std::atomic_bool run;
 			volatile std::atomic_bool terminated;
 			WebServer& server;

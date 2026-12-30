@@ -107,6 +107,14 @@ namespace Server { namespace Web
 	{
 		Utils::Utils::SetThreadName("WebClient");
 		logger->Debug(Languages::TextTcpConnectionEstablished, connection->AddressAsString());
+#ifdef WITH_OPENSSL
+		if (tlsCtx != nullptr && !connection->EnableTlsServer(tlsCtx))
+		{
+			logger->Debug("TLS handshake failed: " + connection->AddressAsString());
+			terminated = true;
+			return;
+		}
+#endif
 		WorkerImpl();
 		logger->Debug(Languages::TextTcpConnectionClosed, connection->AddressAsString());
 		terminated = true;
@@ -244,6 +252,10 @@ namespace Server { namespace Web
 			else if ((!cmd.empty()) && commands.Execute(cmd, arguments, postFile))
 			{
 				// command has been handled by one of the web client parts
+			}
+			else if (uri.compare("/railcontrol-ca.crt") == 0)
+			{
+				HandleCaCertDownload();
 			}
 			else if (uri.compare(0, locoImagePrefix.length(), locoImagePrefix) == 0)
 			{
@@ -607,6 +619,7 @@ namespace Server { namespace Web
 		commands.Add("slaveadd", [this](const Arguments& arguments) { HandleSlaveAdd(arguments); });
 		commands.Add("getlocolist", [this](const Arguments&) { connection->Send(ResponseCsv(manager.GetLocoList())); });
 		commands.Add("getroutelist", [this](const Arguments&) { connection->Send(ResponseCsv(manager.GetRouteList())); });
+		commands.Add("httpsconfig", [this](const Arguments& arguments) { HandleHttpsConfig(arguments); });
 
 		accessory.RegisterCommands(commands);
 		cluster.RegisterCommands(commands);
@@ -623,6 +636,65 @@ namespace Server { namespace Web
 		mySwitch.RegisterCommands(commands);
 		text.RegisterCommands(commands);
 		track.RegisterCommands(commands);
+	}
+
+	void WebClient::HandleCaCertDownload()
+	{
+		const string caPath = server.GetTlsCaCertPath();
+		if (caPath.empty())
+		{
+			ResponseHtmlNotFound response("/railcontrol-ca.crt");
+			connection->Send(response);
+			return;
+		}
+		std::ifstream in(caPath.c_str(), std::ios::binary);
+		if (!in.is_open())
+		{
+			ResponseHtmlNotFound response("/railcontrol-ca.crt");
+			connection->Send(response);
+			return;
+		}
+		std::ostringstream ss;
+		ss << in.rdbuf();
+		const string content = ss.str();
+		std::ostringstream header;
+		header << "HTTP/1.1 200 OK\r\n"
+			<< "Content-Type: application/x-x509-ca-cert\r\n"
+			<< "Content-Disposition: attachment; filename=\"railcontrol-ca.crt\"\r\n"
+			<< "Content-Length: " << content.size() << "\r\n"
+			<< "Cache-Control: no-cache\r\n"
+			<< "Connection: close\r\n\r\n";
+		const string hdr = header.str();
+		connection->Send(hdr);
+		if (!headOnly && !content.empty())
+		{
+			connection->Send(content);
+		}
+	}
+
+	void WebClient::HandleHttpsConfig(const map<string, string>& arguments)
+	{
+		bool ok = true;
+		string err;
+		if (arguments.count("enable") > 0)
+		{
+			const bool reqEnable = Utils::Utils::StringToBool(Utils::Utils::GetStringMapEntry(arguments, "enable", "0"));
+			ok = server.SetHttpsEnabled(reqEnable, err);
+		}
+		string escErr;
+		for (char c : err)
+		{
+			if (c == '"' || c == '\\') escErr.push_back('\\');
+			if (c != '\r' && c != '\n') escErr.push_back(c);
+		}
+		std::ostringstream json;
+		json << "{\"ok\":" << (ok ? "true" : "false")
+			<< ",\"supported\":" << (server.IsHttpsSupported() ? "true" : "false")
+			<< ",\"enabled\":" << (server.IsHttpsEnabled() ? "true" : "false")
+			<< ",\"port\":" << server.GetHttpsPort()
+			<< ",\"hasCaCert\":" << (server.HasTlsCaCert() ? "true" : "false")
+			<< ",\"error\":\"" << escErr << "\"}";
+		ReplyHtmlWithHeader(HtmlTag().AddContent(json.str()));
 	}
 
 	void WebClient::HandleShutdown()
@@ -946,6 +1018,12 @@ namespace Server { namespace Web
 		menuConfig.AddChildTag(HtmlTagButtonPopup("<svg width=\"36\" height=\"36\"><text x=\"4\" y=\"22\" fill=\"black\" font-size=\"15\">1 2</text></svg>", "counterlist", Languages::TextEditCounters));
 		menuConfig.AddChildTag(HtmlTagButtonPopup("<svg width=\"36\" height=\"36\"><text x=\"4\" y=\"22\" fill=\"black\" font-size=\"15\">Text</text></svg>", "textlist", Languages::TextEditTexts));
 		menu.AddChildTag(menuConfig);
+
+		HtmlTag legacyTelemetry("span");
+		legacyTelemetry.AddId("legacy_telemetry");
+		legacyTelemetry.AddClass("legacy_telemetry");
+		legacyTelemetry.AddAttribute("style", "display:none;");
+		menu.AddChildTag(legacyTelemetry);
 
 		body.AddChildTag(menu);
 

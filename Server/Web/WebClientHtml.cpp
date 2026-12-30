@@ -212,6 +212,7 @@ namespace Server { namespace Web
 		content.AddChildTag(HtmlTagInputIntegerWithLabel("posx", Languages::TextPosX, Languages::TextHintPositionMove, posx, 0, 255));
 		content.AddChildTag(HtmlTagInputIntegerWithLabel("posy", Languages::TextPosY, Languages::TextHintPositionMove, posy, 0, 255));
 		map<string,LayerID> layerList = manager.LayerListByName();
+		layerList["- (Switchboard)"] = -1;
 		content.AddChildTag(HtmlTagSelectWithLabel("posz", Languages::TextPosZ, layerList, posz));
 		return content;
 	}
