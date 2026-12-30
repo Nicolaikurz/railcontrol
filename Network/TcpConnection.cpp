@@ -26,6 +26,11 @@ along with RailControl; see the file LICENCE. If not see
 #include "Network/TcpConnection.h"
 #include "Utils/Utils.h"
 
+#ifdef WITH_OPENSSL
+#include <openssl/ssl.h>
+#include <openssl/err.h>
+#endif
+
 #ifndef MSG_NOSIGNAL
 #define MSG_NOSIGNAL 0
 #endif
@@ -37,9 +42,56 @@ namespace Network
 		std::lock_guard<std::mutex> guard(socketMutex);
 		if (connected.exchange(false))
 		{
+#ifdef WITH_OPENSSL
+			if (ssl != nullptr)
+			{
+				SSL_shutdown(ssl);
+				SSL_free(ssl);
+				ssl = nullptr;
+			}
+#endif
 			close(connectionSocket);
 		}
 	}
+
+#ifdef WITH_OPENSSL
+	bool TcpConnection::EnableTlsServer(SSL_CTX* ctx) const
+	{
+		if (ctx == nullptr || connectionSocket == 0 || !connected)
+		{
+			return false;
+		}
+		SSL* s = SSL_new(ctx);
+		if (s == nullptr)
+		{
+			return false;
+		}
+		SSL_set_fd(s, connectionSocket);
+		struct timeval tv;
+		tv.tv_sec = 5;
+		tv.tv_usec = 0;
+		setsockopt(connectionSocket, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+		setsockopt(connectionSocket, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
+		const int ret = SSL_accept(s);
+		tv.tv_sec = 0;
+		tv.tv_usec = 0;
+		setsockopt(connectionSocket, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+		setsockopt(connectionSocket, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
+		if (ret != 1)
+		{
+			SSL_free(s);
+			return false;
+		}
+		std::lock_guard<std::mutex> guard(socketMutex);
+		if (!connected)
+		{
+			SSL_free(s);
+			return false;
+		}
+		ssl = s;
+		return true;
+	}
+#endif
 
 	void TcpConnection::ShutdownReceive() const
 	{
@@ -58,6 +110,49 @@ namespace Network
 			errno = ENOTCONN;
 			return -1;
 		}
+#ifdef WITH_OPENSSL
+		if (ssl != nullptr)
+		{
+			size_t totalSent = 0;
+			while (totalSent < bufferLength)
+			{
+				errno = 0;
+				fd_set set;
+				FD_ZERO(&set);
+				FD_SET(connectionSocket, &set);
+				struct timeval timeout;
+				timeout.tv_sec = 5;
+				timeout.tv_usec = 0;
+				int sel = TEMP_FAILURE_RETRY(select(connectionSocket + 1, NULL, &set, NULL, &timeout));
+				if (sel < 0)
+				{
+					return sel;
+				}
+				if (sel == 0)
+				{
+					Terminate();
+					errno = ETIMEDOUT;
+					return -1;
+				}
+				const int chunk = static_cast<int>(bufferLength - totalSent);
+				const int written = SSL_write(ssl, buffer + totalSent, chunk);
+				if (written > 0)
+				{
+					totalSent += static_cast<size_t>(written);
+					continue;
+				}
+				const int err = SSL_get_error(ssl, written);
+				if (err == SSL_ERROR_WANT_WRITE || err == SSL_ERROR_WANT_READ)
+				{
+					continue;
+				}
+				errno = ECONNRESET;
+				Terminate();
+				return -1;
+			}
+			return static_cast<int>(totalSent);
+		}
+#endif
 		errno = 0;
 		fd_set set;
 		FD_ZERO(&set);
@@ -96,6 +191,45 @@ namespace Network
 			errno = ENOTCONN;
 			return -1;
 		}
+#ifdef WITH_OPENSSL
+		if (ssl != nullptr)
+		{
+			errno = 0;
+			if (SSL_pending(ssl) <= 0)
+			{
+				fd_set set;
+				FD_ZERO(&set);
+				FD_SET(connectionSocket, &set);
+				struct timeval timeout;
+				timeout.tv_sec = 1;
+				timeout.tv_usec = 0;
+				int sel = TEMP_FAILURE_RETRY(select(connectionSocket + 1, &set, NULL, NULL, &timeout));
+				if (sel < 0)
+				{
+					return sel;
+				}
+				if (sel == 0)
+				{
+					errno = ETIMEDOUT;
+					return -1;
+				}
+			}
+			const int got = SSL_read(ssl, buffer, static_cast<int>(bufferLength));
+			if (got > 0)
+			{
+				return got;
+			}
+			const int err = SSL_get_error(ssl, got);
+			if (err == SSL_ERROR_WANT_READ || err == SSL_ERROR_WANT_WRITE)
+			{
+				errno = ETIMEDOUT;
+				return -1;
+			}
+			errno = ECONNRESET;
+			Terminate();
+			return -1;
+		}
+#endif
 		errno = 0;
 		fd_set set;
 		FD_ZERO(&set);

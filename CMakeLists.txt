@@ -8,7 +8,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/.git")
 	endif()
 
 	execute_process(
-		COMMAND ${GIT_EXECUTABLE} describe --tags --abbrev=0
+		COMMAND ${GIT_EXECUTABLE} describe --tags --abbrev=0 --match "v[0-9]*"
 		WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
 		OUTPUT_VARIABLE RAILCONTROL_VERSION
 		OUTPUT_STRIP_TRAILING_WHITESPACE
@@ -44,6 +44,9 @@ endif()
 
 # Version starts with v
 string(REGEX REPLACE "^v" "" RAILCONTROL_VERSION "${RAILCONTROL_VERSION}")
+if(NOT RAILCONTROL_VERSION)
+	set(RAILCONTROL_VERSION "0.26")
+endif()
 
 project(railcontrol VERSION ${RAILCONTROL_VERSION})
 include(GNUInstallDirs)
@@ -373,6 +376,13 @@ if(NOT ZLIB_FOUND)
 		"Or point CMake to it with -DZLIB_ROOT=<dir>")
 endif()
 target_link_libraries(${PROJECT_NAME} PRIVATE ZLIB::ZLIB)
+
+find_package(OpenSSL QUIET)
+if(OpenSSL_FOUND)
+	message(STATUS "OpenSSL found: enabling built-in HTTPS support (WITH_OPENSSL)")
+	target_compile_definitions(${PROJECT_NAME} PRIVATE WITH_OPENSSL)
+	target_link_libraries(${PROJECT_NAME} PRIVATE OpenSSL::SSL OpenSSL::Crypto)
+endif()
 
 set(CMAKE_SHARED_LIBRARY_LINK_CXX_FLAGS "")
 set(CMAKE_CXX_STANDARD 11)

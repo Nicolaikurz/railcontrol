@@ -20,14 +20,22 @@ along with RailControl; see the file LICENCE. If not see
 
 #include <algorithm>
 #include <arpa/inet.h>
+#include <cstdlib>
 #include <cstring>		//memset
+#include <fstream>
 #include <ifaddrs.h>
 #include <netinet/in.h>
 #include <signal.h>
 #include <sstream>
 #include <sys/socket.h>
+#include <sys/stat.h>
 #include <thread>
 #include <unistd.h>
+
+#ifdef WITH_OPENSSL
+#include <openssl/ssl.h>
+#include <openssl/err.h>
+#endif
 
 #include "ControlInterface.h"
 #include "DataTypes.h"
@@ -60,15 +68,125 @@ using DataModel::Track;
 
 namespace Server { namespace Web
 {
-	WebServer::WebServer(Manager& manager, const std::string& webserveraddress, const unsigned short port)
+#ifdef WITH_OPENSSL
+	class WebServer::HttpsListener : public Network::TcpServer
+	{
+		public:
+			HttpsListener(WebServer& parent, const std::string& addr, const unsigned short port)
+			:	Network::TcpServer(addr, port, "WebServerHTTPS"),
+				parent(parent)
+			{
+			}
+
+			void Start()
+			{
+				StartTcpServer();
+			}
+
+			void Stop()
+			{
+				TerminateTcpServer();
+			}
+
+			void Work(Network::TcpConnection* connection) override
+			{
+				parent.WorkTls(connection);
+			}
+
+		private:
+			WebServer& parent;
+	};
+#endif
+
+	namespace
+	{
+		bool FileExistsNonEmpty(const std::string& path)
+		{
+			if (path.empty()) return false;
+			struct stat st;
+			return (stat(path.c_str(), &st) == 0 && S_ISREG(st.st_mode) && st.st_size > 0);
+		}
+
+		std::string GetDefaultSslDir()
+		{
+			const char* xdg = std::getenv("XDG_CONFIG_HOME");
+			if (xdg != nullptr && xdg[0] != '\0')
+			{
+				return std::string(xdg) + "/railcontrol/ssl";
+			}
+			const char* home = std::getenv("HOME");
+			if (home != nullptr && home[0] != '\0')
+			{
+				return std::string(home) + "/.config/railcontrol/ssl";
+			}
+			return "./ssl";
+		}
+
+#ifdef WITH_OPENSSL
+		void EnsureDirectoryPath(const std::string& dir)
+		{
+			std::string cur;
+			for (size_t i = 0; i < dir.size(); ++i)
+			{
+				cur.push_back(dir[i]);
+				if (dir[i] == '/' && cur.size() > 1)
+				{
+					mkdir(cur.c_str(), 0755);
+				}
+			}
+			if (!cur.empty())
+			{
+				mkdir(cur.c_str(), 0755);
+			}
+		}
+#endif
+	}
+
+	WebServer::WebServer(Manager& manager,
+		const std::string& webserveraddress,
+		const unsigned short port,
+		const unsigned short httpsPort,
+		const bool httpsEnabledInit,
+		const std::string& tlsCertPath,
+		const std::string& tlsKeyPath,
+		const std::string& tlsCaCertPath)
 	:	ControlInterface(ControlTypeWebServer),
 		Network::TcpServer(webserveraddress, port, "WebServer"),
 		logger(Logger::Logger::GetLogger("WebServer")),
 		lastClientID(0),
 		manager(manager),
+		webserverAddress(webserveraddress),
+		httpsPort(httpsPort),
+		httpsEnabledInit(httpsEnabledInit),
+		tlsCertPath(tlsCertPath),
+		tlsKeyPath(tlsKeyPath),
+		tlsCaCertPath(tlsCaCertPath),
+		httpsActive(false),
+#ifdef WITH_OPENSSL
+		sslCtx(nullptr),
+		httpsListener(nullptr),
+#endif
 		updateID(1),
 		updateAvailable(false)
 	{
+		if (this->tlsCertPath.empty() && this->tlsKeyPath.empty())
+		{
+			const std::string sslDir = GetDefaultSslDir();
+			this->tlsCertPath = sslDir + "/railcontrol.crt";
+			this->tlsKeyPath = sslDir + "/railcontrol.key";
+			if (this->tlsCaCertPath.empty())
+			{
+				this->tlsCaCertPath = sslDir + "/railcontrol-ca.crt";
+			}
+		}
+		else if (this->tlsCaCertPath.empty() && !this->tlsCertPath.empty())
+		{
+			const size_t slash = this->tlsCertPath.find_last_of('/');
+			const std::string dir = (slash != std::string::npos) ? this->tlsCertPath.substr(0, slash) : ".";
+			const std::string candidate = dir + "/railcontrol-ca.crt";
+			this->tlsCaCertPath = FileExistsNonEmpty(candidate) ? candidate : this->tlsCertPath;
+		}
+
 		AddUpdate(Languages::TextRailControlStarted);
 
 		LogBrowserInfo(webserveraddress, port);
@@ -79,7 +197,14 @@ namespace Server { namespace Web
 
 	WebServer::~WebServer()
 	{
+#ifdef WITH_OPENSSL
+		{
+			std::lock_guard<std::mutex> guard(httpsMutex);
+			StopHttpsLocked();
+		}
+#endif
 		// delete all client memory
+		std::lock_guard<std::mutex> guard(clientsMutex);
 		while (clients.size())
 		{
 			WebClient* client = clients.back();
@@ -93,18 +218,266 @@ namespace Server { namespace Web
 	{
 		StartTcpServer();
 		logger->Info(Languages::TextWebServerStarted);
+		if (httpsEnabledInit)
+		{
+			std::string err;
+			if (!SetHttpsEnabled(true, err))
+			{
+				logger->Debug("HTTPS startup failed: " + err);
+			}
+		}
 	}
 
 	void WebServer::Stop()
 	{
 		AddUpdate(Languages::TextShutdownRailControl);
+#ifdef WITH_OPENSSL
+		{
+			std::lock_guard<std::mutex> guard(httpsMutex);
+			StopHttpsLocked();
+		}
+#endif
 		TerminateTcpServer();
 		// stopping all clients: the update clients send the remaining updates (including the shutdown message),
 		// the other clients are woken up immediately
+		std::lock_guard<std::mutex> guard(clientsMutex);
 		for (WebClient* client : clients)
 		{
 			client->Stop();
 		}
+	}
+
+	bool WebServer::IsHttpsSupported() const
+	{
+#ifdef WITH_OPENSSL
+		return true;
+#else
+		return false;
+#endif
+	}
+
+	bool WebServer::IsHttpsEnabled() const
+	{
+		return httpsActive.load();
+	}
+
+	std::string WebServer::GetTlsCaCertPath() const
+	{
+		std::lock_guard<std::mutex> guard(httpsMutex);
+		if (FileExistsNonEmpty(tlsCaCertPath)) return tlsCaCertPath;
+		if (FileExistsNonEmpty(tlsCertPath)) return tlsCertPath;
+		return "";
+	}
+
+	bool WebServer::HasTlsCaCert() const
+	{
+		return !GetTlsCaCertPath().empty();
+	}
+
+#ifdef WITH_OPENSSL
+	bool WebServer::EnsureTlsCertificatesLocked(std::string& errorOut)
+	{
+		if (FileExistsNonEmpty(tlsCertPath) && FileExistsNonEmpty(tlsKeyPath))
+		{
+			return true;
+		}
+		const size_t slash = tlsCertPath.find_last_of('/');
+		const std::string dir = (slash != std::string::npos) ? tlsCertPath.substr(0, slash) : ".";
+		EnsureDirectoryPath(dir);
+
+		const std::string caKeyPath = dir + "/railcontrol-ca.key";
+		const std::string caCertPath = tlsCaCertPath.empty() ? (dir + "/railcontrol-ca.crt") : tlsCaCertPath;
+		const std::string csrPath = dir + "/railcontrol.csr";
+		const std::string extPath = dir + "/railcontrol.ext";
+
+		// Collect SANs (localhost, hostname, 127.0.0.1, all local IPv4 addresses)
+		std::vector<std::string> sanDns;
+		std::vector<std::string> sanIp;
+		sanDns.push_back("localhost");
+		char hostBuf[256] = {0};
+		if (gethostname(hostBuf, sizeof(hostBuf) - 1) == 0 && hostBuf[0] != '\0')
+		{
+			const std::string hn(hostBuf);
+			if (hn != "localhost")
+			{
+				sanDns.push_back(hn);
+				if (hn.find('.') == std::string::npos)
+				{
+					sanDns.push_back(hn + ".local");
+				}
+			}
+		}
+		sanIp.push_back("127.0.0.1");
+		struct ifaddrs* ifaList = nullptr;
+		if (getifaddrs(&ifaList) == 0 && ifaList != nullptr)
+		{
+			for (struct ifaddrs* ifa = ifaList; ifa != nullptr; ifa = ifa->ifa_next)
+			{
+				if (!ifa->ifa_addr || ifa->ifa_addr->sa_family != AF_INET) continue;
+				char ipBuf[INET_ADDRSTRLEN] = {0};
+				if (inet_ntop(AF_INET, &reinterpret_cast<struct sockaddr_in*>(ifa->ifa_addr)->sin_addr, ipBuf, sizeof(ipBuf)))
+				{
+					const std::string ip(ipBuf);
+					if (ip != "0.0.0.0" && ip.rfind("127.", 0) != 0 && ip.rfind("169.254.", 0) != 0)
+					{
+						if (std::find(sanIp.begin(), sanIp.end(), ip) == sanIp.end())
+						{
+							sanIp.push_back(ip);
+						}
+					}
+				}
+			}
+			freeifaddrs(ifaList);
+		}
+
+		// 1. Generate local Root CA if missing
+		if (!FileExistsNonEmpty(caCertPath) || !FileExistsNonEmpty(caKeyPath))
+		{
+			const std::string cmdCa = "openssl req -x509 -newkey rsa:2048 -nodes -days 3650"
+				" -keyout \"" + caKeyPath + "\""
+				" -out \"" + caCertPath + "\""
+				" -subj \"/CN=RailControl Local CA/O=RailControl\""
+				" -addext \"basicConstraints=critical,CA:TRUE\" >/dev/null 2>&1";
+			if (std::system(cmdCa.c_str()) != 0 || !FileExistsNonEmpty(caCertPath))
+			{
+				errorOut = "Could not generate CA certificate (is openssl installed?)";
+				return false;
+			}
+			chmod(caKeyPath.c_str(), 0600);
+		}
+
+		// 2. Write SAN extension file
+		{
+			std::ofstream extOut(extPath.c_str(), std::ios::trunc);
+			if (!extOut.is_open())
+			{
+				errorOut = "Could not write TLS extension file: " + extPath;
+				return false;
+			}
+			extOut << "basicConstraints=CA:FALSE\n"
+				<< "keyUsage=digitalSignature,keyEncipherment\n"
+				<< "extendedKeyUsage=serverAuth\n"
+				<< "subjectAltName=";
+			bool first = true;
+			for (const std::string& d : sanDns)
+			{
+				if (!first) extOut << ",";
+				extOut << "DNS:" << d;
+				first = false;
+			}
+			for (const std::string& ip : sanIp)
+			{
+				if (!first) extOut << ",";
+				extOut << "IP:" << ip;
+				first = false;
+			}
+			extOut << "\n";
+		}
+
+		// 3. Generate server key + CSR + signed server cert
+		const std::string cmdSrv = "openssl req -newkey rsa:2048 -nodes"
+			" -keyout \"" + tlsKeyPath + "\""
+			" -out \"" + csrPath + "\""
+			" -subj \"/CN=RailControl/O=RailControl\" >/dev/null 2>&1"
+			" && openssl x509 -req -in \"" + csrPath + "\""
+			" -CA \"" + caCertPath + "\" -CAkey \"" + caKeyPath + "\" -CAcreateserial"
+			" -out \"" + tlsCertPath + "\" -days 825 -sha256"
+			" -extfile \"" + extPath + "\" >/dev/null 2>&1";
+		const int rc = std::system(cmdSrv.c_str());
+		std::remove(csrPath.c_str());
+		std::remove(extPath.c_str());
+		if (rc != 0 || !FileExistsNonEmpty(tlsCertPath) || !FileExistsNonEmpty(tlsKeyPath))
+		{
+			errorOut = "Could not generate server TLS certificate";
+			return false;
+		}
+		chmod(tlsKeyPath.c_str(), 0600);
+		tlsCaCertPath = caCertPath;
+		return true;
+	}
+
+	bool WebServer::StartHttpsLocked(std::string& errorOut)
+	{
+		if (httpsActive.load() && httpsListener != nullptr && sslCtx != nullptr)
+		{
+			return true;
+		}
+		if (!EnsureTlsCertificatesLocked(errorOut))
+		{
+			return false;
+		}
+		SSL_CTX* ctx = SSL_CTX_new(TLS_server_method());
+		if (ctx == nullptr)
+		{
+			errorOut = "SSL_CTX_new failed";
+			return false;
+		}
+		SSL_CTX_set_min_proto_version(ctx, TLS1_2_VERSION);
+		if (SSL_CTX_use_certificate_chain_file(ctx, tlsCertPath.c_str()) != 1)
+		{
+			SSL_CTX_free(ctx);
+			errorOut = "Failed to load TLS certificate: " + tlsCertPath;
+			return false;
+		}
+		if (SSL_CTX_use_PrivateKey_file(ctx, tlsKeyPath.c_str(), SSL_FILETYPE_PEM) != 1)
+		{
+			SSL_CTX_free(ctx);
+			errorOut = "Failed to load TLS private key: " + tlsKeyPath;
+			return false;
+		}
+		if (SSL_CTX_check_private_key(ctx) != 1)
+		{
+			SSL_CTX_free(ctx);
+			errorOut = "TLS certificate and private key do not match";
+			return false;
+		}
+		sslCtx = ctx;
+		httpsListener = new HttpsListener(*this, webserverAddress, httpsPort);
+		httpsListener->Start();
+		httpsActive.store(true);
+		logger->Debug("HTTPS server started on port " + to_string(httpsPort));
+		return true;
+	}
+
+	void WebServer::StopHttpsLocked()
+	{
+		httpsActive.store(false);
+		if (httpsListener != nullptr)
+		{
+			httpsListener->Stop();
+			delete httpsListener;
+			httpsListener = nullptr;
+			logger->Debug("HTTPS server stopped");
+		}
+		if (sslCtx != nullptr)
+		{
+			SSL_CTX_free(sslCtx);
+			sslCtx = nullptr;
+		}
+	}
+#endif
+
+	bool WebServer::SetHttpsEnabled(const bool enable, std::string& errorOut)
+	{
+#ifdef WITH_OPENSSL
+		std::lock_guard<std::mutex> guard(httpsMutex);
+		if (enable)
+		{
+			if (!StartHttpsLocked(errorOut))
+			{
+				return false;
+			}
+			manager.SaveHttpsEnabled(true);
+			return true;
+		}
+		StopHttpsLocked();
+		manager.SaveHttpsEnabled(false);
+		return true;
+#else
+		(void)enable;
+		errorOut = "RailControl was built without OpenSSL support";
+		return false;
+#endif
 	}
 
 	void WebServer::LogBrowserInfo(const std::string& webserveraddress, const unsigned short port)
@@ -183,6 +556,7 @@ namespace Server { namespace Web
 
 	void WebServer::Work(Network::TcpConnection* connection)
 	{
+		std::lock_guard<std::mutex> guard(clientsMutex);
 		clients.push_back(new WebClient(++lastClientID, connection, *this, manager));
 
 		// clean up unused clients
@@ -199,6 +573,40 @@ namespace Server { namespace Web
 				++iterator;
 			}
 		}
+	}
+
+	void WebServer::WorkTls(Network::TcpConnection* connection)
+	{
+#ifdef WITH_OPENSSL
+		SSL_CTX* ctx = nullptr;
+		{
+			std::lock_guard<std::mutex> guard(httpsMutex);
+			ctx = sslCtx;
+		}
+		if (ctx == nullptr)
+		{
+			delete connection;
+			return;
+		}
+		std::lock_guard<std::mutex> guard(clientsMutex);
+		clients.push_back(new WebClient(++lastClientID, connection, *this, manager, ctx));
+
+		for (auto iterator = clients.begin(); iterator != clients.end();)
+		{
+			WebClient* client = *iterator;
+			if (client->IsTerminated())
+			{
+				iterator = clients.erase(iterator);
+				delete client;
+			}
+			else
+			{
+				++iterator;
+			}
+		}
+#else
+		delete connection;
+#endif
 	}
 
 	void WebServer::Booster(__attribute__((unused)) const ControlType controlType, const BoosterState status)

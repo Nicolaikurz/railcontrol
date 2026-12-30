@@ -110,7 +110,17 @@ Manager::Manager(Config& config)
 	nrOfTracksToReserve = static_cast<DataModel::Loco::NrOfTracksToReserve>(Utils::Integer::StringToInteger(storage->GetSetting("NrOfTracksToReserve"), 2));
 	lastMfxSid = static_cast<Address>(Utils::Integer::StringToInteger(storage->GetSetting("LastMfxSid"), 0));
 
-	controls[ControlIdWebServer] = new Server::Web::WebServer(*this, config.getStringValue("webserveraddress", "any"), config.getIntValue("webserverport", 8082));
+	const bool httpsDefault = config.getBoolValue("webserverhttps", false);
+	const bool httpsEnabledInit = GetHttpsEnabled(httpsDefault);
+	controls[ControlIdWebServer] = new Server::Web::WebServer(
+		*this,
+		config.getStringValue("webserveraddress", "any"),
+		config.getIntValue("webserverport", 8082),
+		static_cast<unsigned short>(config.getIntValue("webserverhttpsport", 8443)),
+		httpsEnabledInit,
+		config.getStringValue("webserverhttpscert", ""),
+		config.getStringValue("webserverhttpskey", ""),
+		config.getStringValue("webserverhttpsca", ""));
 
 	if (config.getBoolValue("z21server", false))
 	{
@@ -6044,6 +6054,29 @@ bool Manager::SettingsSave(const Languages::Language language,
 	return true;
 }
 
+bool Manager::GetHttpsEnabled(const bool defaultValue) const
+{
+	if (!storage)
+	{
+		return defaultValue;
+	}
+	const std::string val = storage->GetSetting("HttpsEnabled");
+	if (val.empty())
+	{
+		return defaultValue;
+	}
+	return Utils::Utils::StringToBool(val, defaultValue);
+}
+
+void Manager::SaveHttpsEnabled(const bool enabled)
+{
+	if (!storage)
+	{
+		return;
+	}
+	Storage::TransactionGuard guard(storage);
+	storage->SaveSetting("HttpsEnabled", enabled ? "1" : "0");
+}
 void Manager::DebounceWorker()
 {
 	Utils::Utils::SetThreadName(Languages::GetText(Languages::TextDebouncer));
