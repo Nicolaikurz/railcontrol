@@ -65,6 +65,8 @@ namespace Server { namespace Web
 			void HandleMfxConfigRead(const std::map<std::string,std::string>& arguments);
 			void HandleMfxConfigGet(const std::map<std::string,std::string>& arguments);
 			void HandleMfxConfigWrite(const std::map<std::string,std::string>& arguments);
+			void HandleDccMappingRead(const std::map<std::string,std::string>& arguments);
+			void HandleDccMappingWrite(const std::map<std::string,std::string>& arguments);
 			void HandleTrackProtocols(const std::map<std::string,std::string>& arguments);
 			void HandleUiLanguage(const std::map<std::string,std::string>& arguments);
 			void HandleCameraSettings(const std::map<std::string,std::string>& arguments);

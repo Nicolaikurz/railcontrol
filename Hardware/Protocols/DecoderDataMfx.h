@@ -54,6 +54,16 @@ namespace Hardware { namespace Protocols
 			CvValue revByte3 = 0;
 	};
 
+	// Block 06, CA type 10: physical/hardware output configuration (LV, LH, AUX1..AUXn)
+	class DecoderDataMfxHardwareOutput
+	{
+		public:
+			CvNumber cv = 0;       // CA 0x10 CV number
+			CvValue mode = 0;      // idx 1: output mode / effect (0=off, 1=steady/dimmer, 2=blink, ...)
+			CvValue intensity = 0; // idx 2: brightness / dimmer (0..255)
+			CvValue period = 0;    // idx 3: period / blink / telex time (0..255)
+	};
+
 	class DecoderDataMfx
 	{
 		public:
@@ -90,6 +100,7 @@ namespace Hardware { namespace Protocols
 			CvValue vmax = 0;
 			CvNumber volumeCv = 0;     // Block 0x08, CA 0x10: idx 1 = master volume
 			CvValue volume = 0;
+			std::vector<DecoderDataMfxHardwareOutput> hardwareOutputs; // Block 0x06, CA 0x10: LV, LH, AUX1..
 
 			// Chapter 6.3.1: the function definitions in block 04 are ordered from F0 on.
 			// The central units ignore the index table of block 02, so do we.

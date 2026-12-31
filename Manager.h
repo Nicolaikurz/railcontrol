@@ -887,6 +887,8 @@ class Manager
 		void ProgramRead(const ControlID controlID, const ProgramMode mode, const Address address, const CvNumber cv);
 		void ProgramWrite(const ControlID controlID, const ProgramMode mode, const Address address, const CvNumber cv, const CvValue value);
 		void ProgramValue(const CvNumber cv, const CvValue value);
+		static void BeginDccCvRead(const CvNumber cv);
+		static bool WaitDccCvRead(const CvNumber cv, CvValue& actualValue, const unsigned int timeoutMs = 3000);
 		void DecoderDataMfx(const Hardware::Protocols::DecoderDataMfx& decoderDataMfx);
 
 		inline static void ProgramDccValueStatic(Manager* manager, const CvNumber cv, const CvValue value)

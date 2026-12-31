@@ -182,6 +182,15 @@ namespace Hardware { namespace Protocols
 				else if (index == 3) m.revByte3 = value;
 			}
 		}
+		for (DecoderDataMfxHardwareOutput& ho : d.hardwareOutputs)
+		{
+			if (ho.cv != 0 && ho.cv == cv)
+			{
+				if (index == 1) ho.mode = value;
+				else if (index == 2) ho.intensity = value;
+				else if (index == 3) ho.period = value;
+			}
+		}
 	}
 
 	DecoderHandlerMfx::MfxLiveStatus DecoderHandlerMfx::GetMfxLiveStatus()
@@ -213,6 +222,20 @@ namespace Hardware { namespace Protocols
 		const auto it = mfxOnlineStates.find(uid);
 		if (it == mfxOnlineStates.end()) return -1;
 		return it->second ? 1 : 0;
+	}
+
+	int DecoderHandlerMfx::GetMfxOnlineCount()
+	{
+		std::lock_guard<std::mutex> lock(mfxOnlineMutex);
+		int count = 0;
+		for (const auto& kv : mfxOnlineStates)
+		{
+			if (kv.second)
+			{
+				++count;
+			}
+		}
+		return count;
 	}
 
 	void DecoderHandlerMfx::ClearMfxOnlineStates()
@@ -412,6 +435,24 @@ namespace Hardware { namespace Protocols
 						return ParseDrivingSpeedCurve(decoder, value);
 
 					default:
+						ReadNextCA(decoder);
+						return true;
+				}
+
+			case MfxDecoderBlockHardwareFunctions:
+				switch (decoder.caType)
+				{
+					case MfxDecoderHardwareFunctionsCATypeOutput:
+						return ParseHardwareFunctionOutput(decoder, value);
+
+					default:
+						// Physical outputs (CA 0x10) precede other hardware CAs (e.g. CA 0x11);
+						// once we've read all CA 0x10 entries, skip the rest of the block to save time.
+						if (!decoder.hardwareOutputs.empty())
+						{
+							ReadNextBlock(decoder);
+							return true;
+						}
 						ReadNextCA(decoder);
 						return true;
 				}
@@ -870,6 +911,41 @@ namespace Hardware { namespace Protocols
 
 			case 2:
 			case 3:
+				ReadNextCA(decoder);
+				return true;
+
+			default:
+				return false;
+		}
+	}
+
+	bool DecoderHandlerMfx::ParseHardwareFunctionOutput(DecoderDataMfx& decoder,
+		const CvValue value)
+	{
+		const CvIndex index = decoder.readIndex;
+		switch (index)
+		{
+			case 0:
+			{
+				DecoderDataMfxHardwareOutput ho;
+				ho.cv = decoder.readCv;
+				decoder.hardwareOutputs.push_back(ho);
+				ReadNextIndex(decoder);
+				return true;
+			}
+
+			case 1:
+				decoder.hardwareOutputs.back().mode = value;
+				ReadNextIndex(decoder);
+				return true;
+
+			case 2:
+				decoder.hardwareOutputs.back().intensity = value;
+				ReadNextIndex(decoder);
+				return true;
+
+			case 3:
+				decoder.hardwareOutputs.back().period = value;
 				ReadNextCA(decoder);
 				return true;
 

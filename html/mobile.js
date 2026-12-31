@@ -1210,6 +1210,7 @@
 		directFnBank: { left: 0, right: 0 },
 		directDiscoverOpen: { left: false, right: false },
 		mfxMap: { locoId: 0, data: null, loading: false, status: '', pollTimer: null, outView: 'both' },
+		dccMap: { type: 'msd3', row: 0, confirm: false, busy: false, status: '', msd3: { trigger: 0, cond: 0, event: 0, loaded: false }, esu: { ctrlA: 0, ctrlB: 0, ctrlC: 0, outK: 0, outL: 0, logicN: 0, soundP: 0, loaded: false } },
 		noSleepVideo: localStorage.getItem('rc_nosleep_video') === '1',
 		buildMode: false,
 		buildTool: 'place',      // 'place' | 'rotate' | 'type' | 'move' | 'edit'
@@ -7476,6 +7477,141 @@
 						+ '</div>';
 				}
 
+				let hwOutHtml = '';
+				if (cfg && cfg.cached && Array.isArray(cfg.hardwareOutputs) && cfg.hardwareOutputs.length > 0) {
+					const hwModes = [
+						{ v: 0, t: L('Aus', 'Off', 'Apagado') },
+						{ v: 1, t: L('Dauer / Dimmer', 'Steady / Dimmer', 'Fijo / Atenuador') },
+						{ v: 2, t: L('Blinken', 'Blink', 'Parpadeo') },
+						{ v: 3, t: L('Blinken invers', 'Blink inverse', 'Parpadeo inv.') },
+						{ v: 4, t: L('Blitzlicht', 'Strobe', 'Flash') },
+						{ v: 5, t: L('Doppelblitz', 'Double strobe', 'Doble flash') },
+						{ v: 6, t: L('Feuerbüchse', 'Firebox', 'Hogar') },
+						{ v: 7, t: L('Kupplung / Telex', 'Coupler / Telex', 'Enganche / Telex') },
+						{ v: 8, t: L('Rauch', 'Smoke', 'Humo') },
+						{ v: 9, t: L('Weich ein/aus', 'Soft fade', 'Suave') }
+					];
+					const hwRows = cfg.hardwareOutputs.map(function (ho) {
+						const lbl = ho.nr === 0 ? 'LV (Licht vorn)' : (ho.nr === 1 ? 'LH (Licht hinten)' : ('AUX' + (ho.nr - 1)));
+						let hasMode = false;
+						let mOpts = hwModes.map(function (hm) {
+							const sel = hm.v === (ho.mode || 0);
+							if (sel) hasMode = true;
+							return '<option value="' + hm.v + '"' + (sel ? ' selected' : '') + '>' + escapeHtml(hm.t) + '</option>';
+						}).join('');
+						if (!hasMode) {
+							mOpts = '<option value="' + (ho.mode || 0) + '" selected>Modus #' + (ho.mode || 0) + '</option>' + mOpts;
+						}
+						return '<tr>'
+							+ '<td class="rc-mfxmap-col-fn"><strong>' + escapeHtml(lbl) + '</strong><span class="rc-mfxmap-cv">CV ' + ho.cv + '</span></td>'
+							+ '<td><select class="rc-select rc-mfxmap-sel" id="rc-mfxhw-mode-' + ho.nr + '">' + mOpts + '</select></td>'
+							+ '<td><div style="display:flex;align-items:center;gap:8px;"><input type="number" min="0" max="255" class="rc-input" style="width:82px;text-align:center;" id="rc-mfxhw-int-' + ho.nr + '" value="' + (ho.intensity || 0) + '"><span style="font-size:11px;color:var(--rc-text-muted);">0–255</span></div></td>'
+							+ '<td><input type="number" min="0" max="255" class="rc-input" style="width:82px;text-align:center;" id="rc-mfxhw-per-' + ho.nr + '" value="' + (ho.period || 0) + '"></td>'
+							+ '<td class="rc-mfxmap-col-act"><button type="button" class="rc-cv-btn write rc-mfxmap-write-btn" data-mfxhw-save="' + ho.nr + '">' + escapeHtml(t('cvWrite')) + '</button></td>'
+							+ '</tr>';
+					}).join('');
+					hwOutHtml = '<div class="rc-card">'
+						+ '<div class="rc-card-head-row">'
+						+ '  <h2 class="rc-card-title">' + escapeHtml(L('mfx Hardware-Ausgänge (Block 0x06 · Dimmer & Effekte)', 'mfx Hardware Outputs (Block 0x06 · Dimmer & Effects)', 'Salidas mfx (Bloque 0x06)')) + '</h2>'
+						+ '  <span class="rc-prog-badge safe">&#10003; ' + escapeHtml(L('Hauptgleis (mfx)', 'Main track (mfx)', 'Vía principal (mfx)')) + '</span>'
+						+ '</div>'
+						+ '<div class="rc-mfxmap-table-wrap"><table class="rc-mfxmap-table"><thead><tr><th>' + escapeHtml(L('Ausgang', 'Output', 'Salida')) + '</th><th>' + escapeHtml(L('Modus / Effekt', 'Mode / Effect', 'Modo')) + '</th><th>' + escapeHtml(L('Helligkeit / Dimmer', 'Brightness / Dimmer', 'Brillo')) + '</th><th>' + escapeHtml(L('Periode / Zeit', 'Period / Time', 'Período')) + '</th><th style="text-align:right;">' + escapeHtml(L('Aktion', 'Action', 'Acción')) + '</th></tr></thead><tbody>' + hwRows + '</tbody></table></div>'
+						+ '</div>';
+				}
+
+				let dccMapHtml = '';
+				if (cfg && cfg.cached && (cfg.mappingVersion || 1) >= 2) {
+					const dm = state.dccMap;
+					if (!dm._initedForLoco || dm._initedForLoco !== selLoco.id) {
+						dm._initedForLoco = selLoco.id;
+						dm.type = (cfg.manufacturer === 151) ? 'esu' : 'msd3';
+						dm.row = 0;
+						dm.status = '';
+						dm.msd3.loaded = false;
+						dm.esu.loaded = false;
+					}
+					const onlineCnt = (typeof cfg.mfxOnlineCount === 'number') ? cfg.mfxOnlineCount : 0;
+					const multiBlocked = onlineCnt > 1;
+					const canRun = !multiBlocked && dm.confirm && !dm.busy;
+					const msd3TrigOpts = (function () {
+						let s = '';
+						for (let i = 0; i < 32; i++) s += '<option value="' + i + '"' + (dm.msd3.trigger === i ? ' selected' : '') + '>F' + i + ' (' + i + ')</option>';
+						s += '<option value="255"' + (dm.msd3.trigger === 255 ? ' selected' : '') + '>Inaktiv (255)</option>';
+						if (dm.msd3.trigger > 31 && dm.msd3.trigger !== 255) s = '<option value="' + dm.msd3.trigger + '" selected>Wert ' + dm.msd3.trigger + '</option>' + s;
+						return s;
+					})();
+					const msd3CondPresets = [
+						{ v: 0, t: 'Immer (0)' }, { v: 1, t: 'Vorwärts (1)' }, { v: 2, t: 'Rückwärts (2)' },
+						{ v: 4, t: 'Stand (4)' }, { v: 8, t: 'Fahrt (8)' },
+						{ v: 5, t: 'Stand Vorwärts (5)' }, { v: 6, t: 'Stand Rückwärts (6)' },
+						{ v: 9, t: 'Fahrt Vorwärts (9)' }, { v: 10, t: 'Fahrt Rückwärts (10)' }
+					];
+					let hasCond = false;
+					let msd3CondOpts = msd3CondPresets.map(function (c) {
+						const sel = c.v === dm.msd3.cond;
+						if (sel) hasCond = true;
+						return '<option value="' + c.v + '"' + (sel ? ' selected' : '') + '>' + escapeHtml(c.t) + '</option>';
+					}).join('');
+					if (!hasCond) msd3CondOpts = '<option value="' + dm.msd3.cond + '" selected>Bedingung #' + dm.msd3.cond + '</option>' + msd3CondOpts;
+
+					const esuBitRow = function (field, val, labels) {
+						return '<div class="rc-mfxout-bits">' + labels.map(function (lb, bi) {
+							const on = ((val || 0) & (1 << bi)) !== 0;
+							return '<button type="button" class="rc-mfxout-bit' + (on ? ' active' : '') + '" data-esubit="' + field + '" data-bit="' + bi + '">' + escapeHtml(lb) + '</button>';
+						}).join('') + '<span class="rc-mfxout-dec">' + (val || 0) + '</span></div>';
+					};
+
+					const rowMax = dm.type === 'esu' ? 71 : 79;
+					const cvInfo = dm.type === 'esu'
+						? ('CV 31=16 · CV 32=' + (3 + Math.floor(dm.row / 16)) + ' · Basis-CV ' + (257 + (dm.row % 16) * 16))
+						: ('CV 31=17 · CV 32=0 · CV ' + (260 + dm.row * 3) + '–' + (262 + dm.row * 3));
+
+					const editorBody = dm.type === 'msd3'
+						? '<div class="rc-mfx-params-grid" style="margin-top:10px;">'
+							+ '<div class="rc-mfx-param"><div class="rc-mfx-param-head"><label>Auslöser (CV ' + (260 + dm.row * 3) + ')</label></div><div class="rc-mfx-param-ctrl"><select id="rc-dccmap-msd3-trig" class="rc-select">' + msd3TrigOpts + '</select><input type="number" id="rc-dccmap-msd3-trig-num" class="rc-input" style="width:74px;text-align:center;" min="0" max="255" value="' + dm.msd3.trigger + '"></div></div>'
+							+ '<div class="rc-mfx-param"><div class="rc-mfx-param-head"><label>Bedingung (CV ' + (261 + dm.row * 3) + ')</label></div><div class="rc-mfx-param-ctrl"><select id="rc-dccmap-msd3-cond" class="rc-select">' + msd3CondOpts + '</select><input type="number" id="rc-dccmap-msd3-cond-num" class="rc-input" style="width:74px;text-align:center;" min="0" max="255" value="' + dm.msd3.cond + '"></div></div>'
+							+ '<div class="rc-mfx-param"><div class="rc-mfx-param-head"><label>Ereignis / Ausgang / Sound (CV ' + (262 + dm.row * 3) + ')</label></div><div class="rc-mfx-param-ctrl"><input type="number" id="rc-dccmap-msd3-evt" class="rc-input" style="width:96px;text-align:center;" min="0" max="255" value="' + dm.msd3.event + '"><span style="font-size:11px;color:var(--rc-text-muted);">1=LV, 2=LH, 3..10=AUX1..8</span></div></div>'
+							+ '</div>'
+						: '<div class="rc-mfx-params-grid" style="margin-top:10px;">'
+							+ '<div class="rc-mfx-param"><div class="rc-mfx-param-head"><label>Control A (Fahrt/Richt./F0/F1)</label><span class="rc-mfxmap-cv">+' + 0 + '</span></div><div class="rc-mfx-param-ctrl"><input type="number" id="rc-dccmap-esu-ctrlA" class="rc-input" min="0" max="255" value="' + dm.esu.ctrlA + '"></div></div>'
+							+ '<div class="rc-mfx-param"><div class="rc-mfx-param-head"><label>Control B (F2–F5) / C (F6–F9)</label><span class="rc-mfxmap-cv">+1 / +2</span></div><div class="rc-mfx-param-ctrl"><input type="number" id="rc-dccmap-esu-ctrlB" class="rc-input" style="width:76px;" min="0" max="255" value="' + dm.esu.ctrlB + '"><input type="number" id="rc-dccmap-esu-ctrlC" class="rc-input" style="width:76px;" min="0" max="255" value="' + dm.esu.ctrlC + '"></div></div>'
+							+ '<div class="rc-mfx-param"><div class="rc-mfx-param-head"><label>Sound P (LokSound 5)</label><span class="rc-mfxmap-cv">+15</span></div><div class="rc-mfx-param-ctrl"><input type="number" id="rc-dccmap-esu-soundP" class="rc-input" min="0" max="255" value="' + dm.esu.soundP + '"></div></div>'
+							+ '</div>'
+							+ '<div style="margin-top:10px;display:flex;flex-direction:column;gap:6px;">'
+							+ '<div class="rc-mfxout-row"><span class="rc-mfxout-dir" style="min-width:86px;">Ausg. K (+10)</span>' + esuBitRow('outK', dm.esu.outK, ['LV', 'LH', 'A1', 'A2', 'A3', 'A4', 'A5', 'A6']) + '</div>'
+							+ '<div class="rc-mfxout-row"><span class="rc-mfxout-dir" style="min-width:86px;">Ausg. L (+11)</span>' + esuBitRow('outL', dm.esu.outL, ['A7', 'A8', 'A9', 'A10', 'A11', 'A12', 'LV2', 'LH2']) + '</div>'
+							+ '<div class="rc-mfxout-row"><span class="rc-mfxout-dir" style="min-width:86px;">Logik N (+13)</span>' + esuBitRow('logicN', dm.esu.logicN, ['ABV', 'Rang', 'Dim', 'B3', 'B4', 'B5', 'B6', 'B7']) + '</div>'
+							+ '</div>';
+
+					dccMapHtml = '<div class="rc-card">'
+						+ '<div class="rc-card-head-row">'
+						+ '  <h2 class="rc-card-title">' + escapeHtml(L('DCC-Programmiergleis Funktionsmapping (mSD3 & ESU LokPilot 5)', 'DCC Programming Track Mapping (mSD3 & ESU LokPilot 5)', 'Mapeo DCC (mSD3 y ESU LokPilot 5)')) + '</h2>'
+						+ '  <span class="rc-prog-badge ' + (multiBlocked ? 'warn' : 'safe') + '">' + (multiBlocked ? ('&#128274; Gesperrt (' + onlineCnt + ' Loks erkannt)') : ('&#9888; Nur 1 Lok auf dem Gleis (' + onlineCnt + ' mfx erkannt)')) + '</span>'
+						+ '</div>'
+						+ (multiBlocked
+							? '<div style="padding:10px 12px;border-radius:8px;background:rgba(239,68,68,0.14);border:1px solid rgba(239,68,68,0.45);color:#fca5a5;font-size:13px;margin-bottom:10px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">'
+							+ '<span><strong>&#128274; Gesperrt:</strong> Es wurden aktuell <strong>' + onlineCnt + ' mfx-Loks</strong> auf dem Gleis erkannt. Für DCC-Direktprogrammierung (CV 31/32) darf nur <strong>1 Lok</strong> auf dem Gleis stehen!</span>'
+							+ '<button type="button" id="rc-dccmap-recheck" class="rc-btn-secondary" style="width:auto;white-space:nowrap;">Gleis erneut prüfen</button>'
+							+ '</div>'
+							: '<div style="padding:8px 12px;border-radius:8px;background:rgba(245,158,11,0.12);border:1px solid rgba(245,158,11,0.35);color:#fde68a;font-size:12px;margin-bottom:10px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">'
+							+ '<label style="display:flex;align-items:center;gap:8px;cursor:pointer;"><input type="checkbox" id="rc-dccmap-confirm"' + (dm.confirm ? ' checked' : '') + '> <span>Ich bestätige: Es steht <strong>nur 1 Lok</strong> auf dem Gleis (keine weiteren DCC/MM/mfx-Loks).</span></label>'
+							+ '<button type="button" id="rc-dccmap-recheck" class="rc-btn-secondary" style="width:auto;white-space:nowrap;font-size:12px;padding:4px 10px;">Gleis prüfen</button>'
+							+ '</div>')
+						+ '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">'
+						+ '  <select id="rc-dccmap-type" class="rc-select" style="width:auto;min-width:210px;">'
+						+ '    <option value="msd3"' + (dm.type === 'msd3' ? ' selected' : '') + '>Märklin mSD3 / mLD3 (Zeile 0–79)</option>'
+						+ '    <option value="esu"' + (dm.type === 'esu' ? ' selected' : '') + '>ESU LokPilot 5 / LokSound 5 (Zeile 0–71)</option>'
+						+ '  </select>'
+						+ '  <label style="font-size:12px;color:var(--rc-text-muted);display:flex;align-items:center;gap:6px;">Zeile:<input type="number" id="rc-dccmap-row" class="rc-input" style="width:72px;text-align:center;" min="0" max="' + rowMax + '" value="' + dm.row + '"></label>'
+						+ '  <span style="font-size:11px;color:var(--rc-text-muted);font-variant-numeric:tabular-nums;">' + escapeHtml(cvInfo) + '</span>'
+						+ '  <button type="button" id="rc-dccmap-read" class="rc-btn-secondary" style="width:auto;white-space:nowrap;"' + (canRun ? '' : ' disabled') + '>Zeile lesen</button>'
+						+ '  <button type="button" id="rc-dccmap-write" class="rc-btn-primary" style="width:auto;white-space:nowrap;"' + (canRun ? '' : ' disabled') + '>Zeile schreiben</button>'
+						+ '</div>'
+						+ editorBody
+						+ '<div id="rc-dccmap-status" class="rc-cv-status" style="margin-top:8px;">' + escapeHtml(dm.status || 'Zeile wählen und „Zeile lesen“ klicken (DCC-Programmiergleis).') + '</div>'
+						+ '</div>';
+				}
+
 				bodyHtml = [
 					'<div class="rc-card">',
 					'  <div class="rc-card-head-row">',
@@ -7497,6 +7633,8 @@
 					'  <div id="rc-mfxmap-status" class="rc-cv-status">' + escapeHtml(state.mfxMap.status || (cfg && cfg.status) || L('Klicke auf „Aus Decoder lesen“, um Parameter & Funktionsmapping sicher über mfx auszulesen.', 'Click "Read from decoder" to safely read parameters & function mapping via mfx.', 'Haz clic en «Leer decodificador» para leer parámetros y funciones por mfx.')) + '</div>',
 					'</div>',
 					paramsHtml,
+					hwOutHtml,
+					dccMapHtml,
 					mapTableHtml
 				].join('\n');
 			} else if (selLoco && selProto === 'DCC') {
@@ -8248,6 +8386,178 @@
 				});
 			});
 		});
+
+		panel.querySelectorAll('[data-mfxhw-save]').forEach(function (btn) {
+			btn.addEventListener('click', function () {
+				const nr = parseInt(btn.getAttribute('data-mfxhw-save'), 10);
+				const cfg = state.mfxMap.data;
+				if (!cfg || !Array.isArray(cfg.hardwareOutputs)) return;
+				const ho = cfg.hardwareOutputs.find(function (x) { return x.nr === nr; });
+				if (!ho || !ho.cv) return;
+				const modeVal = Math.max(0, Math.min(255, parseInt((document.getElementById('rc-mfxhw-mode-' + nr) || {}).value, 10) || 0));
+				const intVal = Math.max(0, Math.min(255, parseInt((document.getElementById('rc-mfxhw-int-' + nr) || {}).value, 10) || 0));
+				const perVal = Math.max(0, Math.min(255, parseInt((document.getElementById('rc-mfxhw-per-' + nr) || {}).value, 10) || 0));
+				const writes = [
+					{ cv: ho.cv, idx: 1, val: modeVal },
+					{ cv: ho.cv, idx: 2, val: intVal },
+					{ cv: ho.cv, idx: 3, val: perVal }
+				];
+				const stEl = document.getElementById('rc-mfxmap-status');
+				if (!btn._origText) btn._origText = btn.textContent;
+				btn.disabled = true;
+				btn.textContent = 'Prüfe…';
+				let verifiedCount = 0;
+				let chain = Promise.resolve();
+				writes.forEach(function (w) {
+					chain = chain.then(function () {
+						return writeMfxCvValue(state.mfxMap.locoId, w.cv, w.idx, w.val).then(function (res) {
+							if (res && res.ok && res.verified) verifiedCount++;
+						}).catch(function () {});
+					});
+				});
+				chain.then(function () {
+					ho.mode = modeVal; ho.intensity = intVal; ho.period = perVal;
+					const ok = verifiedCount === writes.length;
+					state.mfxMap.status = ok
+						? ('✓ Ausgang CV ' + ho.cv + ' (Modus ' + modeVal + ', Helligkeit ' + intVal + ', Periode ' + perVal + ') verifiziert.')
+						: ('Ausgang CV ' + ho.cv + ': ' + verifiedCount + '/' + writes.length + ' Werte verifiziert.');
+					if (stEl) stEl.textContent = state.mfxMap.status;
+					markWriteBtn(btn, btn.closest('tr'), ok, state.mfxMap.status);
+					btn.textContent = ok ? '✓ OK' : '! Prüfen';
+				});
+			});
+		});
+
+		const dccRecheckBtn = document.getElementById('rc-dccmap-recheck');
+		if (dccRecheckBtn) {
+			dccRecheckBtn.addEventListener('click', function () {
+				dccRecheckBtn.disabled = true;
+				dccRecheckBtn.textContent = 'Prüfe Gleis…';
+				fetch('/?cmd=mfxverify').catch(function () {});
+				setTimeout(function () {
+					fetchMfxConfig(state.mfxMap.locoId);
+				}, 2500);
+			});
+		}
+		const dccConfirmCb = document.getElementById('rc-dccmap-confirm');
+		if (dccConfirmCb) {
+			dccConfirmCb.addEventListener('change', function () {
+				state.dccMap.confirm = !!dccConfirmCb.checked;
+				renderMore();
+			});
+		}
+		const dccTypeSel = document.getElementById('rc-dccmap-type');
+		if (dccTypeSel) {
+			dccTypeSel.addEventListener('change', function () {
+				state.dccMap.type = dccTypeSel.value === 'esu' ? 'esu' : 'msd3';
+				const maxR = state.dccMap.type === 'esu' ? 71 : 79;
+				if (state.dccMap.row > maxR) state.dccMap.row = 0;
+				renderMore();
+			});
+		}
+		const dccRowInp = document.getElementById('rc-dccmap-row');
+		if (dccRowInp) {
+			dccRowInp.addEventListener('change', function () {
+				const maxR = state.dccMap.type === 'esu' ? 71 : 79;
+				state.dccMap.row = Math.max(0, Math.min(maxR, parseInt(dccRowInp.value, 10) || 0));
+				renderMore();
+			});
+		}
+		const msd3TrigSel = document.getElementById('rc-dccmap-msd3-trig');
+		const msd3TrigNum = document.getElementById('rc-dccmap-msd3-trig-num');
+		if (msd3TrigSel && msd3TrigNum) {
+			msd3TrigSel.addEventListener('change', function () { state.dccMap.msd3.trigger = parseInt(msd3TrigSel.value, 10) || 0; msd3TrigNum.value = String(state.dccMap.msd3.trigger); });
+			msd3TrigNum.addEventListener('input', function () { state.dccMap.msd3.trigger = Math.max(0, Math.min(255, parseInt(msd3TrigNum.value, 10) || 0)); });
+		}
+		const msd3CondSel = document.getElementById('rc-dccmap-msd3-cond');
+		const msd3CondNum = document.getElementById('rc-dccmap-msd3-cond-num');
+		if (msd3CondSel && msd3CondNum) {
+			msd3CondSel.addEventListener('change', function () { state.dccMap.msd3.cond = parseInt(msd3CondSel.value, 10) || 0; msd3CondNum.value = String(state.dccMap.msd3.cond); });
+			msd3CondNum.addEventListener('input', function () { state.dccMap.msd3.cond = Math.max(0, Math.min(255, parseInt(msd3CondNum.value, 10) || 0)); });
+		}
+		const msd3EvtInp = document.getElementById('rc-dccmap-msd3-evt');
+		if (msd3EvtInp) {
+			msd3EvtInp.addEventListener('input', function () { state.dccMap.msd3.event = Math.max(0, Math.min(255, parseInt(msd3EvtInp.value, 10) || 0)); });
+		}
+		['ctrlA', 'ctrlB', 'ctrlC', 'soundP'].forEach(function (k) {
+			const el = document.getElementById('rc-dccmap-esu-' + k);
+			if (el) el.addEventListener('input', function () { state.dccMap.esu[k] = Math.max(0, Math.min(255, parseInt(el.value, 10) || 0)); });
+		});
+		panel.querySelectorAll('[data-esubit]').forEach(function (btn) {
+			btn.addEventListener('click', function () {
+				const field = btn.getAttribute('data-esubit');
+				const bit = parseInt(btn.getAttribute('data-bit'), 10);
+				state.dccMap.esu[field] = ((state.dccMap.esu[field] || 0) ^ (1 << bit)) & 0xFF;
+				renderMore();
+			});
+		});
+		const dccReadBtn = document.getElementById('rc-dccmap-read');
+		if (dccReadBtn) {
+			dccReadBtn.addEventListener('click', function () {
+				const dm = state.dccMap;
+				dm.busy = true;
+				dm.status = 'Lese DCC-Mapping-Zeile ' + dm.row + ' (' + dm.type.toUpperCase() + ')…';
+				renderMore();
+				fetch('/?cmd=dccmappingread&loco=' + encodeURIComponent(state.mfxMap.locoId) + '&type=' + encodeURIComponent(dm.type) + '&row=' + encodeURIComponent(dm.row) + '&confirm=1')
+					.then(function (r) { return r.json(); })
+					.then(function (d) {
+						dm.busy = false;
+						if (!d || !d.ok) {
+							dm.status = (d && d.error) ? ('✕ ' + d.error) : '✕ Fehler beim Lesen.';
+							if (d && d.blocked && typeof d.onlineCount === 'number' && state.mfxMap.data) {
+								state.mfxMap.data.mfxOnlineCount = d.onlineCount;
+							}
+						} else if (dm.type === 'msd3') {
+							dm.msd3 = { trigger: d.trigger || 0, cond: d.cond || 0, event: d.event || 0, loaded: true };
+							dm.status = '✓ Zeile ' + dm.row + ' gelesen (Auslöser=' + d.trigger + ', Bedingung=' + d.cond + ', Ereignis=' + d.event + ').';
+						} else {
+							dm.esu = { ctrlA: d.ctrlA || 0, ctrlB: d.ctrlB || 0, ctrlC: d.ctrlC || 0, outK: d.outK || 0, outL: d.outL || 0, logicN: d.logicN || 0, soundP: d.soundP || 0, loaded: true };
+							dm.status = '✓ ESU Zeile ' + dm.row + ' gelesen (K=' + d.outK + ', L=' + d.outL + ', N=' + d.logicN + ').';
+						}
+						renderMore();
+					}).catch(function () {
+						dm.busy = false;
+						dm.status = '✕ Netzwerkfehler beim DCC-Lesen.';
+						renderMore();
+					});
+			});
+		}
+		const dccWriteBtn = document.getElementById('rc-dccmap-write');
+		if (dccWriteBtn) {
+			dccWriteBtn.addEventListener('click', function () {
+				const dm = state.dccMap;
+				dm.busy = true;
+				dm.status = 'Schreibe & prüfe DCC-Mapping-Zeile ' + dm.row + '…';
+				renderMore();
+				let url = '/?cmd=dccmappingwrite&loco=' + encodeURIComponent(state.mfxMap.locoId) + '&type=' + encodeURIComponent(dm.type) + '&row=' + encodeURIComponent(dm.row) + '&confirm=1';
+				if (dm.type === 'msd3') {
+					url += '&trigger=' + encodeURIComponent(dm.msd3.trigger) + '&cond=' + encodeURIComponent(dm.msd3.cond) + '&event=' + encodeURIComponent(dm.msd3.event);
+				} else {
+					url += '&ctrlA=' + encodeURIComponent(dm.esu.ctrlA) + '&ctrlB=' + encodeURIComponent(dm.esu.ctrlB) + '&ctrlC=' + encodeURIComponent(dm.esu.ctrlC)
+						+ '&outK=' + encodeURIComponent(dm.esu.outK) + '&outL=' + encodeURIComponent(dm.esu.outL) + '&logicN=' + encodeURIComponent(dm.esu.logicN) + '&soundP=' + encodeURIComponent(dm.esu.soundP);
+				}
+				fetch(url)
+					.then(function (r) { return r.json(); })
+					.then(function (d) {
+						dm.busy = false;
+						if (!d || !d.ok) {
+							dm.status = (d && d.error) ? ('✕ ' + d.error) : '✕ Fehler beim Schreiben.';
+							if (d && d.blocked && typeof d.onlineCount === 'number' && state.mfxMap.data) {
+								state.mfxMap.data.mfxOnlineCount = d.onlineCount;
+							}
+						} else {
+							dm.status = d.verified
+								? ('✓ Zeile ' + dm.row + ' geschrieben & verifiziert!')
+								: ('! Zeile ' + dm.row + ' geschrieben, aber Rücklese-Prüfung nicht vollständig bestätigt.');
+						}
+						renderMore();
+					}).catch(function () {
+						dm.busy = false;
+						dm.status = '✕ Netzwerkfehler beim DCC-Schreiben.';
+						renderMore();
+					});
+			});
+		}
 
 		const mfxExportBtn = document.getElementById('rc-mfxmap-export');
 		if (mfxExportBtn) {

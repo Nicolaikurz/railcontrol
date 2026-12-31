@@ -6653,12 +6653,62 @@ void Manager::ProgramWrite(const ControlID controlID, const ProgramMode mode, co
 	control->ProgramWrite(mode, address, cv, value);
 }
 
+namespace
+{
+	struct PendingDccCvRead
+	{
+		bool active = false;
+		bool received = false;
+		CvNumber cv = 0;
+		CvValue value = 0;
+	};
+	std::mutex dccCvReadMutex;
+	std::condition_variable dccCvReadCond;
+	PendingDccCvRead dccCvReadState;
+}
+
+void Manager::BeginDccCvRead(const CvNumber cv)
+{
+	std::lock_guard<std::mutex> lock(dccCvReadMutex);
+	dccCvReadState.active = true;
+	dccCvReadState.received = false;
+	dccCvReadState.cv = cv;
+	dccCvReadState.value = 0;
+}
+
+bool Manager::WaitDccCvRead(const CvNumber cv, CvValue& actualValue, const unsigned int timeoutMs)
+{
+	std::unique_lock<std::mutex> lock(dccCvReadMutex);
+	const bool got = dccCvReadCond.wait_for(lock, std::chrono::milliseconds(timeoutMs), [&]() {
+		return dccCvReadState.received && dccCvReadState.cv == cv;
+	});
+	if (got)
+	{
+		actualValue = dccCvReadState.value;
+	}
+	if (dccCvReadState.cv == cv)
+	{
+		dccCvReadState.active = false;
+		dccCvReadState.received = false;
+	}
+	return got;
+}
+
 void Manager::ProgramValue(const CvNumber cv, const CvValue value)
 {
+	{
+		std::lock_guard<std::mutex> lock(dccCvReadMutex);
+		if (dccCvReadState.active && dccCvReadState.cv == cv)
+		{
+			dccCvReadState.value = value;
+			dccCvReadState.received = true;
+			dccCvReadCond.notify_all();
+		}
+	}
 	std::lock_guard<std::mutex> guard(controlMutex);
 	for (auto& control : controls)
 	{
-		control.second->ProgramValue(cv, value);;
+		control.second->ProgramValue(cv, value);
 	}
 }
 

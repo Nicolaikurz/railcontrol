@@ -47,6 +47,7 @@ namespace Hardware { namespace Protocols
 			static void SetMfxLiveStatus(const std::string& text, const int progress, const bool active);
 			static void SetMfxOnline(const MfxUid uid, const bool online);
 			static int GetMfxOnlineState(const MfxUid uid);
+			static int GetMfxOnlineCount();
 			static void ClearMfxOnlineStates();
 			static void RequestMfxVerifyAll();
 			static bool ConsumeMfxVerifyRequest();
@@ -258,6 +259,9 @@ namespace Hardware { namespace Protocols
 				const CvValue value);
 
 			bool ParseSoundVolume(DecoderDataMfx& decoder,
+				const CvValue value);
+
+			bool ParseHardwareFunctionOutput(DecoderDataMfx& decoder,
 				const CvValue value);
 
 			static std::string MfxFallbackName(const Address address);

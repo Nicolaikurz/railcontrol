@@ -98,6 +98,8 @@ namespace Server { namespace Web
 		commands.Add("mfxconfigread", [this](const Arguments& arguments) { HandleMfxConfigRead(arguments); });
 		commands.Add("mfxconfigget", [this](const Arguments& arguments) { HandleMfxConfigGet(arguments); });
 		commands.Add("mfxconfigwrite", [this](const Arguments& arguments) { HandleMfxConfigWrite(arguments); });
+		commands.Add("dccmappingread", [this](const Arguments& arguments) { HandleDccMappingRead(arguments); });
+		commands.Add("dccmappingwrite", [this](const Arguments& arguments) { HandleDccMappingWrite(arguments); });
 		commands.Add("trackprotocols", [this](const Arguments& arguments) { HandleTrackProtocols(arguments); });
 		commands.Add("uilanguage", [this](const Arguments& arguments) { HandleUiLanguage(arguments); });
 		commands.Add("camerasettings", [this](const Arguments& arguments) { HandleCameraSettings(arguments); });
@@ -296,6 +298,7 @@ namespace Server { namespace Web
 		json += ",\"reading\":" + string(st.active ? "true" : "false");
 		json += ",\"progress\":" + to_string(st.progress);
 		json += ",\"status\":\"" + EscapeJsonString(st.text) + "\"";
+		json += ",\"mfxOnlineCount\":" + to_string(Hardware::Protocols::DecoderHandlerMfx::GetMfxOnlineCount());
 		if (cached)
 		{
 			json += ",\"name\":\"" + EscapeJsonString(cfg.name) + "\"";
@@ -337,6 +340,21 @@ namespace Server { namespace Web
 					+ ",\"rev1\":" + to_string(m.revByte1)
 					+ ",\"rev2\":" + to_string(m.revByte2)
 					+ ",\"rev3\":" + to_string(m.revByte3)
+					+ "}";
+			}
+			json += "]";
+			json += ",\"hardwareOutputs\":[";
+			bool firstHo = true;
+			for (size_t i = 0; i < cfg.hardwareOutputs.size(); ++i)
+			{
+				const auto& ho = cfg.hardwareOutputs[i];
+				if (!firstHo) json += ",";
+				firstHo = false;
+				json += "{\"nr\":" + to_string(i)
+					+ ",\"cv\":" + to_string(ho.cv)
+					+ ",\"mode\":" + to_string(static_cast<unsigned int>(ho.mode))
+					+ ",\"intensity\":" + to_string(static_cast<unsigned int>(ho.intensity))
+					+ ",\"period\":" + to_string(static_cast<unsigned int>(ho.period))
 					+ "}";
 			}
 			json += "]";
@@ -423,6 +441,260 @@ namespace Server { namespace Web
 		}
 		resp += "}";
 		client.ReplyHtmlWithHeader(HtmlTag().AddContent(resp));
+	}
+
+	void WebClientLoco::HandleDccMappingRead(const map<string, string>& arguments)
+	{
+		const int onlineCount = Hardware::Protocols::DecoderHandlerMfx::GetMfxOnlineCount();
+		if (onlineCount > 1)
+		{
+			client.ReplyHtmlWithHeader(HtmlTag().AddContent("{\"ok\":false,\"blocked\":true,\"onlineCount\":" + to_string(onlineCount) + ",\"error\":\"Gesperrt: Es sind " + to_string(onlineCount) + " Loks auf dem Gleis erkannt\"}"));
+			return;
+		}
+		const bool confirmed = Utils::Utils::GetBoolMapEntry(arguments, "confirm", false);
+		if (!confirmed)
+		{
+			client.ReplyHtmlWithHeader(HtmlTag().AddContent("{\"ok\":false,\"blocked\":true,\"onlineCount\":" + to_string(onlineCount) + ",\"error\":\"Bitte zuerst bestaetigen, dass nur 1 Lok auf dem Gleis steht\"}"));
+			return;
+		}
+		const LocoID locoId = static_cast<LocoID>(Utils::Utils::GetIntegerMapEntry(arguments, "loco", LocoNone));
+		ControlID controlID = static_cast<ControlID>(Utils::Utils::GetIntegerMapEntry(arguments, "control", ControlNone));
+		if (locoId != LocoNone)
+		{
+			const DataModel::LocoConfig loco = manager.GetLoco(locoId);
+			if (loco.GetControlID() != ControlNone)
+			{
+				controlID = loco.GetControlID();
+			}
+		}
+		if (controlID == ControlNone)
+		{
+			controlID = manager.GetPossibleControlForLoco();
+		}
+		if (controlID == ControlNone)
+		{
+			client.ReplyHtmlWithHeader(HtmlTag().AddContent("{\"ok\":false,\"error\":\"No control available\"}"));
+			return;
+		}
+
+		const string type = Utils::Utils::StringToLower(Utils::Utils::GetStringMapEntry(arguments, "type", "msd3"));
+		const int row = Utils::Utils::GetIntegerMapEntry(arguments, "row", 0);
+
+		auto readDccDirect = [&](const CvNumber cv, CvValue& outVal) -> bool {
+			Manager::BeginDccCvRead(cv);
+			manager.ProgramRead(controlID, ProgramModeDccDirect, 0, cv);
+			return Manager::WaitDccCvRead(cv, outVal, 3000);
+		};
+
+		if (type == "msd3")
+		{
+			if (row < 0 || row >= 80)
+			{
+				client.ReplyHtmlWithHeader(HtmlTag().AddContent("{\"ok\":false,\"error\":\"Invalid mSD3 row (0..79)\"}"));
+				return;
+			}
+			manager.ProgramWrite(controlID, ProgramModeDccDirect, 0, 31, 17);
+			Utils::Utils::SleepForMilliseconds(220);
+			manager.ProgramWrite(controlID, ProgramModeDccDirect, 0, 32, 0);
+			Utils::Utils::SleepForMilliseconds(220);
+
+			const CvNumber cvTrig = static_cast<CvNumber>(260 + row * 3);
+			const CvNumber cvCond = static_cast<CvNumber>(261 + row * 3);
+			const CvNumber cvEvt = static_cast<CvNumber>(262 + row * 3);
+			CvValue vTrig = 0, vCond = 0, vEvt = 0;
+			const bool ok1 = readDccDirect(cvTrig, vTrig);
+			const bool ok2 = ok1 && readDccDirect(cvCond, vCond);
+			const bool ok3 = ok2 && readDccDirect(cvEvt, vEvt);
+
+			string json = "{\"ok\":" + string(ok3 ? "true" : "false")
+				+ ",\"type\":\"msd3\",\"row\":" + to_string(row)
+				+ ",\"cv31\":17,\"cv32\":0"
+				+ ",\"triggerCv\":" + to_string(cvTrig) + ",\"trigger\":" + to_string(static_cast<unsigned int>(vTrig))
+				+ ",\"condCv\":" + to_string(cvCond) + ",\"cond\":" + to_string(static_cast<unsigned int>(vCond))
+				+ ",\"eventCv\":" + to_string(cvEvt) + ",\"event\":" + to_string(static_cast<unsigned int>(vEvt));
+			if (!ok3)
+			{
+				json += ",\"error\":\"Timeout beim DCC-Lesen (steht die Lok im DCC-Programmiermodus alleine auf dem Gleis?)\"";
+			}
+			json += "}";
+			client.ReplyHtmlWithHeader(HtmlTag().AddContent(json));
+			return;
+		}
+		else if (type == "esu")
+		{
+			if (row < 0 || row >= 72)
+			{
+				client.ReplyHtmlWithHeader(HtmlTag().AddContent("{\"ok\":false,\"error\":\"Invalid ESU row (0..71)\"}"));
+				return;
+			}
+			const CvValue cv32 = static_cast<CvValue>(3 + (row / 16));
+			const CvNumber baseCv = static_cast<CvNumber>(257 + (row % 16) * 16);
+			manager.ProgramWrite(controlID, ProgramModeDccDirect, 0, 31, 16);
+			Utils::Utils::SleepForMilliseconds(220);
+			manager.ProgramWrite(controlID, ProgramModeDccDirect, 0, 32, cv32);
+			Utils::Utils::SleepForMilliseconds(220);
+
+			CvValue ctrlA = 0, ctrlB = 0, ctrlC = 0, outK = 0, outL = 0, logicN = 0, soundP = 0;
+			bool ok = readDccDirect(baseCv + 0, ctrlA);
+			ok = ok && readDccDirect(baseCv + 1, ctrlB);
+			ok = ok && readDccDirect(baseCv + 2, ctrlC);
+			ok = ok && readDccDirect(baseCv + 10, outK);
+			ok = ok && readDccDirect(baseCv + 11, outL);
+			ok = ok && readDccDirect(baseCv + 13, logicN);
+			ok = ok && readDccDirect(baseCv + 15, soundP);
+
+			string json = "{\"ok\":" + string(ok ? "true" : "false")
+				+ ",\"type\":\"esu\",\"row\":" + to_string(row)
+				+ ",\"cv31\":16,\"cv32\":" + to_string(static_cast<unsigned int>(cv32))
+				+ ",\"baseCv\":" + to_string(baseCv)
+				+ ",\"ctrlA\":" + to_string(static_cast<unsigned int>(ctrlA))
+				+ ",\"ctrlB\":" + to_string(static_cast<unsigned int>(ctrlB))
+				+ ",\"ctrlC\":" + to_string(static_cast<unsigned int>(ctrlC))
+				+ ",\"outK\":" + to_string(static_cast<unsigned int>(outK))
+				+ ",\"outL\":" + to_string(static_cast<unsigned int>(outL))
+				+ ",\"logicN\":" + to_string(static_cast<unsigned int>(logicN))
+				+ ",\"soundP\":" + to_string(static_cast<unsigned int>(soundP));
+			if (!ok)
+			{
+				json += ",\"error\":\"Timeout beim DCC-Lesen (steht der ESU-Decoder alleine auf dem Gleis?)\"";
+			}
+			json += "}";
+			client.ReplyHtmlWithHeader(HtmlTag().AddContent(json));
+			return;
+		}
+
+		client.ReplyHtmlWithHeader(HtmlTag().AddContent("{\"ok\":false,\"error\":\"Unknown mapping type\"}"));
+	}
+
+	void WebClientLoco::HandleDccMappingWrite(const map<string, string>& arguments)
+	{
+		const int onlineCount = Hardware::Protocols::DecoderHandlerMfx::GetMfxOnlineCount();
+		if (onlineCount > 1)
+		{
+			client.ReplyHtmlWithHeader(HtmlTag().AddContent("{\"ok\":false,\"blocked\":true,\"onlineCount\":" + to_string(onlineCount) + ",\"error\":\"Gesperrt: Es sind " + to_string(onlineCount) + " Loks auf dem Gleis erkannt\"}"));
+			return;
+		}
+		const bool confirmed = Utils::Utils::GetBoolMapEntry(arguments, "confirm", false);
+		if (!confirmed)
+		{
+			client.ReplyHtmlWithHeader(HtmlTag().AddContent("{\"ok\":false,\"blocked\":true,\"onlineCount\":" + to_string(onlineCount) + ",\"error\":\"Bitte zuerst bestaetigen, dass nur 1 Lok auf dem Gleis steht\"}"));
+			return;
+		}
+		const LocoID locoId = static_cast<LocoID>(Utils::Utils::GetIntegerMapEntry(arguments, "loco", LocoNone));
+		ControlID controlID = static_cast<ControlID>(Utils::Utils::GetIntegerMapEntry(arguments, "control", ControlNone));
+		if (locoId != LocoNone)
+		{
+			const DataModel::LocoConfig loco = manager.GetLoco(locoId);
+			if (loco.GetControlID() != ControlNone)
+			{
+				controlID = loco.GetControlID();
+			}
+		}
+		if (controlID == ControlNone)
+		{
+			controlID = manager.GetPossibleControlForLoco();
+		}
+		if (controlID == ControlNone)
+		{
+			client.ReplyHtmlWithHeader(HtmlTag().AddContent("{\"ok\":false,\"error\":\"No control available\"}"));
+			return;
+		}
+
+		const string type = Utils::Utils::StringToLower(Utils::Utils::GetStringMapEntry(arguments, "type", "msd3"));
+		const int row = Utils::Utils::GetIntegerMapEntry(arguments, "row", 0);
+
+		auto readDccDirect = [&](const CvNumber cv, CvValue& outVal) -> bool {
+			Manager::BeginDccCvRead(cv);
+			manager.ProgramRead(controlID, ProgramModeDccDirect, 0, cv);
+			return Manager::WaitDccCvRead(cv, outVal, 3000);
+		};
+
+		if (type == "msd3")
+		{
+			if (row < 0 || row >= 80)
+			{
+				client.ReplyHtmlWithHeader(HtmlTag().AddContent("{\"ok\":false,\"error\":\"Invalid mSD3 row (0..79)\"}"));
+				return;
+			}
+			const int trig = Utils::Utils::GetIntegerMapEntry(arguments, "trigger", -1);
+			const int cond = Utils::Utils::GetIntegerMapEntry(arguments, "cond", -1);
+			const int evt = Utils::Utils::GetIntegerMapEntry(arguments, "event", -1);
+			if (trig < 0 || trig > 255 || cond < 0 || cond > 255 || evt < 0 || evt > 255)
+			{
+				client.ReplyHtmlWithHeader(HtmlTag().AddContent("{\"ok\":false,\"error\":\"Invalid mSD3 values\"}"));
+				return;
+			}
+			manager.ProgramWrite(controlID, ProgramModeDccDirect, 0, 31, 17);
+			Utils::Utils::SleepForMilliseconds(220);
+			manager.ProgramWrite(controlID, ProgramModeDccDirect, 0, 32, 0);
+			Utils::Utils::SleepForMilliseconds(220);
+
+			const CvNumber cvTrig = static_cast<CvNumber>(260 + row * 3);
+			const CvNumber cvCond = static_cast<CvNumber>(261 + row * 3);
+			const CvNumber cvEvt = static_cast<CvNumber>(262 + row * 3);
+			manager.ProgramWrite(controlID, ProgramModeDccDirect, 0, cvTrig, static_cast<CvValue>(trig));
+			Utils::Utils::SleepForMilliseconds(220);
+			manager.ProgramWrite(controlID, ProgramModeDccDirect, 0, cvCond, static_cast<CvValue>(cond));
+			Utils::Utils::SleepForMilliseconds(220);
+			manager.ProgramWrite(controlID, ProgramModeDccDirect, 0, cvEvt, static_cast<CvValue>(evt));
+			Utils::Utils::SleepForMilliseconds(260);
+
+			CvValue rTrig = 0, rCond = 0, rEvt = 0;
+			const bool ok1 = readDccDirect(cvTrig, rTrig);
+			const bool ok2 = ok1 && readDccDirect(cvCond, rCond);
+			const bool ok3 = ok2 && readDccDirect(cvEvt, rEvt);
+			const bool verified = ok3 && (rTrig == trig) && (rCond == cond) && (rEvt == evt);
+
+			client.ReplyHtmlWithHeader(HtmlTag().AddContent("{\"ok\":true,\"verified\":" + string(verified ? "true" : "false")
+				+ ",\"row\":" + to_string(row)
+				+ ",\"trigger\":" + to_string(static_cast<unsigned int>(rTrig))
+				+ ",\"cond\":" + to_string(static_cast<unsigned int>(rCond))
+				+ ",\"event\":" + to_string(static_cast<unsigned int>(rEvt)) + "}"));
+			return;
+		}
+		else if (type == "esu")
+		{
+			if (row < 0 || row >= 72)
+			{
+				client.ReplyHtmlWithHeader(HtmlTag().AddContent("{\"ok\":false,\"error\":\"Invalid ESU row (0..71)\"}"));
+				return;
+			}
+			const CvValue cv32 = static_cast<CvValue>(3 + (row / 16));
+			const CvNumber baseCv = static_cast<CvNumber>(257 + (row % 16) * 16);
+			manager.ProgramWrite(controlID, ProgramModeDccDirect, 0, 31, 16);
+			Utils::Utils::SleepForMilliseconds(220);
+			manager.ProgramWrite(controlID, ProgramModeDccDirect, 0, 32, cv32);
+			Utils::Utils::SleepForMilliseconds(220);
+
+			struct Field { const char* key; CvNumber offset; };
+			const Field fields[] = {
+				{"ctrlA", 0}, {"ctrlB", 1}, {"ctrlC", 2},
+				{"outK", 10}, {"outL", 11}, {"logicN", 13}, {"soundP", 15}
+			};
+			bool allVerified = true;
+			bool anyWritten = false;
+			for (const Field& f : fields)
+			{
+				const int v = Utils::Utils::GetIntegerMapEntry(arguments, f.key, -1);
+				if (v >= 0 && v <= 255)
+				{
+					anyWritten = true;
+					manager.ProgramWrite(controlID, ProgramModeDccDirect, 0, baseCv + f.offset, static_cast<CvValue>(v));
+					Utils::Utils::SleepForMilliseconds(220);
+					CvValue actual = 0;
+					if (!readDccDirect(baseCv + f.offset, actual) || static_cast<int>(actual) != v)
+					{
+						allVerified = false;
+					}
+				}
+			}
+			client.ReplyHtmlWithHeader(HtmlTag().AddContent("{\"ok\":" + string(anyWritten ? "true" : "false")
+				+ ",\"verified\":" + string(anyWritten && allVerified ? "true" : "false")
+				+ ",\"row\":" + to_string(row) + "}"));
+			return;
+		}
+
+		client.ReplyHtmlWithHeader(HtmlTag().AddContent("{\"ok\":false,\"error\":\"Unknown mapping type\"}"));
 	}
 
 	void WebClientLoco::HandleTrackProtocols(const map<string, string>& arguments)

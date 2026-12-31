@@ -1219,6 +1219,65 @@ function renderLegacyMfxEditor(lid, cfg)
 			+ '</div>';
 	}
 
+	if (Array.isArray(cfg.hardwareOutputs) && cfg.hardwareOutputs.length > 0)
+	{
+		var hwModes = ['Aus', 'Dauer / Dimmer', 'Blinken', 'Blinken inv.', 'Blitzlicht', 'Doppelblitz', 'Feuerbüchse', 'Kupplung/Telex', 'Rauch', 'Weich'];
+		html += '<hr><h3 style="margin:6px 0;">Hardware-Ausgänge (Block 0x06 · Dimmer &amp; Effekte)</h3>'
+			+ '<div class="legacy_mfx_map_wrap"><table class="legacy_mfx_map_tbl"><thead><tr><th>Ausgang</th><th>Modus</th><th>Helligkeit</th><th>Periode</th><th></th></tr></thead><tbody>';
+		for (var hi = 0; hi < cfg.hardwareOutputs.length; ++hi)
+		{
+			var ho = cfg.hardwareOutputs[hi];
+			var hLbl = ho.nr === 0 ? 'LV' : (ho.nr === 1 ? 'LH' : ('AUX' + (ho.nr - 1)));
+			var hmOpts = '';
+			var hmFound = false;
+			for (var hmi = 0; hmi < hwModes.length; ++hmi)
+			{
+				var sel = (hmi === (ho.mode || 0));
+				if (sel) hmFound = true;
+				hmOpts += '<option value="' + hmi + '"' + (sel ? ' selected' : '') + '>' + hwModes[hmi] + '</option>';
+			}
+			if (!hmFound) hmOpts = '<option value="' + (ho.mode || 0) + '" selected>Modus #' + (ho.mode || 0) + '</option>' + hmOpts;
+			html += '<tr><td><b>' + hLbl + '</b> <span style="font-size:11px;color:#555;">CV ' + ho.cv + '</span></td>'
+				+ '<td><select id="legacy_mfx_hwm_' + ho.nr + '" class="legacy_mfx_sel">' + hmOpts + '</select></td>'
+				+ '<td><input type="number" id="legacy_mfx_hwi_' + ho.nr + '" min="0" max="255" value="' + (ho.intensity || 0) + '" style="width:60px;"></td>'
+				+ '<td><input type="number" id="legacy_mfx_hwp_' + ho.nr + '" min="0" max="255" value="' + (ho.period || 0) + '" style="width:60px;"></td>'
+				+ '<td><button type="button" class="wide_button" style="font-size:11px;" onclick="writeLegacyMfxHwOut(' + lid + ',' + ho.nr + ',' + ho.cv + ',this);return false;">Schreiben</button></td></tr>';
+		}
+		html += '</tbody></table></div>';
+	}
+
+	if ((cfg.mappingVersion || 1) >= 2)
+	{
+		var onCnt = (typeof cfg.mfxOnlineCount === 'number') ? cfg.mfxOnlineCount : 0;
+		var blocked = onCnt > 1;
+		var defType = (cfg.manufacturer === 151) ? 'esu' : 'msd3';
+		html += '<hr><h3 style="margin:6px 0;">DCC-Programmiergleis Mapping (mSD3 &amp; ESU LokPilot 5)</h3>';
+		if (blocked)
+		{
+			html += '<div style="padding:6px 8px;background:#f8d7da;border:1px solid #d9534f;color:#721c24;font-size:12px;margin-bottom:6px;">'
+				+ '<b>Gesperrt:</b> ' + onCnt + ' mfx-Loks auf dem Gleis erkannt. Für DCC-Direktprogrammierung darf nur 1 Lok auf dem Gleis stehen! '
+				+ '<button type="button" class="wide_button" style="font-size:11px;margin-left:6px;" onclick="recheckLegacyDccTrack(' + lid + ',this);return false;">Gleis erneut prüfen</button></div>';
+		}
+		else
+		{
+			html += '<div style="padding:6px 8px;background:#fff3cd;border:1px solid #f0ad4e;color:#856404;font-size:12px;margin-bottom:6px;">'
+				+ '<label style="cursor:pointer;"><input type="checkbox" id="legacy_dccmap_confirm" onchange="toggleLegacyDccMapBtns(this.checked);"> Bestätige: Nur <b>1 Lok</b> steht auf dem Gleis (' + onCnt + ' mfx erkannt)</label> '
+				+ '<button type="button" class="wide_button" style="font-size:11px;margin-left:6px;" onclick="recheckLegacyDccTrack(' + lid + ',this);return false;">Gleis prüfen</button></div>';
+		}
+		html += '<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:6px;font-size:12px;">'
+			+ '<select id="legacy_dccmap_type" class="legacy_mfx_sel"><option value="msd3"' + (defType === 'msd3' ? ' selected' : '') + '>Märklin mSD3 (0–79)</option><option value="esu"' + (defType === 'esu' ? ' selected' : '') + '>ESU LokPilot 5 (0–71)</option></select>'
+			+ 'Zeile: <input type="number" id="legacy_dccmap_row" min="0" max="79" value="0" style="width:55px;">'
+			+ '<button type="button" id="legacy_dccmap_read" class="wide_button" disabled onclick="readLegacyDccMapping(' + lid + ',this);return false;">Zeile lesen</button>'
+			+ '<button type="button" id="legacy_dccmap_write" class="wide_button" disabled onclick="writeLegacyDccMapping(' + lid + ',this);return false;">Zeile schreiben</button>'
+			+ '</div>'
+			+ '<div id="legacy_dccmap_fields" style="font-size:12px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;">'
+			+ 'Auslöser/CtrlA: <input type="number" id="legacy_dccmap_v1" min="0" max="255" value="0" style="width:55px;"> '
+			+ 'Bed./OutK: <input type="number" id="legacy_dccmap_v2" min="0" max="255" value="0" style="width:55px;"> '
+			+ 'Ereignis/OutL: <input type="number" id="legacy_dccmap_v3" min="0" max="255" value="0" style="width:55px;">'
+			+ '</div>'
+			+ '<div id="legacy_dccmap_status" style="font-size:11px;color:#333;margin-top:4px;"></div>';
+	}
+
 	if (Array.isArray(cfg.mappings) && cfg.mappings.length > 0)
 	{
 		var ver = cfg.mappingVersion || 1;
@@ -1323,6 +1382,93 @@ function toggleLegacyMfxSoundRows(show)
 	host.querySelectorAll('.legacy_mfx_snd_row').forEach(function(el) {
 		el.style.display = show ? '' : 'none';
 	});
+}
+
+function writeLegacyMfxHwOut(lid, nr, cv, btn)
+{
+	var m = parseInt((document.getElementById('legacy_mfx_hwm_' + nr) || {}).value, 10) || 0;
+	var inten = parseInt((document.getElementById('legacy_mfx_hwi_' + nr) || {}).value, 10) || 0;
+	var per = parseInt((document.getElementById('legacy_mfx_hwp_' + nr) || {}).value, 10) || 0;
+	if (btn) { btn.disabled = true; btn.textContent = '…'; }
+	var writes = [{ idx: 1, val: m }, { idx: 2, val: inten }, { idx: 3, val: per }];
+	var okCnt = 0;
+	var chain = Promise.resolve();
+	writes.forEach(function(w) {
+		chain = chain.then(function() {
+			return fetch('/?cmd=mfxconfigwrite&loco=' + lid + '&cv=' + cv + '&index=' + w.idx + '&value=' + w.val + '&verify=1')
+				.then(function(r) { return r.json(); })
+				.then(function(d) { if (d && d.ok && d.verified) okCnt++; }).catch(function() {});
+		});
+	});
+	chain.then(function() {
+		if (btn) {
+			btn.disabled = false;
+			btn.textContent = (okCnt === writes.length) ? '✓ OK' : '! Prüfen';
+			setTimeout(function() { if (btn) btn.textContent = 'Schreiben'; }, 2500);
+		}
+	});
+}
+
+function toggleLegacyDccMapBtns(checked)
+{
+	var r = document.getElementById('legacy_dccmap_read');
+	var w = document.getElementById('legacy_dccmap_write');
+	if (r) r.disabled = !checked;
+	if (w) w.disabled = !checked;
+}
+
+function recheckLegacyDccTrack(lid, btn)
+{
+	if (btn) { btn.disabled = true; btn.textContent = 'Prüfe…'; }
+	fetch('/?cmd=mfxverify').catch(function() {});
+	setTimeout(function() { legacyMfxLoadConfig(lid); }, 2500);
+}
+
+function readLegacyDccMapping(lid, btn)
+{
+	var type = (document.getElementById('legacy_dccmap_type') || {}).value || 'msd3';
+	var row = parseInt((document.getElementById('legacy_dccmap_row') || {}).value, 10) || 0;
+	var st = document.getElementById('legacy_dccmap_status');
+	if (btn) btn.disabled = true;
+	if (st) st.textContent = 'Lese Zeile ' + row + '…';
+	fetch('/?cmd=dccmappingread&loco=' + lid + '&type=' + encodeURIComponent(type) + '&row=' + row + '&confirm=1')
+		.then(function(r) { return r.json(); })
+		.then(function(d) {
+			if (btn) btn.disabled = false;
+			if (!d || !d.ok) { if (st) st.textContent = (d && d.error) || 'Fehler beim Lesen'; return; }
+			if (type === 'msd3') {
+				document.getElementById('legacy_dccmap_v1').value = d.trigger || 0;
+				document.getElementById('legacy_dccmap_v2').value = d.cond || 0;
+				document.getElementById('legacy_dccmap_v3').value = d.event || 0;
+				if (st) st.textContent = '✓ mSD3 Zeile ' + row + ' gelesen (Auslöser=' + d.trigger + ', Bed.=' + d.cond + ', Ereignis=' + d.event + ')';
+			} else {
+				document.getElementById('legacy_dccmap_v1').value = d.ctrlA || 0;
+				document.getElementById('legacy_dccmap_v2').value = d.outK || 0;
+				document.getElementById('legacy_dccmap_v3').value = d.outL || 0;
+				if (st) st.textContent = '✓ ESU Zeile ' + row + ' gelesen (CtrlA=' + d.ctrlA + ', OutK=' + d.outK + ', OutL=' + d.outL + ')';
+			}
+		}).catch(function() { if (btn) btn.disabled = false; if (st) st.textContent = 'Netzwerkfehler'; });
+}
+
+function writeLegacyDccMapping(lid, btn)
+{
+	var type = (document.getElementById('legacy_dccmap_type') || {}).value || 'msd3';
+	var row = parseInt((document.getElementById('legacy_dccmap_row') || {}).value, 10) || 0;
+	var v1 = parseInt((document.getElementById('legacy_dccmap_v1') || {}).value, 10) || 0;
+	var v2 = parseInt((document.getElementById('legacy_dccmap_v2') || {}).value, 10) || 0;
+	var v3 = parseInt((document.getElementById('legacy_dccmap_v3') || {}).value, 10) || 0;
+	var st = document.getElementById('legacy_dccmap_status');
+	if (btn) btn.disabled = true;
+	if (st) st.textContent = 'Schreibe Zeile ' + row + '…';
+	var url = '/?cmd=dccmappingwrite&loco=' + lid + '&type=' + encodeURIComponent(type) + '&row=' + row + '&confirm=1'
+		+ (type === 'msd3' ? ('&trigger=' + v1 + '&cond=' + v2 + '&event=' + v3) : ('&ctrlA=' + v1 + '&outK=' + v2 + '&outL=' + v3));
+	fetch(url)
+		.then(function(r) { return r.json(); })
+		.then(function(d) {
+			if (btn) btn.disabled = false;
+			if (!d || !d.ok) { if (st) st.textContent = (d && d.error) || 'Fehler beim Schreiben'; return; }
+			if (st) st.textContent = d.verified ? ('✓ Zeile ' + row + ' geschrieben & verifiziert') : ('! Zeile ' + row + ' geschrieben (Prüfung unvollständig)');
+		}).catch(function() { if (btn) btn.disabled = false; if (st) st.textContent = 'Netzwerkfehler'; });
 }
 
 function toggleLegacyMfxBit(btn)
