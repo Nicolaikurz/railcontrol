@@ -1209,7 +1209,7 @@
 		funcPage: { left: 0, right: 0 },
 		directFnBank: { left: 0, right: 0 },
 		directDiscoverOpen: { left: false, right: false },
-		mfxMap: { locoId: 0, data: null, loading: false, status: '', pollTimer: null, outView: 'both' },
+		mfxMap: { locoId: 0, data: null, loading: false, status: '', pollTimer: null, outView: 'both', msd3ShowAll: false },
 		dccMap: { type: 'msd3', row: 0, confirm: false, busy: false, status: '', msd3: { trigger: 0, cond: 0, event: 0, loaded: false }, esu: { ctrlA: 0, ctrlB: 0, ctrlC: 0, outK: 0, outL: 0, logicN: 0, soundP: 0, loaded: false } },
 		noSleepVideo: localStorage.getItem('rc_nosleep_video') === '1',
 		buildMode: false,
@@ -7519,8 +7519,106 @@
 						+ '</div>';
 				}
 
+				let msd3NativeHtml = '';
+				const hasNativeMsd3 = !!(cfg && cfg.cached && Array.isArray(cfg.msd3Mappings) && cfg.msd3Mappings.length > 0);
+				if (hasNativeMsd3) {
+					const showAll = !!state.mfxMap.msd3ShowAll;
+					const msd3EventLabels = {
+						255: '— (Frei / Kein)',
+						80: 'LV (Licht vorn)', 81: 'LH (Licht hinten)',
+						82: 'AUX1', 83: 'AUX2', 84: 'AUX3', 85: 'AUX4', 86: 'AUX5', 87: 'AUX6',
+						112: 'Logik: ABV aus', 113: 'Logik: Rangiergang', 114: 'Logik: Bremsenquietschen',
+						117: 'Logik 6 (117)', 118: 'Logik 7 (118)', 119: 'Logik 8 (119)',
+						120: 'Logik 11 (120)', 121: 'Logik 12 (121)'
+					};
+					if (Array.isArray(cfg.soundSlots)) {
+						cfg.soundSlots.forEach(function (ss) {
+							if (ss.eventId > 0) msd3EventLabels[ss.eventId] = 'Sound ' + ss.nr + ' (' + ss.eventId + ')';
+						});
+					}
+					const condPresets = [
+						{ v: 0, t: 'Immer (0)' },
+						{ v: 16, t: 'Vorwärts (16)' },
+						{ v: 32, t: 'Rückwärts (32)' },
+						{ v: 4, t: 'Stand (4)' },
+						{ v: 8, t: 'Fahrt (8)' },
+						{ v: 20, t: 'Stand Vorwärts (20)' },
+						{ v: 36, t: 'Stand Rückwärts (36)' },
+						{ v: 24, t: 'Fahrt Vorwärts (24)' },
+						{ v: 40, t: 'Fahrt Rückwärts (40)' }
+					];
+					const activeCnt = cfg.msd3Mappings.filter(function (r) { return r.trigger !== 255 || r.event !== 255; }).length;
+					const visibleRules = showAll
+						? cfg.msd3Mappings
+						: cfg.msd3Mappings.filter(function (r) { return r.trigger !== 255 || r.event !== 255; });
+					const msd3RowsHtml = visibleRules.map(function (r) {
+						let trigOpts = '';
+						let foundTrig = false;
+						for (let fi = 0; fi < 32; fi++) {
+							const sel = (r.trigger === fi);
+							if (sel) foundTrig = true;
+							trigOpts += '<option value="' + fi + '"' + (sel ? ' selected' : '') + '>F' + fi + '</option>';
+						}
+						if (r.trigger === 255) foundTrig = true;
+						trigOpts += '<option value="255"' + (r.trigger === 255 ? ' selected' : '') + '>Frei (255)</option>';
+						if (!foundTrig) trigOpts = '<option value="' + r.trigger + '" selected>Auslöser #' + r.trigger + '</option>' + trigOpts;
+
+						let foundCond = false;
+						let condOpts = condPresets.map(function (c) {
+							const sel = (r.cond === c.v);
+							if (sel) foundCond = true;
+							return '<option value="' + c.v + '"' + (sel ? ' selected' : '') + '>' + escapeHtml(c.t) + '</option>';
+						}).join('');
+						if (!foundCond) condOpts = '<option value="' + r.cond + '" selected>Bed. #' + r.cond + '</option>' + condOpts;
+
+						let foundEvt = false;
+						const evtKeys = Object.keys(msd3EventLabels).map(function (k) { return parseInt(k, 10); }).sort(function (a, b) { return a - b; });
+						let evtOpts = evtKeys.map(function (evId) {
+							const sel = (r.event === evId);
+							if (sel) foundEvt = true;
+							return '<option value="' + evId + '"' + (sel ? ' selected' : '') + '>' + escapeHtml(msd3EventLabels[evId]) + '</option>';
+						}).join('');
+						if (!foundEvt) evtOpts = '<option value="' + r.event + '" selected>Ereignis #' + r.event + '</option>' + evtOpts;
+
+						return '<tr>'
+							+ '<td class="rc-mfxmap-col-fn"><strong>#' + (r.row + 1) + '</strong><span class="rc-mfxmap-cv">CV ' + r.cv + '[' + r.idx + ']</span></td>'
+							+ '<td><select class="rc-select rc-mfxmap-sel" id="rc-msd3-trig-' + r.row + '">' + trigOpts + '</select></td>'
+							+ '<td><select class="rc-select rc-mfxmap-sel" id="rc-msd3-cond-' + r.row + '">' + condOpts + '</select></td>'
+							+ '<td><div style="display:flex;gap:6px;align-items:center;"><select class="rc-select rc-mfxmap-sel" style="flex:1;" id="rc-msd3-evt-' + r.row + '" data-msd3-evtsel="' + r.row + '">' + evtOpts + '</select><input type="number" min="0" max="255" class="rc-input" style="width:66px;text-align:center;" id="rc-msd3-evtnum-' + r.row + '" value="' + r.event + '"></div></td>'
+							+ '<td class="rc-mfxmap-col-act"><button type="button" class="rc-cv-btn write rc-mfxmap-write-btn" data-msd3-save="' + r.row + '">' + escapeHtml(t('cvWrite')) + '</button></td>'
+							+ '</tr>';
+					}).join('');
+					msd3NativeHtml = '<div class="rc-card">'
+						+ '<div class="rc-card-head-row">'
+						+ '  <h2 class="rc-card-title">' + escapeHtml(L('mSD3 Funktionsmapping (80 Zeilen · direkt über mfx)', 'mSD3 Function Mapping (80 rows · native mfx)', 'Mapeo mSD3 (80 filas · mfx)')) + '</h2>'
+						+ '  <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">'
+						+ '    <span class="rc-prog-badge safe">&#10003; Hauptgleis (mfx · ' + activeCnt + '/80 aktiv)</span>'
+						+ '    <button type="button" id="rc-msd3-toggle-all" class="rc-btn-secondary" style="width:auto;font-size:12px;padding:4px 10px;">' + (showAll ? 'Nur aktive Zeilen' : 'Alle 80 Zeilen (freie anzeigen)') + '</button>'
+						+ '  </div>'
+						+ '</div>'
+						+ '<div class="rc-mfxmap-table-wrap"><table class="rc-mfxmap-table"><thead><tr><th>Zeile</th><th>Auslöser</th><th>Bedingung</th><th>Ereignis (Ausgang / Logik / Sound)</th><th style="text-align:right;">Aktion</th></tr></thead><tbody>' + msd3RowsHtml + '</tbody></table></div>'
+						+ '</div>';
+				}
+
+				let soundSlotsHtml = '';
+				if (cfg && cfg.cached && Array.isArray(cfg.soundSlots) && cfg.soundSlots.length > 0) {
+					const sCards = cfg.soundSlots.map(function (ss) {
+						return '<div class="rc-mfx-param">'
+							+ '<div class="rc-mfx-param-head"><label>Sound ' + ss.nr + ' (ID ' + ss.eventId + ')</label><span class="rc-mfxmap-cv">CV ' + ss.cv + '[3]</span></div>'
+							+ '<div class="rc-mfx-param-ctrl"><input type="number" min="0" max="255" class="rc-input" id="rc-mfxsnd-vol-' + ss.nr + '" value="' + ss.volume + '"><button type="button" class="rc-cv-btn write" data-mfxsnd-save="' + ss.nr + '">' + escapeHtml(t('cvWrite')) + '</button></div>'
+							+ '</div>';
+					}).join('');
+					soundSlotsHtml = '<div class="rc-card">'
+						+ '<div class="rc-card-head-row">'
+						+ '  <h2 class="rc-card-title">' + escapeHtml(L('Einzel-Sound-Lautstärken (Block 0x06 · mfx)', 'Individual Sound Volumes (Block 0x06 · mfx)', 'Volúmenes de sonido (mfx)')) + '</h2>'
+						+ '  <span class="rc-prog-badge safe">&#10003; Hauptgleis (mfx · ' + cfg.soundSlots.length + ' Slots)</span>'
+						+ '</div>'
+						+ '<div class="rc-mfx-params-grid">' + sCards + '</div>'
+						+ '</div>';
+				}
+
 				let dccMapHtml = '';
-				if (cfg && cfg.cached && (cfg.mappingVersion || 1) >= 2) {
+				if (cfg && cfg.cached && (cfg.mappingVersion || 1) >= 2 && !hasNativeMsd3) {
 					const dm = state.dccMap;
 					if (!dm._initedForLoco || dm._initedForLoco !== selLoco.id) {
 						dm._initedForLoco = selLoco.id;
@@ -7633,7 +7731,9 @@
 					'  <div id="rc-mfxmap-status" class="rc-cv-status">' + escapeHtml(state.mfxMap.status || (cfg && cfg.status) || L('Klicke auf „Aus Decoder lesen“, um Parameter & Funktionsmapping sicher über mfx auszulesen.', 'Click "Read from decoder" to safely read parameters & function mapping via mfx.', 'Haz clic en «Leer decodificador» para leer parámetros y funciones por mfx.')) + '</div>',
 					'</div>',
 					paramsHtml,
+					msd3NativeHtml,
 					hwOutHtml,
+					soundSlotsHtml,
 					dccMapHtml,
 					mapTableHtml
 				].join('\n');
@@ -8398,9 +8498,9 @@
 				const intVal = Math.max(0, Math.min(255, parseInt((document.getElementById('rc-mfxhw-int-' + nr) || {}).value, 10) || 0));
 				const perVal = Math.max(0, Math.min(255, parseInt((document.getElementById('rc-mfxhw-per-' + nr) || {}).value, 10) || 0));
 				const writes = [
-					{ cv: ho.cv, idx: 1, val: modeVal },
-					{ cv: ho.cv, idx: 2, val: intVal },
-					{ cv: ho.cv, idx: 3, val: perVal }
+					{ cv: ho.cv, idx: ho.modeIdx || 1, val: modeVal },
+					{ cv: ho.cv, idx: ho.intensityIdx || 2, val: intVal },
+					{ cv: ho.cv, idx: ho.periodIdx || 3, val: perVal }
 				];
 				const stEl = document.getElementById('rc-mfxmap-status');
 				if (!btn._origText) btn._origText = btn.textContent;
@@ -8424,6 +8524,86 @@
 					if (stEl) stEl.textContent = state.mfxMap.status;
 					markWriteBtn(btn, btn.closest('tr'), ok, state.mfxMap.status);
 					btn.textContent = ok ? '✓ OK' : '! Prüfen';
+				});
+			});
+		});
+
+		const msd3ToggleAllBtn = document.getElementById('rc-msd3-toggle-all');
+		if (msd3ToggleAllBtn) {
+			msd3ToggleAllBtn.addEventListener('click', function () {
+				state.mfxMap.msd3ShowAll = !state.mfxMap.msd3ShowAll;
+				renderMore();
+			});
+		}
+		panel.querySelectorAll('[data-msd3-evtsel]').forEach(function (sel) {
+			sel.addEventListener('change', function () {
+				const row = sel.getAttribute('data-msd3-evtsel');
+				const num = document.getElementById('rc-msd3-evtnum-' + row);
+				if (num) num.value = sel.value;
+			});
+		});
+		panel.querySelectorAll('[data-msd3-save]').forEach(function (btn) {
+			btn.addEventListener('click', function () {
+				const row = parseInt(btn.getAttribute('data-msd3-save'), 10);
+				const cfg = state.mfxMap.data;
+				if (!cfg || !Array.isArray(cfg.msd3Mappings)) return;
+				const r = cfg.msd3Mappings.find(function (x) { return x.row === row; });
+				if (!r || !r.cv) return;
+				const trigVal = Math.max(0, Math.min(255, parseInt((document.getElementById('rc-msd3-trig-' + row) || {}).value, 10) || 0));
+				const condVal = Math.max(0, Math.min(255, parseInt((document.getElementById('rc-msd3-cond-' + row) || {}).value, 10) || 0));
+				const evtVal = Math.max(0, Math.min(255, parseInt((document.getElementById('rc-msd3-evtnum-' + row) || {}).value, 10) || 0));
+				const writes = [
+					{ cv: r.cv, idx: r.idx, val: trigVal },
+					{ cv: r.cv, idx: r.idx + 1, val: condVal },
+					{ cv: r.cv, idx: r.idx + 2, val: evtVal }
+				];
+				const stEl = document.getElementById('rc-mfxmap-status');
+				if (!btn._origText) btn._origText = btn.textContent;
+				btn.disabled = true;
+				btn.textContent = 'Prüfe…';
+				let verifiedCount = 0;
+				let chain = Promise.resolve();
+				writes.forEach(function (w) {
+					chain = chain.then(function () {
+						return writeMfxCvValue(state.mfxMap.locoId, w.cv, w.idx, w.val).then(function (res) {
+							if (res && res.ok && res.verified) verifiedCount++;
+						}).catch(function () {});
+					});
+				});
+				chain.then(function () {
+					r.trigger = trigVal; r.cond = condVal; r.event = evtVal;
+					const ok = verifiedCount === writes.length;
+					state.mfxMap.status = ok
+						? ('✓ mSD3 Zeile #' + (row + 1) + ' (CV ' + r.cv + '[' + r.idx + '..' + (r.idx + 2) + ']) verifiziert.')
+						: ('mSD3 Zeile #' + (row + 1) + ': ' + verifiedCount + '/' + writes.length + ' Bytes verifiziert.');
+					if (stEl) stEl.textContent = state.mfxMap.status;
+					markWriteBtn(btn, btn.closest('tr'), ok, state.mfxMap.status);
+					btn.textContent = ok ? '✓ OK' : '! Prüfen';
+				});
+			});
+		});
+		panel.querySelectorAll('[data-mfxsnd-save]').forEach(function (btn) {
+			btn.addEventListener('click', function () {
+				const nr = parseInt(btn.getAttribute('data-mfxsnd-save'), 10);
+				const cfg = state.mfxMap.data;
+				if (!cfg || !Array.isArray(cfg.soundSlots)) return;
+				const ss = cfg.soundSlots.find(function (x) { return x.nr === nr; });
+				if (!ss || !ss.cv) return;
+				const vol = Math.max(0, Math.min(255, parseInt((document.getElementById('rc-mfxsnd-vol-' + nr) || {}).value, 10) || 0));
+				if (!btn._origText) btn._origText = btn.textContent;
+				btn.disabled = true;
+				btn.textContent = 'Prüfe…';
+				writeMfxCvValue(state.mfxMap.locoId, ss.cv, 3, vol).then(function (res) {
+					ss.volume = vol;
+					const ok = !!(res && res.ok && res.verified);
+					state.mfxMap.status = ok ? ('✓ Sound ' + nr + ' Lautstärke ' + vol + ' verifiziert.') : ('Sound ' + nr + ' geschrieben.');
+					const stEl = document.getElementById('rc-mfxmap-status');
+					if (stEl) stEl.textContent = state.mfxMap.status;
+					markWriteBtn(btn, btn.closest('.rc-mfx-param'), ok, state.mfxMap.status);
+					btn.textContent = ok ? '✓ OK' : '! Prüfen';
+				}).catch(function () {
+					btn.disabled = false;
+					btn.textContent = btn._origText;
 				});
 			});
 		});

@@ -93,8 +93,9 @@ namespace Hardware { namespace Protocols
 
 		private:
 			// Value written to CV 0[0] before reading the decoder.
-			// The decoder then provides its extended configuration (e.g. block 04 version 2 with F0-F31).
-			static const CvValue MfxDecoderConfigurationLevel = 0x03;
+			// Level 0x04 (used by CS3/CS3plus) exposes extended mSD3/mLD3 config blocks
+			// including Block 04 CA 0x22 (80-row mapping table) and Block 06 v3 (outputs & sound volumes).
+			static const CvValue MfxDecoderConfigurationLevel = 0x04;
 
 			// Time between the configuration level write and reading the decoder.
 			static const unsigned int MfxDecoderConfigurationWaitMs = 1000;
@@ -154,7 +155,8 @@ namespace Hardware { namespace Protocols
 			{
 				MfxDecoderFunctionMappingCATypeSymbol = 0x10,
 				MfxDecoderFunctionMappingCATypeForward = 0x12,
-				MfxDecoderFunctionMappingCATypeReverse = 0x13
+				MfxDecoderFunctionMappingCATypeReverse = 0x13,
+				MfxDecoderFunctionMappingCATypeMsd3Table = 0x22
 			};
 
 			enum MfxDecoderDrivingPropertiesCAType : CvValue
@@ -249,6 +251,9 @@ namespace Hardware { namespace Protocols
 				const CvValue value,
 				const bool forward);
 
+			bool ParseFunctionMappingMsd3Table(DecoderDataMfx& decoder,
+				const CvValue value);
+
 			bool ParseDrivingAccelBrake(DecoderDataMfx& decoder,
 				const CvValue value);
 
@@ -262,6 +267,9 @@ namespace Hardware { namespace Protocols
 				const CvValue value);
 
 			bool ParseHardwareFunctionOutput(DecoderDataMfx& decoder,
+				const CvValue value);
+
+			bool ParseHardwareFunctionSoundSlot(DecoderDataMfx& decoder,
 				const CvValue value);
 
 			static std::string MfxFallbackName(const Address address);

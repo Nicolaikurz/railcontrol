@@ -186,9 +186,25 @@ namespace Hardware { namespace Protocols
 		{
 			if (ho.cv != 0 && ho.cv == cv)
 			{
-				if (index == 1) ho.mode = value;
-				else if (index == 2) ho.intensity = value;
-				else if (index == 3) ho.period = value;
+				if (index == ho.modeIdx) ho.mode = value;
+				else if (index == ho.intensityIdx) ho.intensity = value;
+				else if (index == ho.periodIdx) ho.period = value;
+			}
+		}
+		for (DecoderDataMfxMsd3Rule& r : d.msd3Mappings)
+		{
+			if (r.cv != 0 && r.cv == cv)
+			{
+				if (index == r.baseIndex) r.trigger = value;
+				else if (index == r.baseIndex + 1) r.condition = value;
+				else if (index == r.baseIndex + 2) r.event = value;
+			}
+		}
+		for (DecoderDataMfxSoundSlot& ss : d.soundSlots)
+		{
+			if (ss.cv != 0 && ss.cv == cv && index == 3)
+			{
+				ss.volume = value;
 			}
 		}
 	}
@@ -417,6 +433,9 @@ namespace Hardware { namespace Protocols
 					case MfxDecoderFunctionMappingCATypeReverse:
 						return ParseFunctionMappingDirection(decoder, value, false);
 
+					case MfxDecoderFunctionMappingCATypeMsd3Table:
+						return ParseFunctionMappingMsd3Table(decoder, value);
+
 					default:
 						ReadNextCA(decoder);
 						return true;
@@ -445,10 +464,32 @@ namespace Hardware { namespace Protocols
 					case MfxDecoderHardwareFunctionsCATypeOutput:
 						return ParseHardwareFunctionOutput(decoder, value);
 
-					default:
-						// Physical outputs (CA 0x10) precede other hardware CAs (e.g. CA 0x11);
-						// once we've read all CA 0x10 entries, skip the rest of the block to save time.
+					case 0x11:
+						// Logic functions in Block 0x06 v3 sit between CA 0x10 (outputs) and CA 0x12 (sounds)
+						if (decoder.blockVersion >= 3)
+						{
+							ReadNextCA(decoder);
+							return true;
+						}
 						if (!decoder.hardwareOutputs.empty())
+						{
+							ReadNextBlock(decoder);
+							return true;
+						}
+						ReadNextCA(decoder);
+						return true;
+
+					case 0x12:
+						if (decoder.blockVersion >= 3)
+						{
+							return ParseHardwareFunctionSoundSlot(decoder, value);
+						}
+						ReadNextCA(decoder);
+						return true;
+
+					default:
+						// Once we've read outputs/sounds, skip remaining internal CAs (0x14+) to save time.
+						if (!decoder.hardwareOutputs.empty() || !decoder.soundSlots.empty())
 						{
 							ReadNextBlock(decoder);
 							return true;
@@ -919,16 +960,113 @@ namespace Hardware { namespace Protocols
 		}
 	}
 
+	bool DecoderHandlerMfx::ParseFunctionMappingMsd3Table(DecoderDataMfx& decoder,
+		const CvValue value)
+	{
+		const CvIndex index = decoder.readIndex;
+		// Index 0 = CA type (0x22), indices 1..48 = 16 mapping rows x 3 bytes (trigger, condition, event).
+		// Indices 49..51 are trailing bytes of the last 4-byte multibyte read.
+		if (index == 0)
+		{
+			ReadNextIndex(decoder);
+			return true;
+		}
+		if (index >= 1 && index <= 48)
+		{
+			const uint8_t posInTriple = static_cast<uint8_t>((index - 1) % 3);
+			if (posInTriple == 0)
+			{
+				DecoderDataMfxMsd3Rule rule;
+				rule.row = static_cast<uint16_t>(decoder.msd3Mappings.size());
+				rule.cv = decoder.readCv;
+				rule.baseIndex = index;
+				rule.trigger = value;
+				decoder.msd3Mappings.push_back(rule);
+			}
+			else if (!decoder.msd3Mappings.empty())
+			{
+				if (posInTriple == 1)
+				{
+					decoder.msd3Mappings.back().condition = value;
+				}
+				else
+				{
+					decoder.msd3Mappings.back().event = value;
+				}
+			}
+			if (index == 48)
+			{
+				ReadNextCA(decoder);
+				return true;
+			}
+			ReadNextIndex(decoder);
+			return true;
+		}
+		if (index <= 51)
+		{
+			ReadNextCA(decoder);
+			return true;
+		}
+		return false;
+	}
+
 	bool DecoderHandlerMfx::ParseHardwareFunctionOutput(DecoderDataMfx& decoder,
 		const CvValue value)
 	{
 		const CvIndex index = decoder.readIndex;
+		if (decoder.blockVersion >= 3)
+		{
+			// Block 0x06 v3 (config level 4): [0]=0x10, [1]=eventId, [2]=flags, [3]=mode, [4]=intensity, [5]=period, [6]=extra
+			switch (index)
+			{
+				case 0:
+				{
+					DecoderDataMfxHardwareOutput ho;
+					ho.cv = decoder.readCv;
+					ho.modeIdx = 3;
+					ho.intensityIdx = 4;
+					ho.periodIdx = 5;
+					decoder.hardwareOutputs.push_back(ho);
+					ReadNextIndex(decoder);
+					return true;
+				}
+				case 1:
+					decoder.hardwareOutputs.back().eventId = value;
+					ReadNextIndex(decoder);
+					return true;
+				case 2:
+					ReadNextIndex(decoder);
+					return true;
+				case 3:
+					decoder.hardwareOutputs.back().mode = value;
+					ReadNextIndex(decoder);
+					return true;
+				case 4:
+					decoder.hardwareOutputs.back().intensity = value;
+					ReadNextIndex(decoder);
+					return true;
+				case 5:
+					decoder.hardwareOutputs.back().period = value;
+					ReadNextCA(decoder);
+					return true;
+				case 6:
+				case 7:
+					ReadNextCA(decoder);
+					return true;
+				default:
+					return false;
+			}
+		}
+
 		switch (index)
 		{
 			case 0:
 			{
 				DecoderDataMfxHardwareOutput ho;
 				ho.cv = decoder.readCv;
+				ho.modeIdx = 1;
+				ho.intensityIdx = 2;
+				ho.periodIdx = 3;
 				decoder.hardwareOutputs.push_back(ho);
 				ReadNextIndex(decoder);
 				return true;
@@ -949,6 +1087,37 @@ namespace Hardware { namespace Protocols
 				ReadNextCA(decoder);
 				return true;
 
+			default:
+				return false;
+		}
+	}
+
+	bool DecoderHandlerMfx::ParseHardwareFunctionSoundSlot(DecoderDataMfx& decoder,
+		const CvValue value)
+	{
+		const CvIndex index = decoder.readIndex;
+		switch (index)
+		{
+			case 0:
+			{
+				DecoderDataMfxSoundSlot ss;
+				ss.cv = decoder.readCv;
+				decoder.soundSlots.push_back(ss);
+				ReadNextIndex(decoder);
+				return true;
+			}
+			case 1:
+				decoder.soundSlots.back().eventId = value;
+				ReadNextIndex(decoder);
+				return true;
+			case 2:
+				decoder.soundSlots.back().slotType = value;
+				ReadNextIndex(decoder);
+				return true;
+			case 3:
+				decoder.soundSlots.back().volume = value;
+				ReadNextCA(decoder);
+				return true;
 			default:
 				return false;
 		}

@@ -352,9 +352,44 @@ namespace Server { namespace Web
 				firstHo = false;
 				json += "{\"nr\":" + to_string(i)
 					+ ",\"cv\":" + to_string(ho.cv)
+					+ ",\"eventId\":" + to_string(static_cast<unsigned int>(ho.eventId))
+					+ ",\"modeIdx\":" + to_string(static_cast<unsigned int>(ho.modeIdx))
+					+ ",\"intensityIdx\":" + to_string(static_cast<unsigned int>(ho.intensityIdx))
+					+ ",\"periodIdx\":" + to_string(static_cast<unsigned int>(ho.periodIdx))
 					+ ",\"mode\":" + to_string(static_cast<unsigned int>(ho.mode))
 					+ ",\"intensity\":" + to_string(static_cast<unsigned int>(ho.intensity))
 					+ ",\"period\":" + to_string(static_cast<unsigned int>(ho.period))
+					+ "}";
+			}
+			json += "]";
+			json += ",\"msd3Mappings\":[";
+			bool firstMr = true;
+			for (size_t i = 0; i < cfg.msd3Mappings.size(); ++i)
+			{
+				const auto& r = cfg.msd3Mappings[i];
+				if (!firstMr) json += ",";
+				firstMr = false;
+				json += "{\"row\":" + to_string(r.row)
+					+ ",\"cv\":" + to_string(r.cv)
+					+ ",\"idx\":" + to_string(static_cast<unsigned int>(r.baseIndex))
+					+ ",\"trigger\":" + to_string(static_cast<unsigned int>(r.trigger))
+					+ ",\"cond\":" + to_string(static_cast<unsigned int>(r.condition))
+					+ ",\"event\":" + to_string(static_cast<unsigned int>(r.event))
+					+ "}";
+			}
+			json += "]";
+			json += ",\"soundSlots\":[";
+			bool firstSs = true;
+			for (size_t i = 0; i < cfg.soundSlots.size(); ++i)
+			{
+				const auto& ss = cfg.soundSlots[i];
+				if (!firstSs) json += ",";
+				firstSs = false;
+				json += "{\"nr\":" + to_string(i + 1)
+					+ ",\"cv\":" + to_string(ss.cv)
+					+ ",\"eventId\":" + to_string(static_cast<unsigned int>(ss.eventId))
+					+ ",\"slotType\":" + to_string(static_cast<unsigned int>(ss.slotType))
+					+ ",\"volume\":" + to_string(static_cast<unsigned int>(ss.volume))
 					+ "}";
 			}
 			json += "]";

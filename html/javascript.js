@@ -1241,12 +1241,30 @@ function renderLegacyMfxEditor(lid, cfg)
 				+ '<td><select id="legacy_mfx_hwm_' + ho.nr + '" class="legacy_mfx_sel">' + hmOpts + '</select></td>'
 				+ '<td><input type="number" id="legacy_mfx_hwi_' + ho.nr + '" min="0" max="255" value="' + (ho.intensity || 0) + '" style="width:60px;"></td>'
 				+ '<td><input type="number" id="legacy_mfx_hwp_' + ho.nr + '" min="0" max="255" value="' + (ho.period || 0) + '" style="width:60px;"></td>'
-				+ '<td><button type="button" class="wide_button" style="font-size:11px;" onclick="writeLegacyMfxHwOut(' + lid + ',' + ho.nr + ',' + ho.cv + ',this);return false;">Schreiben</button></td></tr>';
+				+ '<td><button type="button" class="wide_button" style="font-size:11px;" onclick="writeLegacyMfxHwOut(' + lid + ',' + ho.nr + ',' + ho.cv + ',' + (ho.modeIdx || 1) + ',' + (ho.intensityIdx || 2) + ',' + (ho.periodIdx || 3) + ',this);return false;">Schreiben</button></td></tr>';
 		}
 		html += '</tbody></table></div>';
 	}
 
-	if ((cfg.mappingVersion || 1) >= 2)
+	var hasNativeMsd3 = Array.isArray(cfg.msd3Mappings) && cfg.msd3Mappings.length > 0;
+	if (hasNativeMsd3)
+	{
+		html += '<hr><h3 style="margin:6px 0;">mSD3 Funktionsmapping (direkt über mfx · Hauptgleis)</h3>'
+			+ '<div class="legacy_mfx_map_wrap"><table class="legacy_mfx_map_tbl"><thead><tr><th>Zeile</th><th>Auslöser (F)</th><th>Bedingung</th><th>Ereignis</th><th></th></tr></thead><tbody>';
+		for (var ri = 0; ri < cfg.msd3Mappings.length; ++ri)
+		{
+			var r = cfg.msd3Mappings[ri];
+			if (r.trigger === 255 && r.event === 255) continue;
+			html += '<tr><td><b>#' + (r.row + 1) + '</b> <span style="font-size:11px;color:#555;">CV ' + r.cv + '[' + r.idx + ']</span></td>'
+				+ '<td><input type="number" id="legacy_msd3_t_' + r.row + '" min="0" max="255" value="' + r.trigger + '" style="width:55px;"></td>'
+				+ '<td><input type="number" id="legacy_msd3_c_' + r.row + '" min="0" max="255" value="' + r.cond + '" style="width:55px;"></td>'
+				+ '<td><input type="number" id="legacy_msd3_e_' + r.row + '" min="0" max="255" value="' + r.event + '" style="width:55px;"></td>'
+				+ '<td><button type="button" class="wide_button" style="font-size:11px;" onclick="writeLegacyMsd3Rule(' + lid + ',' + r.row + ',' + r.cv + ',' + r.idx + ',this);return false;">Schreiben</button></td></tr>';
+		}
+		html += '</tbody></table></div>';
+	}
+
+	if ((cfg.mappingVersion || 1) >= 2 && !hasNativeMsd3)
 	{
 		var onCnt = (typeof cfg.mfxOnlineCount === 'number') ? cfg.mfxOnlineCount : 0;
 		var blocked = onCnt > 1;
@@ -1384,13 +1402,38 @@ function toggleLegacyMfxSoundRows(show)
 	});
 }
 
-function writeLegacyMfxHwOut(lid, nr, cv, btn)
+function writeLegacyMfxHwOut(lid, nr, cv, modeIdx, intIdx, perIdx, btn)
 {
 	var m = parseInt((document.getElementById('legacy_mfx_hwm_' + nr) || {}).value, 10) || 0;
 	var inten = parseInt((document.getElementById('legacy_mfx_hwi_' + nr) || {}).value, 10) || 0;
 	var per = parseInt((document.getElementById('legacy_mfx_hwp_' + nr) || {}).value, 10) || 0;
 	if (btn) { btn.disabled = true; btn.textContent = '…'; }
-	var writes = [{ idx: 1, val: m }, { idx: 2, val: inten }, { idx: 3, val: per }];
+	var writes = [{ idx: modeIdx || 1, val: m }, { idx: intIdx || 2, val: inten }, { idx: perIdx || 3, val: per }];
+	var okCnt = 0;
+	var chain = Promise.resolve();
+	writes.forEach(function(w) {
+		chain = chain.then(function() {
+			return fetch('/?cmd=mfxconfigwrite&loco=' + lid + '&cv=' + cv + '&index=' + w.idx + '&value=' + w.val + '&verify=1')
+				.then(function(r) { return r.json(); })
+				.then(function(d) { if (d && d.ok && d.verified) okCnt++; }).catch(function() {});
+		});
+	});
+	chain.then(function() {
+		if (btn) {
+			btn.disabled = false;
+			btn.textContent = (okCnt === writes.length) ? '✓ OK' : '! Prüfen';
+			setTimeout(function() { if (btn) btn.textContent = 'Schreiben'; }, 2500);
+		}
+	});
+}
+
+function writeLegacyMsd3Rule(lid, row, cv, idx, btn)
+{
+	var t = parseInt((document.getElementById('legacy_msd3_t_' + row) || {}).value, 10) || 0;
+	var c = parseInt((document.getElementById('legacy_msd3_c_' + row) || {}).value, 10) || 0;
+	var e = parseInt((document.getElementById('legacy_msd3_e_' + row) || {}).value, 10) || 0;
+	if (btn) { btn.disabled = true; btn.textContent = '…'; }
+	var writes = [{ idx: idx, val: t }, { idx: idx + 1, val: c }, { idx: idx + 2, val: e }];
 	var okCnt = 0;
 	var chain = Promise.resolve();
 	writes.forEach(function(w) {

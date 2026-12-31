@@ -58,10 +58,37 @@ namespace Hardware { namespace Protocols
 	class DecoderDataMfxHardwareOutput
 	{
 		public:
-			CvNumber cv = 0;       // CA 0x10 CV number
-			CvValue mode = 0;      // idx 1: output mode / effect (0=off, 1=steady/dimmer, 2=blink, ...)
-			CvValue intensity = 0; // idx 2: brightness / dimmer (0..255)
-			CvValue period = 0;    // idx 3: period / blink / telex time (0..255)
+			CvNumber cv = 0;          // CA 0x10 CV number
+			CvValue eventId = 0;      // Block 0x06 v3: event ID (80=LV, 81=LH, 82=AUX1..)
+			CvIndex modeIdx = 1;      // v2: idx 1, v3: idx 3
+			CvIndex intensityIdx = 2; // v2: idx 2, v3: idx 4
+			CvIndex periodIdx = 3;    // v2: idx 3, v3: idx 5
+			CvValue mode = 0;         // output mode / effect
+			CvValue intensity = 0;    // brightness / dimmer (0..255)
+			CvValue period = 0;       // period / blink / telex time (0..255)
+	};
+
+	// Block 04, CA type 22 (34) in config level 4: mSD3/mLD3 80-row function mapping table
+	// Each CA 0x22 holds 16 rows x 3 bytes (trigger, condition, event) at indices 1..48.
+	class DecoderDataMfxMsd3Rule
+	{
+		public:
+			uint16_t row = 0;      // 0..79
+			CvNumber cv = 0;       // e.g. 97..101
+			CvIndex baseIndex = 1; // 1, 4, 7, ..., 46
+			CvValue trigger = 255; // 0..31 = F0..F31, 255 = unused
+			CvValue condition = 0; // 0=always, 16=fwd, 32=rev, ...
+			CvValue event = 255;   // 80..87=LV/LH/AUX1..6, 112..121=logic, 176..204=sound, 255=none
+	};
+
+	// Block 06 v3, CA type 12 (18): individual sound slot volume
+	class DecoderDataMfxSoundSlot
+	{
+		public:
+			CvNumber cv = 0;
+			CvValue eventId = 0;  // idx 1: e.g. 176..204
+			CvValue slotType = 0; // idx 2
+			CvValue volume = 0;   // idx 3: 0..255
 	};
 
 	class DecoderDataMfx
@@ -101,6 +128,8 @@ namespace Hardware { namespace Protocols
 			CvNumber volumeCv = 0;     // Block 0x08, CA 0x10: idx 1 = master volume
 			CvValue volume = 0;
 			std::vector<DecoderDataMfxHardwareOutput> hardwareOutputs; // Block 0x06, CA 0x10: LV, LH, AUX1..
+			std::vector<DecoderDataMfxMsd3Rule> msd3Mappings;          // Block 0x04, CA 0x22: 80 mSD3 mapping rows (config level 4)
+			std::vector<DecoderDataMfxSoundSlot> soundSlots;           // Block 0x06 v3, CA 0x12: individual sound volumes
 
 			// Chapter 6.3.1: the function definitions in block 04 are ordered from F0 on.
 			// The central units ignore the index table of block 02, so do we.
