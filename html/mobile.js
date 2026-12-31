@@ -1594,6 +1594,14 @@
 				}
 				if (state.uiMode === 'modern') {
 					applyLayout();
+					if (isDesktopOrTablet()) {
+						const curPP = getDesktopFuncPerPage(32);
+						if (curPP !== state.lastDeskFuncPerPage) {
+							state.lastDeskFuncPerPage = curPP;
+							renderLocoPane('left');
+							renderLocoPane('right');
+						}
+					}
 					updateLayoutAddressBadges();
 				}
 			}, 100);
@@ -2539,12 +2547,20 @@
 		const layerSel = document.getElementById('layer_selector');
 		const layout = document.getElementById('layout');
 		const anchor = document.getElementById('reduce_locos');
+		if (layerSel) {
+			layerSel.style.display = '';
+			document.body.insertBefore(layerSel, anchor || null);
+		}
 		if (layout) {
 			layout.style.transform = '';
 			layout.style.transformOrigin = '';
+			layout.style.width = '';
+			layout.style.height = '';
+			layout.style.minWidth = '';
+			layout.style.minHeight = '';
+			layout.querySelectorAll('.rc-layout-addr-badge').forEach(function (b) { b.remove(); });
+			document.body.insertBefore(layout, anchor || null);
 		}
-		if (layerSel) document.body.insertBefore(layerSel, anchor || null);
-		if (layout) document.body.insertBefore(layout, anchor || null);
 		state.layoutMountedInModern = false;
 	}
 
@@ -4468,10 +4484,16 @@
 					+ '</div>';
 			}).join('')
 			: '<div class="rc-notif-empty">' + escapeHtml(emptyLbl) + '</div>';
+		const isFs = !!(document.fullscreenElement || document.webkitFullscreenElement);
+		const canFs = !!(document.fullscreenEnabled || document.webkitFullscreenEnabled || (document.documentElement && (document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen)));
+		const fsLbl = isFs
+			? (state.lang === 'en' ? 'Exit Fullscreen' : (state.lang === 'es' ? 'Salir pantalla' : 'Vollbild aus'))
+			: (state.lang === 'en' ? 'Fullscreen' : (state.lang === 'es' ? 'Pantalla compl.' : 'Vollbild'));
 		pop.innerHTML = [
 			'<div class="rc-notif-head">',
 			'  <span>' + escapeHtml(title) + ' (' + list.length + ')</span>',
 			'  <div class="rc-notif-head-btns">',
+			(canFs ? '    <button type="button" class="rc-notif-act" id="rc-notif-fs">&#x26F6; ' + escapeHtml(fsLbl) + '</button>' : ''),
 			'    <button type="button" class="rc-notif-act" id="rc-notif-open-log">' + escapeHtml(logLbl) + '</button>',
 			(list.length > 0 ? '    <button type="button" class="rc-notif-act" id="rc-notif-clear">' + escapeHtml(clearLbl) + '</button>' : ''),
 			'  </div>',
@@ -4479,6 +4501,26 @@
 			'<div class="rc-notif-list">' + rowsHtml + '</div>'
 		].join('\n');
 		pop.style.display = 'block';
+		const fsBtn = document.getElementById('rc-notif-fs');
+		if (fsBtn) {
+			fsBtn.addEventListener('click', function (ev) {
+				ev.stopPropagation();
+				const curFs = document.fullscreenElement || document.webkitFullscreenElement;
+				try {
+					if (curFs) {
+						if (document.exitFullscreen) document.exitFullscreen();
+						else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+					} else {
+						const el = document.documentElement;
+						if (el.requestFullscreen) el.requestFullscreen();
+						else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen();
+					}
+				} catch (err) { /* ignore */ }
+				state.infoPopoverOpen = false;
+				renderBrandClock();
+				renderInfoPopover();
+			});
+		}
 		const clearBtn = document.getElementById('rc-notif-clear');
 		if (clearBtn) {
 			clearBtn.addEventListener('click', function (ev) {
@@ -5062,6 +5104,30 @@
 		}).join('');
 	}
 
+	function getDesktopFuncPerPage(totalCount) {
+		const vh = window.innerHeight || document.documentElement.clientHeight || 800;
+		const isCompact = window.innerWidth <= 1360;
+		const headerEl = document.querySelector('.rc-header');
+		const bottomEl = document.querySelector('.rc-bottom-bar');
+		const headerH = (headerEl && headerEl.offsetHeight) ? headerEl.offsetHeight : (isCompact ? 48 : 56);
+		const bottomH = (bottomEl && bottomEl.offsetHeight) ? bottomEl.offsetHeight : 64;
+		const locoHeadH = 84;
+		const throttleH = isCompact ? 204 : 212;
+		const padAndGaps = 42;
+		const rowH = isCompact ? 62 : 68;
+
+		// Zuerst pruefen, ob alle Funktionen ohne Bank-Leiste vollstaendig passen
+		const availNoBar = vh - headerH - bottomH - locoHeadH - throttleH - padAndGaps;
+		const rowsNoBar = Math.floor((availNoBar + 4) / rowH);
+		if (totalCount > 0 && totalCount <= rowsNoBar * 4 && rowsNoBar >= 1) {
+			return Math.max(4, rowsNoBar * 4);
+		}
+		// Sonst mit Bank-Leiste (~42px) in passende 4er-Reihen-Bloecke (16 / 12 / 8 / 4) splitten
+		const availWithBar = availNoBar - 44;
+		const rows = Math.max(1, Math.min(4, Math.floor((availWithBar + 4) / rowH)));
+		return rows * 4;
+	}
+
 	function renderSavedLocoSlot(container, slotName, slot, prefix, paneHeaderHtml) {
 		const loco = getLocoForSlot(slotName);
 		if (!loco) {
@@ -5226,12 +5292,20 @@
 			}
 		} else {
 			funcGridClass = 'rc-func-grid rc-func-grid-4x4';
-			const b0 = activeFuncsList.filter(function (f) { return f.nr <= 15; });
-			const b1 = activeFuncsList.filter(function (f) { return f.nr >= 16; });
-			if (b0.length > 0 && b1.length > 0) {
+			const perPage = getDesktopFuncPerPage(activeFuncsList.length);
+			state.lastDeskFuncPerPage = getDesktopFuncPerPage(32);
+			if (activeFuncsList.length > perPage) {
 				useFuncSnap = true;
-				deskFuncBanks.push({ firstNr: 0, lastNr: 15, slice: b0 });
-				deskFuncBanks.push({ firstNr: 16, lastNr: 31, slice: b1 });
+				for (let off = 0; off < activeFuncsList.length; off += perPage) {
+					const sl = activeFuncsList.slice(off, off + perPage);
+					if (sl.length > 0) {
+						deskFuncBanks.push({
+							firstNr: sl[0].nr,
+							lastNr: sl[sl.length - 1].nr,
+							slice: sl
+						});
+					}
+				}
 				let curBank = state.funcPage[slotName] || 0;
 				if (curBank >= deskFuncBanks.length) curBank = 0;
 				state.funcPage[slotName] = curBank;
@@ -5845,17 +5919,23 @@
 		}
 
 		const isMobileDirect = !isDesktopOrTablet();
-		const fnBanks = isMobileDirect
-			? [
-				{ label: 'F0–7', start: 0, end: 7 },
-				{ label: 'F8–15', start: 8, end: 15 },
-				{ label: 'F16–23', start: 16, end: 23 },
-				{ label: 'F24–31', start: 24, end: 31 }
-			]
-			: [
-				{ label: 'F0–15', start: 0, end: 15 },
-				{ label: 'F16–31', start: 16, end: 31 }
-			];
+		const fnBanks = (function () {
+			if (isMobileDirect) {
+				return [
+					{ label: 'F0–7', start: 0, end: 7 },
+					{ label: 'F8–15', start: 8, end: 15 },
+					{ label: 'F16–23', start: 16, end: 23 },
+					{ label: 'F24–31', start: 24, end: 31 }
+				];
+			}
+			const perPage = getDesktopFuncPerPage(32);
+			const list = [];
+			for (let s = 0; s < 32; s += perPage) {
+				const e = Math.min(31, s + perPage - 1);
+				list.push({ label: 'F' + s + '–' + e, start: s, end: e });
+			}
+			return list;
+		})();
 		const curBank = Math.max(0, Math.min(fnBanks.length - 1, (state.directFnBank && state.directFnBank[slotName]) || 0));
 		const fnBankBarHtml = (fnBanks.length > 1)
 			? ('<div class="rc-func-bank-bar"' + (!isMobileDirect ? ' style="margin-bottom:0;"' : '') + '>'
@@ -9713,6 +9793,14 @@
 				updateBoosterButtons();
 				if (state.uiMode === 'modern') {
 					applyLayout();
+					if (isDesktopOrTablet()) {
+						const curPP = getDesktopFuncPerPage(32);
+						if (curPP !== state.lastDeskFuncPerPage) {
+							state.lastDeskFuncPerPage = curPP;
+							renderLocoPane('left');
+							renderLocoPane('right');
+						}
+					}
 					updateLayoutAddressBadges();
 				}
 				if (typeof callback === 'function') callback();

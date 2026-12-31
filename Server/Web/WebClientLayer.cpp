@@ -550,7 +550,7 @@ namespace Server { namespace Web
 		xml += "  </fblist>\n";
 		xml += "</plan>\n";
 
-		client.ReplyHtmlWithHeader(HtmlTag().AddContent(xml));
+		client.ReplyXmlWithHeader(xml, "plan.xml");
 	}
 
 	namespace

@@ -1218,7 +1218,152 @@ function renderLegacyMfxEditor(lid, cfg)
 			+ '<button type="button" class="wide_button" onclick="writeLegacyMfxParam(' + lid + ',' + p.cv + ',' + p.idx + ',\'legacy_mfx_p_' + i + '\',this);return false;">Schreiben</button>'
 			+ '</div>';
 	}
+
+	if (Array.isArray(cfg.mappings) && cfg.mappings.length > 0)
+	{
+		var ver = cfg.mappingVersion || 1;
+		var symPresets = [
+			{ g: 0, s: 0, t: 'Aus / Kein Symbol' },
+			{ g: 1, s: 1, t: 'Spitzensignal / Licht' },
+			{ g: 1, s: 2, t: 'Innenbeleuchtung' },
+			{ g: 1, s: 3, t: 'Schlusslicht (rot)' },
+			{ g: 1, s: 4, t: 'Fernlicht' },
+			{ g: 1, s: 5, t: 'Führerstand' },
+			{ g: 2, s: 1, t: 'Rauchgenerator' },
+			{ g: 2, s: 2, t: 'Telex-Kupplung' },
+			{ g: 2, s: 3, t: 'Pantograph' },
+			{ g: 3, s: 1, t: 'Rangiergang' },
+			{ g: 3, s: 2, t: 'ABV aus' },
+			{ g: 4, s: 1, t: 'Fahrgeräusch' },
+			{ g: 4, s: 2, t: 'Signalhorn / Pfeife' },
+			{ g: 4, s: 3, t: 'Glocke' },
+			{ g: 4, s: 4, t: 'Bahnhofsansage' },
+			{ g: 4, s: 5, t: 'Schaffnerpfiff' },
+			{ g: 4, s: 6, t: 'Bremsenquietschen' }
+		];
+		var outLabels = ['LV', 'LH', 'A1', 'A2', 'A3', 'A4', 'A5', 'A6'];
+		html += '<hr><h3>mfx-Funktionsmapping (Block v' + ver + ')</h3>';
+		html += '<div class="legacy_mfx_map_wrap"><table class="legacy_mfx_map_tbl">'
+			+ '<thead><tr><th>Taste</th><th>Modus</th><th>Symbol</th><th>Ausgänge</th><th></th></tr></thead><tbody>';
+		for (var mi = 0; mi < cfg.mappings.length; ++mi)
+		{
+			var m = cfg.mappings[mi];
+			var curKey = m.group + '/' + m.symbol1;
+			var foundPreset = false;
+			var optsHtml = '';
+			for (var pi = 0; pi < symPresets.length; ++pi)
+			{
+				var sp = symPresets[pi];
+				var k = sp.g + '/' + sp.s;
+				var sel = (k === curKey);
+				if (sel) foundPreset = true;
+				optsHtml += '<option value="' + k + '"' + (sel ? ' selected' : '') + '>' + sp.t + '</option>';
+			}
+			if (!foundPreset)
+			{
+				optsHtml = '<option value="' + curKey + '" selected>Decoder-Symbol (' + curKey + ')</option>' + optsHtml;
+			}
+			var outHtml = '';
+			if (m.forwardCv > 0 && m.reverseCv > 0)
+			{
+				outHtml += '<div class="legacy_mfx_bits"><span class="legacy_mfx_dir">Vor</span>';
+				for (var b = 0; b < 8; ++b)
+				{
+					var onF = ((m.fwd1 || 0) & (1 << b)) !== 0;
+					outHtml += '<button type="button" class="legacy_mfx_bit' + (onF ? ' active' : '') + '" data-lmfx-bit="f" data-mi="' + mi + '" data-b="' + b + '" onclick="toggleLegacyMfxBit(this);return false;">' + outLabels[b] + '</button>';
+				}
+				outHtml += '</div><div class="legacy_mfx_bits"><span class="legacy_mfx_dir">Rück</span>';
+				for (var b2 = 0; b2 < 8; ++b2)
+				{
+					var onR = ((m.rev1 || 0) & (1 << b2)) !== 0;
+					outHtml += '<button type="button" class="legacy_mfx_bit' + (onR ? ' active' : '') + '" data-lmfx-bit="r" data-mi="' + mi + '" data-b="' + b2 + '" onclick="toggleLegacyMfxBit(this);return false;">' + outLabels[b2] + '</button>';
+				}
+				outHtml += '</div>';
+			}
+			else
+			{
+				outHtml = '<span style="color:#555;font-size:12px;">Block v' + ver + ' (Symbol/Typ)</span>';
+			}
+			html += '<tr>'
+				+ '<td><b>F' + m.nr + '</b><br><span style="font-size:11px;color:#555;">CV ' + m.symbolCv + '</span></td>'
+				+ '<td><select id="legacy_mfx_mode_' + mi + '" class="legacy_mfx_sel"><option value="0"' + (!m.moment ? ' selected' : '') + '>Schalter</option><option value="1"' + (m.moment ? ' selected' : '') + '>Taster</option></select></td>'
+				+ '<td><select id="legacy_mfx_sym_' + mi + '" class="legacy_mfx_sel">' + optsHtml + '</select></td>'
+				+ '<td>' + outHtml + '</td>'
+				+ '<td><button type="button" class="wide_button" onclick="writeLegacyMfxMapping(' + lid + ',' + mi + ',this);return false;">Schreiben</button></td>'
+				+ '</tr>';
+		}
+		html += '</tbody></table></div>';
+	}
 	host.innerHTML = html;
+}
+
+function toggleLegacyMfxBit(btn)
+{
+	if (!btn) return;
+	btn.classList.toggle('active');
+}
+
+function writeLegacyMfxMapping(lid, mi, btn)
+{
+	if (!legacyMfxCfgCache || !Array.isArray(legacyMfxCfgCache.mappings) || !legacyMfxCfgCache.mappings[mi]) return;
+	var m = legacyMfxCfgCache.mappings[mi];
+	var modeSel = document.getElementById('legacy_mfx_mode_' + mi);
+	var symSel = document.getElementById('legacy_mfx_sym_' + mi);
+	var isMoment = modeSel && modeSel.value === '1';
+	var symParts = (symSel ? symSel.value : (m.group + '/' + m.symbol1)).split('/');
+	var grp = Math.max(0, Math.min(127, parseInt(symParts[0], 10) || 0));
+	var sym1 = Math.max(0, Math.min(255, parseInt(symParts[1], 10) || 0));
+	var b1 = (isMoment ? 0x80 : 0) | (grp & 0x7F);
+
+	var writes = [];
+	if (m.symbolCv > 0)
+	{
+		writes.push({ cv: m.symbolCv, idx: 1, val: b1 });
+		writes.push({ cv: m.symbolCv, idx: 2, val: sym1 });
+	}
+	if (m.forwardCv > 0 && m.reverseCv > 0)
+	{
+		var fwdMask = 0;
+		var revMask = 0;
+		var host = document.getElementById('legacy_mfx_editor');
+		if (host)
+		{
+			host.querySelectorAll('.legacy_mfx_bit[data-mi="' + mi + '"].active').forEach(function(el) {
+				var bit = parseInt(el.getAttribute('data-b'), 10);
+				if (isNaN(bit) || bit < 0 || bit > 7) return;
+				if (el.getAttribute('data-lmfx-bit') === 'f') fwdMask |= (1 << bit);
+				else revMask |= (1 << bit);
+			});
+		}
+		writes.push({ cv: m.forwardCv, idx: 1, val: fwdMask });
+		writes.push({ cv: m.reverseCv, idx: 1, val: revMask });
+	}
+	if (!writes.length) return;
+	if (btn) { btn.disabled = true; btn.textContent = 'Prüfe…'; }
+	setLegacyMfxStatus('Schreibe F' + m.nr + ' Mapping (' + writes.length + ' CVs)…');
+	var idxW = 0;
+	var okCount = 0;
+	function nextWrite()
+	{
+		if (idxW >= writes.length)
+		{
+			if (btn) { btn.disabled = false; btn.textContent = 'Schreiben'; }
+			setLegacyMfxStatus('✓ F' + m.nr + ' geschrieben (' + okCount + '/' + writes.length + ' verifiziert).');
+			return;
+		}
+		var w = writes[idxW++];
+		fetch('/?cmd=mfxconfigwrite&loco=' + encodeURIComponent(lid) + '&cv=' + w.cv + '&index=' + w.idx + '&value=' + w.val + '&verify=1', { cache: 'no-store' })
+			.then(function(r) { return r.text(); })
+			.then(function(txt) {
+				var s = txt.indexOf('{');
+				var e = txt.lastIndexOf('}');
+				var res = (s >= 0 && e > s) ? JSON.parse(txt.slice(s, e + 1)) : null;
+				if (res && res.verified) okCount++;
+				nextWrite();
+			})
+			.catch(function() { nextWrite(); });
+	}
+	nextWrite();
 }
 
 function writeLegacyMfxParam(lid, cv, idx, inputId, btn)

@@ -131,6 +131,8 @@ namespace Server { namespace Web
 				connection->Send(ResponseHtml(tag));
 			}
 
+			void ReplyXmlWithHeader(const std::string& xml, const std::string& filename = "plan.xml") override;
+
 		private:
 			typedef WebClientCommands::Arguments Arguments;
 

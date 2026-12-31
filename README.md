@@ -51,50 +51,57 @@ chmod +x RailControl-*.AppImage
 
 ## Überblick der Erweiterungen & Verbesserungen
 
-### 1. Moderne, responsive Weboberfläche (Smartphone, Tablet & PC)
-* **Smartphone-Ansicht (`< 960px`):** Kompakte 4-Tab-Navigation (`STEUERUNG`, `ADRESSE`, `GLEISPLAN`, `MEHR`) im modernen Dark Mode.
-* **Anpassbares PC- & Tablet-Cockpit (`>= 960px`):**
-  * Bis zu **3 Spalten gleichzeitig**: **Lok Links | Gleisplan (Mitte) | Lok Rechts**.
-  * Jede Spalte lässt sich oben in der Leiste einzeln ein- oder ausblenden (wird pro Gerät im Browser gespeichert, inkl. *Auto-Layout*).
-  * Jeder Lok-Slot kann unabhängig zwischen **gespeicherter Lok** und **Direkt-Adresse** umgeschaltet werden.
-* **Direkt-Adresse fahren (ohne Anlegen):** Lokomotiven direkt über Protokoll (`MM`, `DCC`, `mfx`) und Adresse steuern und bei Bedarf mit einem Klick als Lok speichern.
-* **Visuelle Inline-Lokauswahl & Multi-Device-Erkennung:**
-  * Lok-Auswahl klappt direkt in der jeweiligen Spalte als Kachel-Ansicht mit Lokbildern auf (ohne Gleisplan oder zweite Lok zu blockieren).
-  * Zeigt live an, wenn eine Lok gerade auf einem anderen Smartphone/PC ausgewählt ist (sofortiges Entfernen beim Tab-Schließen, 20 s Timeout bei Verbindungsverlust).
-* **Integriertes Schaltpult (Switchboard):**
-  * Umschaltbar zwischen **Gleisplan** und **Schaltpult** – übernimmt Weichen (inkl. Dreiwegweichen & DKW), Signale, Zubehör und Fahrstraßen mit originalen RailControl-SVGs.
-  * Schnelles Anlegen von Weichen fürs Schaltpult ohne Gleisplan-Position (`posz=0`) sowie Verknüpfen eigener Schalt-Straßen.
-* **Gleisplan-Baumodus, Auto-Fit & 90°-Drehung:**
-  * Umschaltbarer **Baumodus** direkt über dem Gleisplan – voll Touch-tauglich: **Position wählen**, **+ Gleis / Weiche / Signal / Zubehör / Melder / Fahrstraße / Text**, **Drehen (90°)**, **Gleistyp wechseln**, **Verschieben**, **Bearbeiten** und **Löschen**.
-  * **Zoom, `Fit` und `↻ 90°`** für optimale Darstellung auf Smartphone, Tablet & PC.
-* **Feste untere Not-Aus-Leiste, Global Mute & Live-Status:**
-  * **STOP (AUS)**-, **MUTE**- und **EIN**-Button in einer kompakten Leiste. **Global Mute** (Taste `M`) schaltet alle Sound-Loks mit einem Klick stumm und stellt beim erneuten Drücken den exakten vorherigen Zustand wieder her (auch im Legacy UI neben `STOP` mit Live-Sync).
-* **Frei belegbare Tastatur-Shortcuts (Legacy & Modern UI):**
-  * In den Einstellungen (*Mehr → Einstellungen → Tastatur-Shortcuts* bzw. Legacy *Einstellungen → Tastatur*) lassen sich Tasten für Global Mute, Booster, Nothalt, Geschwindigkeit, Richtung und Funktionen `F0–F9` pro Gerät frei belegen.
-* **Mehrsprachig (Deutsch, Englisch, Spanisch):** Automatisch synchronisiert mit RailControls Spracheinstellung (direkt umschaltbar unter *Mehr / CV*).
-* **Legacy-UI-Umschalter:** Die klassische RailControl-Oberfläche bleibt vollständig erhalten und lässt sich jederzeit pro Gerät (`localStorage`) unter *Mehr → Einstellungen* (und unten rechts über **„Moderne Ansicht“**) umschalten.
+### 1. Moderne, responsive Weboberfläche (Smartphone, iPad/Tablet & PC)
+* **Märklin CS3-Plus inspiriertes Desktop- & Tablet-Cockpit (`>= 960px`):**
+  * Bis zu **3 Spalten gleichzeitig**: **Lok Links | Gleisplan / Schaltpult / Split (Mitte) | Lok Rechts**, einzeln umschaltbar (`Lok | Adresse | Auto | Aus`).
+  * **Dynamische Funktionsblöcke (4×4 LED-Kacheln mit vertikalem Wischen):** Passt die Blockgröße automatisch an die Bildschirmhöhe an (`16/16`, `12/12/8` oder `8/8/8/8` – ideal für iPad & kompakte Browserfenster ohne abgeschnittene Buttons).
+  * **Griffiger CS3-Fahrregler** mit `0–100 %`-Skala, Richtungs-Umschalter und grafitfarbenen `0–IV`-Fahrstufen.
+  * **Analoge Bahnhofsuhr** (optional mit typischer 58,5 s-Sekundenzeiger-Pause auf 12) + **`RailControl ▾` Info-Center** mit Meldungs-Historie.
+* **Smartphone-Ansicht (`< 960px`):** Kompakte Tab-Navigation, CS3-Fahrregler, kompakter Direkt-Adresse-Header (`#`, `+`/`−`, Protokoll-Umschalter & Lokliste) und automatischer Hoch-/Querformat-Modus.
+* **Kompakte Eck-Zahnrad-Menüs (`⚙`) & eigene Schaltpult-Tabs:**
+  * Gleisplan- und Schaltpult-Werkzeuge liegen aufgeräumt hinter einem dezenten **`⚙`**-Button oben rechts.
+  * Im Schaltpult lassen sich **eigene benennbare Tabs** (z. B. *Bahnhof*, *Schattenbahnhof*) anlegen und Weichen/Signale/Zubehör/Fahrstraßen direkt zuordnen – optisch identisch zu den Gleisplan-Ebenen.
+  * Elemente lassen sich gezielt im Schaltpult ausblenden oder über Layer **`- (Switchboard)` (`-1`)** ganz ohne Gleisplan-Position anlegen.
+* **Gleisplan-Baumodus, Mehrfach-Löschen & kollisionsfreie `#`-Adress-Badges:**
+  * Voll Touch-tauglicher Baumodus inkl. **Rahmen-Mehrfachauswahl** beim Verschieben **und Löschen** (Fahrstraßen werden automatisch zuerst entfernt).
+  * Optional einblendbare **Adress-Badges (`#12`)** auf Weichen & Signalen mit automatischer Ausweich-Positionierung in den freien Raum und Zoom-Gegenskalierung am Smartphone.
+* **Rocrail `plan.xml` Import & Export:**
+  * Reiner XML-Export (`/?cmd=planxmlexport`) inklusive Mehrsegment-Geraden, 2-Felder-Kreuzungen (`crossingleft`/`crossingright`/`crossingsym`), Dreiwegweichen und DKW links/rechts.
+  * Interaktiver **Import-Dialog mit Live-Vorschau**, Weichentyp-/Drehungs-Korrektur und automatischer Ebenen-Anlage (kompatibel mit Rocrail & RailBench).
+* **Global Mute, Tastatur-Shortcuts & Mehrsprachigkeit (DE/EN/ES):**
+  * Feste untere Not-Aus-Leiste (**STOP**, **MUTE**, **EIN**) mit Live-Sync auch in der Legacy-UI, frei belegbaren Shortcuts pro Gerät und automatischer Browser-Spracherkennung.
+* **Legacy-UI-Erweiterungen & Umschalter:**
+  * Die klassische RailControl-Oberfläche bleibt vollständig erhalten und wurde gezielt ergänzt um **Live-Telemetrie (`⚡ V · A · °C`)**, **Programmiergleis-Warnhinweis**, **`Scan mfx` + Inline-mfx-Decoder-Editor**, **Gleisprotokolle & mfx-Master-Tab** sowie **QR-Code ohne `localhost`**.
 
 ### 2. mfx-Automatik, MS2-Koexistenz & Kurzschluss-Rückmeldung
 * **Passives mfx-Logging (immer aktiv):** Eingehende `mfx Bind`-Frames werden mit **mfx-UID** und **mfx-Adresse (dezimal & hex)** im RailControl-Log ausgegeben.
 * **Dynamische MS2-Koexistenz (CAN-Ping `0x0018`):**
   * Pflegt eine CAN-Teilnehmerliste mit Timeout (45 s) für Hot-Plug der MS2.
   * **MS2 erkannt:** Automatischer Wechsel in den **Passiv-/Slave-Modus** (keine Kollisionen auf dem CAN-Bus). mfx-Adressen aus `mfx Bind`/`Verify`-Frames der MS2 werden passiv übernommen bzw. aktualisiert.
-  * **Stand-alone Gleisbox (ohne MS2):** Automatischer **mfx-Master-Modus** (inkl. optionalem Schalter unter *Mehr / CV*).
-* **Automatische mfx-Anmeldung inkl. Funktionen:**
-  * Sendet bei leerer Lok-DB einen neuen mfx-Neuanmeldezähler + `mfx Discovery`, liest Name und alle Funktions-Symbole direkt aus dem Decoder aus und übernimmt die Lok automatisch mit lesbaren Funktionsnamen.
-* **Gleisbox-Kurzschluss-Rückmeldung (`0x0A`):** Wertet Überlast-/Kurzschluss-Frames (`CanSubCommandOverload`) sowie `CanCommandSystem`-Responses aus → UI springt sofort auf **STOP** mit klarer Log-Meldung.
+  * **Stand-alone Gleisbox (ohne MS2):** Automatischer **mfx-Master-Modus** + einzeln schaltbare Gleisprotokolle (`MM2`, `mfx`, `DCC`).
+* **Automatische mfx-Anmeldung, Auslesen & Decoder-Editor:**
+  * `mfx Discovery` mit Fortschrittsbalken, automatischem Auslesen von Name & Funktionssymbolen sowie komplettem **mfx-Decoder-Editor** (Name, ABV, Bremszeit, Vmin/Vmax, Trim, Lautstärke, Block-v1-Funktionsmapping) mit Read-Back-Verify.
+* **Gleisbox-Telemetrie & Kurzschluss-Rückmeldung (`0x0A`):** Live-Anzeige von Spannung, Strom & Temperatur sowie sofortiger **STOP** bei Überlast/Kurzschluss.
 
-### 3. Integrierte CV-Programmierung (Basis-Version)
-* Direkt unter **Mehr / CV → CV-Programmierung** (sowie Direkt-Link im Tab *Adresse*):
-  * Modus-Auswahl: **Programmiergleis (DCC)**, **PoM (Hauptgleis)** und **Programmiergleis (MM)**.
-  * **Schnellzugriff** für Standard-CVs (`CV 1`, `CV 2`, `CV 3`, `CV 4`, `CV 5`, `CV 29`).
-  * **Manueller Block** für freie CV (`1–1024`) + Wert (`0–255`) mit Live-Ausgabe der gelesenen Werte.
+### 3. Optionales Built-in OpenSSL HTTPS (`#ifdef WITH_OPENSSL`)
+* Wird automatisch aktiviert, wenn OpenSSL (`libssl-dev`) beim Bauen vorhanden ist (Builds ohne OpenSSL bleiben 100 % unverändert).
+* **Live-Schalter unter *Mehr → Optionen*:** Startet/stoppt den integrierten HTTPS-Listener (Standard-Port `8443`, konfigurierbar via `webserverhttpsport`) ohne Neustart, erzeugt bei Bedarf automatisch eine lokale Root-CA + SAN-Zertifikat (`~/.config/railcontrol/ssl/`) und stellt das CA-Zertifikat direkt unter **`/railcontrol-ca.crt`** zum Download bereit (für grünes Schloss & natives WakeLock auf iOS/Android).
 
-### 4. Webserver-Performance
-* `TCP_NODELAY` auf Client-Sockets aktiviert (vermeidet 40 ms Nagle-/Delayed-ACK-Verzögerungen).
-* Listen-Queue von `5` auf `64` erhöht, HTTP/1.1 Keep-Alive case-insensitiv korrigiert und SSE-Polling von `100 ms` auf `20 ms` beschleunigt.
+### 4. Integrierte CV-Programmierung
+* Direkt unter **Mehr / CV → CV-Programmierung** (und im Legacy-Programmier-Dialog):
+  * Modi: **Programmiergleis (DCC Direct/Register/Page)**, **PoM (Hauptgleis)**, **MM** und **mfx** inkl. Sicherheits-Warnhinweis bei Broadcast-Modi.
+  * Schnellzugriff für Standard-CVs (`CV 1–5`, `CV 29`) sowie freies Lesen/Schreiben (`CV 1–1024`).
 
-### 5. AppImage, natives Desktop-Fenster & Raspberry Pi (`http://railcontrol.local`)
+### 5. Webserver-Performance
+* `TCP_NODELAY` auf Client-Sockets, `condition_variable` für sofortige SSE-Updates ohne Polling-Verzögerung, Listen-Queue `64` und HTTP/1.1 Keep-Alive.
+
+### 6. Als Vollbild-App installieren (PWA auf iPad, iPhone, Android & PC)
+Die Modern-UI bringt ein vollständiges Web-App-Manifest (`manifest.json` + App-Icons) mit und lässt sich direkt als eigenständige **Vollbild-App ohne Browser-Adressleiste** ablegen:
+* **iPad & iPhone (Safari):** RailControl öffnen → **Teilen-Symbol** → **„Zum Home-Bildschirm“** → startet danach im echten Vollbildmodus.
+* **Android (Chrome / Brave):** RailControl öffnen → Menü **`⋮`** → **„App installieren“** bzw. **„Zum Startbildschirm hinzufügen“**.
+* **PC / Laptop (Chrome / Brave / Edge):** Auf das **Installieren-Symbol** rechts in der Adressleiste klicken — oder im Browser einfach oben auf **`RailControl ▾ → ⛶ Vollbild`** drücken.
+
+### 7. AppImage, natives Desktop-Fenster & Raspberry Pi (`http://railcontrol.local`)
 * **Ausgelagertes Datenverzeichnis:** Konfiguration, SQLite-Datenbank und Logs liegen sauber unter `~/.config/railcontrol/`.
 * **Intelligentes `AppRun`:**
   * **Desktop (GUI):** Eigenes GTK4/GTK3-Statusfenster als **`RailControl`** (statt `zenity`) mit **Handy-QR-Code** für die WLAN-URL, Buttons **„Im Browser öffnen“**, **„Neu starten“** (lädt ein neu gebautes AppImage direkt neu), **„USB-Rechte einrichten“** (`udev uaccess` + `uucp`/`dialout`, sofort aktiv ohne Abmelden) und **„RailControl beenden“**.

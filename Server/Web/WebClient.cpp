@@ -638,6 +638,23 @@ namespace Server { namespace Web
 		track.RegisterCommands(commands);
 	}
 
+	void WebClient::ReplyXmlWithHeader(const std::string& xml, const std::string& filename)
+	{
+		std::ostringstream header;
+		header << "HTTP/1.1 200 OK\r\n"
+			<< "Content-Type: application/xml; charset=utf-8\r\n"
+			<< "Content-Disposition: attachment; filename=\"" << filename << "\"\r\n"
+			<< "Content-Length: " << xml.size() << "\r\n"
+			<< "Cache-Control: no-cache\r\n"
+			<< "Connection: close\r\n\r\n";
+		const string hdr = header.str();
+		connection->Send(hdr);
+		if (!headOnly && !xml.empty())
+		{
+			connection->Send(xml);
+		}
+	}
+
 	void WebClient::HandleCaCertDownload()
 	{
 		const string caPath = server.GetTlsCaCertPath();
