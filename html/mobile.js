@@ -7699,19 +7699,38 @@
 
 				let soundSlotsHtml = '';
 				if (cfg && cfg.cached && Array.isArray(cfg.soundSlots) && cfg.soundSlots.length > 0) {
+					const soundToFns = {};
+					if (Array.isArray(cfg.msd3Mappings)) {
+						cfg.msd3Mappings.forEach(function (r) {
+							if (r.trigger >= 0 && r.trigger < 32 && r.event >= 176 && r.event < 255) {
+								if (!soundToFns[r.event]) soundToFns[r.event] = [];
+								if (soundToFns[r.event].indexOf(r.trigger) === -1) soundToFns[r.event].push(r.trigger);
+							}
+						});
+					}
 					const sCards = cfg.soundSlots.map(function (ss) {
-						return '<div class="rc-mfx-param">'
-							+ '<div class="rc-mfx-param-head"><label>Sound ' + ss.nr + ' (ID ' + ss.eventId + ')</label><span class="rc-mfxmap-cv">CV ' + ss.cv + '[3]</span></div>'
-							+ '<div class="rc-mfx-param-ctrl"><input type="number" min="0" max="255" class="rc-input" id="rc-mfxsnd-vol-' + ss.nr + '" value="' + ss.volume + '"><button type="button" class="rc-cv-btn write" data-mfxsnd-save="' + ss.nr + '">' + escapeHtml(t('cvWrite')) + '</button></div>'
+						const mappedFns = soundToFns[ss.eventId];
+						const fnTag = (mappedFns && mappedFns.length > 0)
+							? (' <span style="color:#38bdf8;font-weight:600;">(' + mappedFns.map(function (f) { return 'F' + f; }).join(', ') + ')</span>')
+							: '';
+						return '<div style="padding:8px 10px;border-radius:8px;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08);display:flex;flex-direction:column;gap:6px;">'
+							+ '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:12px;">'
+							+ '  <span><strong>Sound ' + ss.nr + '</strong>' + fnTag + '</span>'
+							+ '  <span style="font-size:11px;color:var(--rc-text-muted);font-variant-numeric:tabular-nums;">CV ' + ss.cv + '[3]</span>'
+							+ '</div>'
+							+ '<div style="display:flex;gap:6px;align-items:center;">'
+							+ '  <input type="number" min="0" max="255" class="rc-input" style="flex:1;min-width:0;text-align:center;padding:5px 6px;" id="rc-mfxsnd-vol-' + ss.nr + '" value="' + ss.volume + '">'
+							+ '  <button type="button" class="rc-cv-btn write" style="padding:5px 10px;white-space:nowrap;" data-mfxsnd-save="' + ss.nr + '">' + escapeHtml(t('cvWrite')) + '</button>'
+							+ '</div>'
 							+ '</div>';
 					}).join('');
-					soundSlotsHtml = '<div class="rc-card">'
-						+ '<div class="rc-card-head-row">'
-						+ '  <h2 class="rc-card-title">' + escapeHtml(L('Einzel-Sound-Lautstärken (Block 0x06 · mfx)', 'Individual Sound Volumes (Block 0x06 · mfx)', 'Volúmenes de sonido (mfx)')) + '</h2>'
-						+ '  <span class="rc-prog-badge safe">&#10003; Hauptgleis (mfx · ' + cfg.soundSlots.length + ' Slots)</span>'
-						+ '</div>'
-						+ '<div class="rc-mfx-params-grid">' + sCards + '</div>'
-						+ '</div>';
+					soundSlotsHtml = '<details class="rc-card" style="padding:12px 16px;">'
+						+ '<summary style="cursor:pointer;list-style:none;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">'
+						+ '  <span style="font-weight:600;font-size:14px;">' + escapeHtml(L('Einzel-Sound-Lautstärken (Block 0x06 · mfx)', 'Individual Sound Volumes (Block 0x06 · mfx)', 'Volúmenes de sonido (mfx)')) + '</span>'
+						+ '  <span class="rc-prog-badge safe">&#10003; Hauptgleis (' + cfg.soundSlots.length + ' Slots · Aufklappen)</span>'
+						+ '</summary>'
+						+ '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px;margin-top:12px;">' + sCards + '</div>'
+						+ '</details>';
 				}
 
 				let dccMapHtml = '';
