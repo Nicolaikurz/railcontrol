@@ -1,7 +1,12 @@
-name: Build & Release Portable AppImages
+name: Build & Release Portable AppImages & Windows ZIP
 
 on:
   workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (e.g. v26.2)'
+        required: false
+        default: 'v26.2'
   push:
     tags:
       - 'v*'
@@ -15,7 +20,9 @@ jobs:
     runs-on: ubuntu-22.04
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
 
       - name: Install build dependencies
         run: |
@@ -29,7 +36,7 @@ jobs:
           ./scripts/build-appimage.sh
 
       - name: Upload x86_64 AppImage artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: appimage-x86_64
           path: dist/RailControl-x86_64.AppImage
@@ -43,7 +50,9 @@ jobs:
         arch: [aarch64, armhf]
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
 
       - name: Set up QEMU for ARM emulation
         uses: docker/setup-qemu-action@v3
@@ -56,18 +65,77 @@ jobs:
           ./scripts/build-appimage-portable.sh "${{ matrix.arch }}"
 
       - name: Upload ${{ matrix.arch }} AppImage artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: appimage-${{ matrix.arch }}
           path: dist/RailControl-${{ matrix.arch }}.AppImage
 
+  build-windows:
+    name: Windows x86_64 Portable ZIP (Cygwin)
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Install Cygwin toolchain
+        uses: cygwin/cygwin-install-action@v6
+        with:
+          packages: gcc-core gcc-g++ make libsqlite3-devel zlib-devel zip
+
+      - name: Build railcontrol.exe
+        shell: bash
+        env:
+          CC: gcc
+          CXX: g++
+        run: |
+          make -j"${NUMBER_OF_PROCESSORS:-2}"
+          strip railcontrol.exe
+
+      - name: Package portable Windows ZIP
+        shell: bash
+        run: |
+          set -euo pipefail
+          STAGE="dist/RailControl"
+          rm -rf "${STAGE}" dist/RailControl-windows-x86_64.zip
+          mkdir -p "${STAGE}"
+          cp railcontrol.exe "${STAGE}/"
+          cp railcontrol.conf.dist "${STAGE}/"
+          cp -r html "${STAGE}/"
+          # Bundle all required Cygwin runtime DLLs (never Windows System32 DLLs)
+          for dll in $(ldd railcontrol.exe | awk '/\/usr\/bin\/.*\.dll/ {print $3}'); do
+            cp -n "${dll}" "${STAGE}/" || true
+          done
+          for extra in cygwin1.dll cyggcc_s-seh-1.dll cygstdc++-6.dll cygsqlite3-0.dll cygz.dll cygintl-8.dll cygiconv-2.dll; do
+            if [ -f "/usr/bin/${extra}" ]; then
+              cp -n "/usr/bin/${extra}" "${STAGE}/" || true
+            fi
+          done
+          cat << 'EOF' > "${STAGE}/Start-RailControl.bat"
+          @echo off
+          cd /d "%~dp0"
+          echo Starting RailControl on http://localhost:8082 ...
+          start "" cmd /c "timeout /t 2 /nobreak >nul && start http://localhost:8082"
+          railcontrol.exe
+          pause
+          EOF
+          (cd dist && zip -9 -r RailControl-windows-x86_64.zip RailControl)
+          ls -lh dist/RailControl-windows-x86_64.zip
+
+      - name: Upload Windows ZIP artifact
+        uses: actions/upload-artifact@v6
+        with:
+          name: windows-x86_64
+          path: dist/RailControl-windows-x86_64.zip
+
   publish-release:
-    name: Publish AppImages to GitHub Release
-    needs: [build-x86_64, build-rpi]
+    name: Publish Release Assets to GitHub Release
+    needs: [build-x86_64, build-rpi, build-windows]
     runs-on: ubuntu-22.04
     steps:
-      - name: Download all AppImage artifacts
-        uses: actions/download-artifact@v4
+      - name: Download all release artifacts
+        uses: actions/download-artifact@v6
         with:
           path: release-assets
           merge-multiple: true
@@ -79,18 +147,21 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          TAG="${GITHUB_REF_NAME}"
-          if [[ "${GITHUB_REF_TYPE}" != "tag" ]]; then
-            TAG="v26.1"
+          if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
+            TAG="${GITHUB_REF_NAME}"
+          else
+            TAG="${{ github.event.inputs.tag || 'v26.2' }}"
           fi
-          NOTES="Portable Linux & Raspberry Pi AppImages:
+          NOTES="Portable Linux, Raspberry Pi & Windows Builds:
           - **RailControl-x86_64.AppImage**: Linux PC / Laptop (Ubuntu 22.04/24.04+, Fedora 38+, Debian 12+, Linux Mint, Arch)
           - **RailControl-aarch64.AppImage**: Raspberry Pi 3 / 4 / 5 (64-Bit Raspberry Pi OS, GLIBC 2.31+)
-          - **RailControl-armhf.AppImage**: Raspberry Pi 2 / 3 / 4 (32-Bit Raspberry Pi OS, GLIBC 2.31+)"
+          - **RailControl-armhf.AppImage**: Raspberry Pi 2 / 3 / 4 (32-Bit Raspberry Pi OS, GLIBC 2.31+)
+          - **RailControl-windows-x86_64.zip**: Windows 10 / 11 (64-Bit, portable — entpacken & \`Start-RailControl.bat\` doppelklicken)"
           if gh release view "${TAG}" --repo "${GITHUB_REPOSITORY}" >/dev/null 2>&1; then
-            gh release upload "${TAG}" release-assets/*.AppImage --repo "${GITHUB_REPOSITORY}" --clobber
+            gh release upload "${TAG}" release-assets/* --repo "${GITHUB_REPOSITORY}" --clobber
+            gh release edit "${TAG}" --repo "${GITHUB_REPOSITORY}" --notes "${NOTES}"
           else
-            gh release create "${TAG}" release-assets/*.AppImage \
+            gh release create "${TAG}" release-assets/* \
               --repo "${GITHUB_REPOSITORY}" \
               --title "RailControl (${TAG})" \
               --notes "${NOTES}"
