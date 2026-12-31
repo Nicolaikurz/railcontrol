@@ -122,6 +122,7 @@ namespace Server { namespace Web
 			return "./ssl";
 		}
 
+#ifdef WITH_OPENSSL
 		void EnsureDirectoryPath(const std::string& dir)
 		{
 			std::string cur;
@@ -138,6 +139,7 @@ namespace Server { namespace Web
 				mkdir(cur.c_str(), 0755);
 			}
 		}
+#endif
 	}
 
 	WebServer::WebServer(Manager& manager,
