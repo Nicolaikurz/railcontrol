@@ -1223,38 +1223,55 @@ function renderLegacyMfxEditor(lid, cfg)
 	{
 		var ver = cfg.mappingVersion || 1;
 		var symPresets = [
-			{ g: 0, s: 0, t: 'Aus / Kein Symbol' },
-			{ g: 1, s: 1, t: 'Spitzensignal / Licht' },
-			{ g: 1, s: 2, t: 'Innenbeleuchtung' },
-			{ g: 1, s: 3, t: 'Schlusslicht (rot)' },
-			{ g: 1, s: 4, t: 'Fernlicht' },
-			{ g: 1, s: 5, t: 'Führerstand' },
-			{ g: 2, s: 1, t: 'Rauchgenerator' },
-			{ g: 2, s: 2, t: 'Telex-Kupplung' },
-			{ g: 2, s: 3, t: 'Pantograph' },
-			{ g: 3, s: 1, t: 'Rangiergang' },
-			{ g: 3, s: 2, t: 'ABV aus' },
-			{ g: 4, s: 1, t: 'Fahrgeräusch' },
-			{ g: 4, s: 2, t: 'Signalhorn / Pfeife' },
-			{ g: 4, s: 3, t: 'Glocke' },
-			{ g: 4, s: 4, t: 'Bahnhofsansage' },
-			{ g: 4, s: 5, t: 'Schaffnerpfiff' },
-			{ g: 4, s: 6, t: 'Bremsenquietschen' }
+			{ s1: 0, s2: 0, t: 'Aus / Kein Symbol' },
+			{ s1: 3, s2: 192, t: 'Spitzensignal (beide)' },
+			{ s1: 3, s2: 0, t: 'Licht / Spitzensignal' },
+			{ s1: 3, s2: 128, t: 'Führerstand 1' },
+			{ s1: 3, s2: 64, t: 'Führerstand 2' },
+			{ s1: 3, s2: 16, t: 'Schlusslicht (rot)' },
+			{ s1: 3, s2: 32, t: 'Schlusslicht hinten' },
+			{ s1: 35, s2: 0, t: 'Fernlicht vorn' },
+			{ s1: 35, s2: 64, t: 'Fernlicht hinten' },
+			{ s1: 4, s2: 0, t: 'Innenbeleuchtung' },
+			{ s1: 4, s2: 1, t: 'Innenlicht 1' },
+			{ s1: 4, s2: 2, t: 'Innenlicht 2' },
+			{ s1: 5, s2: 9, t: 'Feuerbüchse' },
+			{ s1: 8, s2: 0, t: 'Fahrgeräusch / Sound' },
+			{ s1: 44, s2: 1, t: 'Sound aus / Stumm' },
+			{ s1: 10, s2: 0, t: 'Rangiergang' },
+			{ s1: 11, s2: 0, t: 'ABV aus' },
+			{ s1: 36, s2: 0, t: 'Glocke' },
+			{ s1: 37, s2: 0, t: 'Horn' },
+			{ s1: 37, s2: 32, t: 'Horn (lang)' },
+			{ s1: 37, s2: 16, t: 'Horn (kurz)' },
+			{ s1: 38, s2: 0, t: 'Pfeife' },
+			{ s1: 7, s2: 8, t: 'Pfeife 2' },
+			{ s1: 7, s2: 1, t: 'Bremsenquietschen' },
+			{ s1: 34, s2: 0, t: 'Pantograph' },
+			{ s1: 32, s2: 0, t: 'Telex / Kupplung' },
+			{ s1: 7, s2: 5, t: 'Kupplung (Sound)' },
+			{ s1: 7, s2: 6, t: 'Schienenstoß' },
+			{ s1: 40, s2: 0, t: 'Lüfter / Bremse' }
 		];
 		var outLabels = ['LV', 'LH', 'A1', 'A2', 'A3', 'A4', 'A5', 'A6'];
-		html += '<hr><h3>mfx-Funktionsmapping (Block v' + ver + ')</h3>';
+		var b2Labels = ['B0', 'B1', 'S1', 'S2', 'S3', 'S4', 'S5', 'S6'];
+		var b3Labels = ['S7', 'S8', 'S9', 'S10', 'S11', 'S12', 'S13', 'S14'];
+		html += '<hr><div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;">'
+			+ '<h3 style="margin:6px 0;">mfx-Funktionsmapping (Block v' + ver + ')</h3>'
+			+ (ver <= 1 ? '<label style="font-size:12px;cursor:pointer;"><input type="checkbox" id="legacy_mfx_show_snd" checked onchange="toggleLegacyMfxSoundRows(this.checked);"> Sound &amp; Logik (B2/B3) anzeigen</label>' : '')
+			+ '</div>';
 		html += '<div class="legacy_mfx_map_wrap"><table class="legacy_mfx_map_tbl">'
-			+ '<thead><tr><th>Taste</th><th>Modus</th><th>Symbol</th><th>Ausgänge</th><th></th></tr></thead><tbody>';
+			+ '<thead><tr><th>Taste</th><th>Modus &amp; Symbol</th><th>Ausgänge / Sound &amp; Logik</th></tr></thead><tbody>';
 		for (var mi = 0; mi < cfg.mappings.length; ++mi)
 		{
 			var m = cfg.mappings[mi];
-			var curKey = m.group + '/' + m.symbol1;
+			var curKey = (m.symbol1 || 0) + '/' + (m.symbol2 || 0);
 			var foundPreset = false;
 			var optsHtml = '';
 			for (var pi = 0; pi < symPresets.length; ++pi)
 			{
 				var sp = symPresets[pi];
-				var k = sp.g + '/' + sp.s;
+				var k = sp.s1 + '/' + sp.s2;
 				var sel = (k === curKey);
 				if (sel) foundPreset = true;
 				optsHtml += '<option value="' + k + '"' + (sel ? ' selected' : '') + '>' + sp.t + '</option>';
@@ -1266,35 +1283,46 @@ function renderLegacyMfxEditor(lid, cfg)
 			var outHtml = '';
 			if (m.forwardCv > 0 && m.reverseCv > 0)
 			{
-				outHtml += '<div class="legacy_mfx_bits"><span class="legacy_mfx_dir">Vor</span>';
-				for (var b = 0; b < 8; ++b)
-				{
-					var onF = ((m.fwd1 || 0) & (1 << b)) !== 0;
-					outHtml += '<button type="button" class="legacy_mfx_bit' + (onF ? ' active' : '') + '" data-lmfx-bit="f" data-mi="' + mi + '" data-b="' + b + '" onclick="toggleLegacyMfxBit(this);return false;">' + outLabels[b] + '</button>';
-				}
-				outHtml += '</div><div class="legacy_mfx_bits"><span class="legacy_mfx_dir">Rück</span>';
-				for (var b2 = 0; b2 < 8; ++b2)
-				{
-					var onR = ((m.rev1 || 0) & (1 << b2)) !== 0;
-					outHtml += '<button type="button" class="legacy_mfx_bit' + (onR ? ' active' : '') + '" data-lmfx-bit="r" data-mi="' + mi + '" data-b="' + b2 + '" onclick="toggleLegacyMfxBit(this);return false;">' + outLabels[b2] + '</button>';
-				}
-				outHtml += '</div>';
+				var bitRow = function(lbl, kind, val, names, clsExtra) {
+					var r = '<div class="legacy_mfx_bits' + (clsExtra ? (' ' + clsExtra) : '') + '"><span class="legacy_mfx_dir">' + lbl + '</span>';
+					for (var bi = 0; bi < 8; ++bi)
+					{
+						var isOn = ((val || 0) & (1 << bi)) !== 0;
+						r += '<button type="button" class="legacy_mfx_bit' + (isOn ? ' active' : '') + '" data-lmfx-bit="' + kind + '" data-mi="' + mi + '" data-b="' + bi + '" onclick="toggleLegacyMfxBit(this);return false;">' + names[bi] + '</button>';
+					}
+					return r + '</div>';
+				};
+				outHtml += bitRow('Vor', 'f1', m.fwd1, outLabels, '')
+					+ bitRow('Rück', 'r1', m.rev1, outLabels, '')
+					+ bitRow('Vor L', 'f2', m.fwd2, b2Labels, 'legacy_mfx_snd_row')
+					+ bitRow('Rück L', 'r2', m.rev2, b2Labels, 'legacy_mfx_snd_row')
+					+ bitRow('Vor S', 'f3', m.fwd3, b3Labels, 'legacy_mfx_snd_row')
+					+ bitRow('Rück S', 'r3', m.rev3, b3Labels, 'legacy_mfx_snd_row');
 			}
 			else
 			{
-				outHtml = '<span style="color:#555;font-size:12px;">Block v' + ver + ' (Symbol/Typ)</span>';
+				outHtml = '<span style="color:#555;font-size:12px;">Block v' + ver + ' (nur Symbol/Typ im mfx-Block)</span>';
 			}
 			html += '<tr>'
-				+ '<td><b>F' + m.nr + '</b><br><span style="font-size:11px;color:#555;">CV ' + m.symbolCv + '</span></td>'
-				+ '<td><select id="legacy_mfx_mode_' + mi + '" class="legacy_mfx_sel"><option value="0"' + (!m.moment ? ' selected' : '') + '>Schalter</option><option value="1"' + (m.moment ? ' selected' : '') + '>Taster</option></select></td>'
-				+ '<td><select id="legacy_mfx_sym_' + mi + '" class="legacy_mfx_sel">' + optsHtml + '</select></td>'
+				+ '<td style="white-space:nowrap;"><b>F' + m.nr + '</b> <span style="font-size:11px;color:#555;">CV ' + m.symbolCv + '</span><br>'
+				+ '<button type="button" class="wide_button" style="margin-top:4px;font-size:11px;" onclick="writeLegacyMfxMapping(' + lid + ',' + mi + ',this);return false;">Schreiben</button></td>'
+				+ '<td><select id="legacy_mfx_mode_' + mi + '" class="legacy_mfx_sel" style="margin-bottom:3px;width:100%;"><option value="0"' + (!m.moment ? ' selected' : '') + '>Schalter</option><option value="1"' + (m.moment ? ' selected' : '') + '>Taster</option></select><br>'
+				+ '<select id="legacy_mfx_sym_' + mi + '" class="legacy_mfx_sel" style="width:100%;">' + optsHtml + '</select></td>'
 				+ '<td>' + outHtml + '</td>'
-				+ '<td><button type="button" class="wide_button" onclick="writeLegacyMfxMapping(' + lid + ',' + mi + ',this);return false;">Schreiben</button></td>'
 				+ '</tr>';
 		}
 		html += '</tbody></table></div>';
 	}
 	host.innerHTML = html;
+}
+
+function toggleLegacyMfxSoundRows(show)
+{
+	var host = document.getElementById('legacy_mfx_editor');
+	if (!host) return;
+	host.querySelectorAll('.legacy_mfx_snd_row').forEach(function(el) {
+		el.style.display = show ? '' : 'none';
+	});
 }
 
 function toggleLegacyMfxBit(btn)
@@ -1310,33 +1338,37 @@ function writeLegacyMfxMapping(lid, mi, btn)
 	var modeSel = document.getElementById('legacy_mfx_mode_' + mi);
 	var symSel = document.getElementById('legacy_mfx_sym_' + mi);
 	var isMoment = modeSel && modeSel.value === '1';
-	var symParts = (symSel ? symSel.value : (m.group + '/' + m.symbol1)).split('/');
-	var grp = Math.max(0, Math.min(127, parseInt(symParts[0], 10) || 0));
-	var sym1 = Math.max(0, Math.min(255, parseInt(symParts[1], 10) || 0));
-	var b1 = (isMoment ? 0x80 : 0) | (grp & 0x7F);
+	var symParts = (symSel ? symSel.value : ((m.symbol1 || 0) + '/' + (m.symbol2 || 0))).split('/');
+	var sym1 = Math.max(0, Math.min(255, parseInt(symParts[0], 10) || 0));
+	var sym2 = Math.max(0, Math.min(255, parseInt(symParts[1], 10) || 0));
+	var b1 = (isMoment ? 0x80 : 0) | ((m.group || 0) & 0x7F);
 
 	var writes = [];
 	if (m.symbolCv > 0)
 	{
 		writes.push({ cv: m.symbolCv, idx: 1, val: b1 });
 		writes.push({ cv: m.symbolCv, idx: 2, val: sym1 });
+		writes.push({ cv: m.symbolCv, idx: 3, val: sym2 });
 	}
 	if (m.forwardCv > 0 && m.reverseCv > 0)
 	{
-		var fwdMask = 0;
-		var revMask = 0;
+		var masks = { f1: 0, r1: 0, f2: 0, r2: 0, f3: 0, r3: 0 };
 		var host = document.getElementById('legacy_mfx_editor');
 		if (host)
 		{
 			host.querySelectorAll('.legacy_mfx_bit[data-mi="' + mi + '"].active').forEach(function(el) {
 				var bit = parseInt(el.getAttribute('data-b'), 10);
-				if (isNaN(bit) || bit < 0 || bit > 7) return;
-				if (el.getAttribute('data-lmfx-bit') === 'f') fwdMask |= (1 << bit);
-				else revMask |= (1 << bit);
+				var kind = el.getAttribute('data-lmfx-bit');
+				if (isNaN(bit) || bit < 0 || bit > 7 || !masks.hasOwnProperty(kind)) return;
+				masks[kind] |= (1 << bit);
 			});
 		}
-		writes.push({ cv: m.forwardCv, idx: 1, val: fwdMask });
-		writes.push({ cv: m.reverseCv, idx: 1, val: revMask });
+		writes.push({ cv: m.forwardCv, idx: 1, val: masks.f1 });
+		writes.push({ cv: m.forwardCv, idx: 2, val: masks.f2 });
+		writes.push({ cv: m.forwardCv, idx: 3, val: masks.f3 });
+		writes.push({ cv: m.reverseCv, idx: 1, val: masks.r1 });
+		writes.push({ cv: m.reverseCv, idx: 2, val: masks.r2 });
+		writes.push({ cv: m.reverseCv, idx: 3, val: masks.r3 });
 	}
 	if (!writes.length) return;
 	if (btn) { btn.disabled = true; btn.textContent = 'Prüfe…'; }
