@@ -7531,6 +7531,9 @@
 						117: 'Logik 6 (117)', 118: 'Logik 7 (118)', 119: 'Logik 8 (119)',
 						120: 'Logik 11 (120)', 121: 'Logik 12 (121)'
 					};
+					for (let si = 0; si < 32; si++) {
+						msd3EventLabels[128 + si] = 'SUSI F' + si + ' (' + (128 + si) + ')';
+					}
 					if (Array.isArray(cfg.soundSlots)) {
 						cfg.soundSlots.forEach(function (ss) {
 							if (ss.eventId > 0) msd3EventLabels[ss.eventId] = 'Sound ' + ss.nr + ' (' + ss.eventId + ')';
