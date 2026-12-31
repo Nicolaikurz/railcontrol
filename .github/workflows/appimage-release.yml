@@ -90,7 +90,7 @@ jobs:
           CC: gcc
           CXX: g++
         run: |
-          make -j"${NUMBER_OF_PROCESSORS:-2}"
+          make -j"$(nproc 2>/dev/null || echo 2)"
           strip railcontrol.exe
 
       - name: Package portable Windows ZIP
