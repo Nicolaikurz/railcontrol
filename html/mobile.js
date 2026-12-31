@@ -1209,7 +1209,7 @@
 		funcPage: { left: 0, right: 0 },
 		directFnBank: { left: 0, right: 0 },
 		directDiscoverOpen: { left: false, right: false },
-		mfxMap: { locoId: 0, data: null, loading: false, status: '', pollTimer: null, outView: 'both', msd3ShowAll: false },
+		mfxMap: { locoId: 0, data: null, loading: false, status: '', pollTimer: null, outView: 'both', msd3ShowAll: false, msd3FilterFn: null },
 		dccMap: { type: 'msd3', row: 0, confirm: false, busy: false, status: '', msd3: { trigger: 0, cond: 0, event: 0, loaded: false }, esu: { ctrlA: 0, ctrlB: 0, ctrlC: 0, outK: 0, outL: 0, logicN: 0, soundP: 0, loaded: false } },
 		noSleepVideo: localStorage.getItem('rc_nosleep_video') === '1',
 		buildMode: false,
@@ -7550,21 +7550,54 @@
 						{ v: 24, t: 'Fahrt Vorwärts (24)' },
 						{ v: 40, t: 'Fahrt Rückwärts (40)' }
 					];
-					const activeCnt = cfg.msd3Mappings.filter(function (r) { return r.trigger !== 255 || r.event !== 255; }).length;
-					const visibleRules = showAll
-						? cfg.msd3Mappings
-						: cfg.msd3Mappings.filter(function (r) { return r.trigger !== 255 || r.event !== 255; });
+					const activeRules = cfg.msd3Mappings.filter(function (r) { return r.trigger !== 255 || r.event !== 255; });
+					const activeCnt = activeRules.length;
+					const filterFn = (typeof state.mfxMap.msd3FilterFn === 'number') ? state.mfxMap.msd3FilterFn : null;
+					// Build per-F-key occupancy map & per-event cross-reference
+					const byFn = {};
+					const byEvt = {};
+					activeRules.forEach(function (r) {
+						if (r.trigger >= 0 && r.trigger < 32) {
+							if (!byFn[r.trigger]) byFn[r.trigger] = [];
+							const shortEvt = (msd3EventLabels[r.event] || ('#' + r.event)).replace(/\s*\([^)]*\)/g, '');
+							byFn[r.trigger].push(shortEvt);
+							if (r.event !== 255) {
+								if (!byEvt[r.event]) byEvt[r.event] = [];
+								if (byEvt[r.event].indexOf(r.trigger) === -1) byEvt[r.event].push(r.trigger);
+							}
+						}
+					});
+					const fnChipsHtml = '<div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px;align-items:center;">'
+						+ '<button type="button" class="rc-cv-fmt-btn' + (filterFn === null ? ' active' : '') + '" data-msd3-fnfilter="all">Alle (' + activeCnt + ')</button>'
+						+ Object.keys(byFn).map(function (k) { return parseInt(k, 10); }).sort(function (a, b) { return a - b; }).map(function (fn) {
+							const evList = byFn[fn];
+							const preview = evList.slice(0, 2).join(', ') + (evList.length > 2 ? (' +' + (evList.length - 2)) : '');
+							return '<button type="button" class="rc-cv-fmt-btn' + (filterFn === fn ? ' active' : '') + '" data-msd3-fnfilter="' + fn + '" title="F' + fn + ': ' + escapeHtml(evList.join(', ')) + '"><strong>F' + fn + '</strong> <span style="opacity:0.78;font-size:11px;">' + escapeHtml(preview) + '</span></button>';
+						}).join('')
+						+ '</div>';
+					const firstFreeRule = cfg.msd3Mappings.find(function (r) { return r.trigger === 255 && r.event === 255; });
+					let visibleRules;
+					if (showAll) {
+						visibleRules = cfg.msd3Mappings;
+					} else if (filterFn !== null) {
+						visibleRules = activeRules.filter(function (r) { return r.trigger === filterFn; });
+						if (firstFreeRule) visibleRules = visibleRules.concat([firstFreeRule]);
+					} else {
+						visibleRules = activeRules;
+					}
 					const msd3RowsHtml = visibleRules.map(function (r) {
+						const isFreeRow = (r.trigger === 255 && r.event === 255);
+						const defaultTrig = (isFreeRow && filterFn !== null) ? filterFn : r.trigger;
 						let trigOpts = '';
 						let foundTrig = false;
 						for (let fi = 0; fi < 32; fi++) {
-							const sel = (r.trigger === fi);
+							const sel = (defaultTrig === fi);
 							if (sel) foundTrig = true;
 							trigOpts += '<option value="' + fi + '"' + (sel ? ' selected' : '') + '>F' + fi + '</option>';
 						}
-						if (r.trigger === 255) foundTrig = true;
-						trigOpts += '<option value="255"' + (r.trigger === 255 ? ' selected' : '') + '>Frei (255)</option>';
-						if (!foundTrig) trigOpts = '<option value="' + r.trigger + '" selected>Auslöser #' + r.trigger + '</option>' + trigOpts;
+						if (defaultTrig === 255) foundTrig = true;
+						trigOpts += '<option value="255"' + (defaultTrig === 255 ? ' selected' : '') + '>Frei (255)</option>';
+						if (!foundTrig) trigOpts = '<option value="' + defaultTrig + '" selected>Auslöser #' + defaultTrig + '</option>' + trigOpts;
 
 						let foundCond = false;
 						let condOpts = condPresets.map(function (c) {
@@ -7583,11 +7616,16 @@
 						}).join('');
 						if (!foundEvt) evtOpts = '<option value="' + r.event + '" selected>Ereignis #' + r.event + '</option>' + evtOpts;
 
-						return '<tr>'
-							+ '<td class="rc-mfxmap-col-fn"><strong>#' + (r.row + 1) + '</strong><span class="rc-mfxmap-cv">CV ' + r.cv + '[' + r.idx + ']</span></td>'
+						const otherFns = (!isFreeRow && byEvt[r.event]) ? byEvt[r.event].filter(function (fn) { return fn !== r.trigger; }) : [];
+						const dupHint = otherFns.length > 0
+							? '<div style="font-size:11px;color:#fbbf24;margin-top:2px;">auch auf ' + otherFns.map(function (fn) { return 'F' + fn; }).join(', ') + '</div>'
+							: (isFreeRow ? '<div style="font-size:11px;color:#38bdf8;margin-top:2px;">Freie Zeile — neu belegen ohne bestehende zu überschreiben</div>' : '');
+
+						return '<tr' + (isFreeRow ? ' style="background:rgba(56,189,248,0.06);"' : '') + '>'
+							+ '<td class="rc-mfxmap-col-fn"><strong>' + (isFreeRow ? '+ #' : '#') + (r.row + 1) + '</strong><span class="rc-mfxmap-cv">CV ' + r.cv + '[' + r.idx + ']</span></td>'
 							+ '<td><select class="rc-select rc-mfxmap-sel" id="rc-msd3-trig-' + r.row + '">' + trigOpts + '</select></td>'
 							+ '<td><select class="rc-select rc-mfxmap-sel" id="rc-msd3-cond-' + r.row + '">' + condOpts + '</select></td>'
-							+ '<td><div style="display:flex;gap:6px;align-items:center;"><select class="rc-select rc-mfxmap-sel" style="flex:1;" id="rc-msd3-evt-' + r.row + '" data-msd3-evtsel="' + r.row + '">' + evtOpts + '</select><input type="number" min="0" max="255" class="rc-input" style="width:66px;text-align:center;" id="rc-msd3-evtnum-' + r.row + '" value="' + r.event + '"></div></td>'
+							+ '<td><div style="display:flex;gap:6px;align-items:center;"><select class="rc-select rc-mfxmap-sel" style="flex:1;" id="rc-msd3-evt-' + r.row + '" data-msd3-evtsel="' + r.row + '">' + evtOpts + '</select><input type="number" min="0" max="255" class="rc-input" style="width:66px;text-align:center;" id="rc-msd3-evtnum-' + r.row + '" value="' + r.event + '"></div>' + dupHint + '</td>'
 							+ '<td class="rc-mfxmap-col-act"><button type="button" class="rc-cv-btn write rc-mfxmap-write-btn" data-msd3-save="' + r.row + '">' + escapeHtml(t('cvWrite')) + '</button></td>'
 							+ '</tr>';
 					}).join('');
@@ -7599,6 +7637,7 @@
 						+ '    <button type="button" id="rc-msd3-toggle-all" class="rc-btn-secondary" style="width:auto;font-size:12px;padding:4px 10px;">' + (showAll ? 'Nur aktive Zeilen' : 'Alle 80 Zeilen (freie anzeigen)') + '</button>'
 						+ '  </div>'
 						+ '</div>'
+						+ fnChipsHtml
 						+ '<div class="rc-mfxmap-table-wrap"><table class="rc-mfxmap-table"><thead><tr><th>Zeile</th><th>Auslöser</th><th>Bedingung</th><th>Ereignis (Ausgang / Logik / Sound)</th><th style="text-align:right;">Aktion</th></tr></thead><tbody>' + msd3RowsHtml + '</tbody></table></div>'
 						+ '</div>';
 				}
@@ -8538,6 +8577,14 @@
 				renderMore();
 			});
 		}
+		panel.querySelectorAll('[data-msd3-fnfilter]').forEach(function (btn) {
+			btn.addEventListener('click', function () {
+				const v = btn.getAttribute('data-msd3-fnfilter');
+				state.mfxMap.msd3ShowAll = false;
+				state.mfxMap.msd3FilterFn = (v === 'all') ? null : parseInt(v, 10);
+				renderMore();
+			});
+		});
 		panel.querySelectorAll('[data-msd3-evtsel]').forEach(function (sel) {
 			sel.addEventListener('change', function () {
 				const row = sel.getAttribute('data-msd3-evtsel');
