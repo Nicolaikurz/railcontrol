@@ -8629,7 +8629,7 @@
 			btn.addEventListener('click', function () {
 				const fn = parseInt(btn.getAttribute('data-msd3-add-toggle'), 10);
 				state.mfxMap.msd3AddForFn = (state.mfxMap.msd3AddForFn === fn) ? null : fn;
-				renderMore();
+				renderMorePane();
 			});
 		});
 		panel.querySelectorAll('[data-msd3-add-save]').forEach(function (btn) {
@@ -8668,7 +8668,7 @@
 					state.mfxMap.status = (okCnt === 3)
 						? ('✓ F' + fn + ' erweitert (freie Zeile #' + (freeRule.row + 1) + ', CV ' + freeRule.cv + '[' + freeRule.idx + ']) & verifiziert.')
 						: ('F' + fn + ' geschrieben (' + okCnt + '/3 Bytes verifiziert).');
-					renderMore();
+					renderMorePane();
 				});
 			});
 		});
@@ -8699,7 +8699,7 @@
 					state.mfxMap.status = (okCnt === 3)
 						? ('✓ Zeile #' + (row + 1) + ' entfernt (freigegeben) & verifiziert.')
 						: ('Zeile #' + (row + 1) + ' freigegeben (' + okCnt + '/3 verifiziert).');
-					renderMore();
+					renderMorePane();
 				});
 			});
 		});
@@ -8708,7 +8708,7 @@
 		if (msd3ToggleAllBtn) {
 			msd3ToggleAllBtn.addEventListener('click', function () {
 				state.mfxMap.msd3ShowAll = !state.mfxMap.msd3ShowAll;
-				renderMore();
+				renderMorePane();
 			});
 		}
 		panel.querySelectorAll('[data-msd3-fnfilter]').forEach(function (btn) {
@@ -8716,7 +8716,7 @@
 				const v = btn.getAttribute('data-msd3-fnfilter');
 				state.mfxMap.msd3ShowAll = false;
 				state.mfxMap.msd3FilterFn = (v === 'all') ? null : parseInt(v, 10);
-				renderMore();
+				renderMorePane();
 			});
 		});
 		panel.querySelectorAll('[data-msd3-evtsel]').forEach(function (sel) {
@@ -8807,7 +8807,7 @@
 		if (dccConfirmCb) {
 			dccConfirmCb.addEventListener('change', function () {
 				state.dccMap.confirm = !!dccConfirmCb.checked;
-				renderMore();
+				renderMorePane();
 			});
 		}
 		const dccTypeSel = document.getElementById('rc-dccmap-type');
@@ -8816,7 +8816,7 @@
 				state.dccMap.type = dccTypeSel.value === 'esu' ? 'esu' : 'msd3';
 				const maxR = state.dccMap.type === 'esu' ? 71 : 79;
 				if (state.dccMap.row > maxR) state.dccMap.row = 0;
-				renderMore();
+				renderMorePane();
 			});
 		}
 		const dccRowInp = document.getElementById('rc-dccmap-row');
@@ -8824,7 +8824,7 @@
 			dccRowInp.addEventListener('change', function () {
 				const maxR = state.dccMap.type === 'esu' ? 71 : 79;
 				state.dccMap.row = Math.max(0, Math.min(maxR, parseInt(dccRowInp.value, 10) || 0));
-				renderMore();
+				renderMorePane();
 			});
 		}
 		const msd3TrigSel = document.getElementById('rc-dccmap-msd3-trig');
@@ -8852,7 +8852,7 @@
 				const field = btn.getAttribute('data-esubit');
 				const bit = parseInt(btn.getAttribute('data-bit'), 10);
 				state.dccMap.esu[field] = ((state.dccMap.esu[field] || 0) ^ (1 << bit)) & 0xFF;
-				renderMore();
+				renderMorePane();
 			});
 		});
 		const dccReadBtn = document.getElementById('rc-dccmap-read');
@@ -8861,7 +8861,7 @@
 				const dm = state.dccMap;
 				dm.busy = true;
 				dm.status = 'Lese DCC-Mapping-Zeile ' + dm.row + ' (' + dm.type.toUpperCase() + ')…';
-				renderMore();
+				renderMorePane();
 				fetch('/?cmd=dccmappingread&loco=' + encodeURIComponent(state.mfxMap.locoId) + '&type=' + encodeURIComponent(dm.type) + '&row=' + encodeURIComponent(dm.row) + '&confirm=1')
 					.then(function (r) { return r.json(); })
 					.then(function (d) {
@@ -8878,11 +8878,11 @@
 							dm.esu = { ctrlA: d.ctrlA || 0, ctrlB: d.ctrlB || 0, ctrlC: d.ctrlC || 0, outK: d.outK || 0, outL: d.outL || 0, logicN: d.logicN || 0, soundP: d.soundP || 0, loaded: true };
 							dm.status = '✓ ESU Zeile ' + dm.row + ' gelesen (K=' + d.outK + ', L=' + d.outL + ', N=' + d.logicN + ').';
 						}
-						renderMore();
+						renderMorePane();
 					}).catch(function () {
 						dm.busy = false;
 						dm.status = '✕ Netzwerkfehler beim DCC-Lesen.';
-						renderMore();
+						renderMorePane();
 					});
 			});
 		}
@@ -8892,7 +8892,7 @@
 				const dm = state.dccMap;
 				dm.busy = true;
 				dm.status = 'Schreibe & prüfe DCC-Mapping-Zeile ' + dm.row + '…';
-				renderMore();
+				renderMorePane();
 				let url = '/?cmd=dccmappingwrite&loco=' + encodeURIComponent(state.mfxMap.locoId) + '&type=' + encodeURIComponent(dm.type) + '&row=' + encodeURIComponent(dm.row) + '&confirm=1';
 				if (dm.type === 'msd3') {
 					url += '&trigger=' + encodeURIComponent(dm.msd3.trigger) + '&cond=' + encodeURIComponent(dm.msd3.cond) + '&event=' + encodeURIComponent(dm.msd3.event);
@@ -8914,11 +8914,11 @@
 								? ('✓ Zeile ' + dm.row + ' geschrieben & verifiziert!')
 								: ('! Zeile ' + dm.row + ' geschrieben, aber Rücklese-Prüfung nicht vollständig bestätigt.');
 						}
-						renderMore();
+						renderMorePane();
 					}).catch(function () {
 						dm.busy = false;
 						dm.status = '✕ Netzwerkfehler beim DCC-Schreiben.';
-						renderMore();
+						renderMorePane();
 					});
 			});
 		}
