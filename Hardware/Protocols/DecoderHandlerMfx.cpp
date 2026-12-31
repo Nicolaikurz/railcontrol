@@ -56,6 +56,20 @@ namespace Hardware { namespace Protocols
 		std::mutex mfxCvVerifyMutex;
 		std::condition_variable mfxCvVerifyCv;
 		PendingMfxCvVerify mfxCvVerifyState;
+
+		std::mutex mfxTimingMutex;
+		std::map<Address, std::chrono::steady_clock::time_point> mfxDecoderLastActivity;
+		std::chrono::steady_clock::time_point mfxBusBusyUntil = std::chrono::steady_clock::time_point::min();
+	}
+
+	void DecoderHandlerMfx::NotifyMfxBusBusy(const unsigned int holdMs)
+	{
+		std::lock_guard<std::mutex> lock(mfxTimingMutex);
+		const auto target = std::chrono::steady_clock::now() + std::chrono::milliseconds(holdMs);
+		if (target > mfxBusBusyUntil)
+		{
+			mfxBusBusyUntil = target;
+		}
 	}
 
 	void DecoderHandlerMfx::BeginMfxCvVerify(const Address sid, const CvNumber combinedCv)
@@ -299,31 +313,103 @@ namespace Hardware { namespace Protocols
 	{
 	}
 
-	void DecoderHandlerMfx::ReadMfxDecoder(const Address mfxSid, const MfxUid mfxUid, const bool forceSave)
+	bool DecoderHandlerMfx::HasActiveMfxRead()
 	{
 		std::lock_guard<std::mutex> lock(mfxDecodersMutex);
-		mfxDecoders[mfxSid] = DecoderDataMfx();
-		DecoderDataMfx& decoder = mfxDecoders[mfxSid];
-		decoder.sid = mfxSid;
-		decoder.uid = mfxUid;
-		decoder.forceSave = forceSave;
+		if (mfxDecoders.empty())
+		{
+			return false;
+		}
+		const auto now = std::chrono::steady_clock::now();
+		std::lock_guard<std::mutex> tlock(mfxTimingMutex);
+		for (auto it = mfxDecoders.begin(); it != mfxDecoders.end(); )
+		{
+			const auto actIt = mfxDecoderLastActivity.find(it->first);
+			if (actIt != mfxDecoderLastActivity.end()
+				&& std::chrono::duration_cast<std::chrono::seconds>(now - actIt->second).count() >= 12)
+			{
+				logger->Info("mfx Decoder-Auslesen fuer Adresse {0} abgebrochen (Timeout >12s ohne Antwort)", it->first);
+				mfxDecoderLastActivity.erase(actIt);
+				it = mfxDecoders.erase(it);
+				if (mfxDecoders.empty())
+				{
+					SetMfxLiveStatus("mfx-Auslesen abgebrochen (Timeout)", -1, false);
+				}
+			}
+			else
+			{
+				++it;
+			}
+		}
+		return !mfxDecoders.empty();
+	}
 
-		// Reject read responses until reading is started.
-		decoder.readCv = 0x400;
-		decoder.readIndex = 0;
+	void DecoderHandlerMfx::CancelActiveMfxReads()
+	{
+		std::lock_guard<std::mutex> lock(mfxDecodersMutex);
+		mfxDecoders.clear();
+		std::lock_guard<std::mutex> tlock(mfxTimingMutex);
+		mfxDecoderLastActivity.clear();
+	}
+
+	void DecoderHandlerMfx::ReadMfxDecoder(const Address mfxSid, const MfxUid mfxUid, const bool forceSave)
+	{
+		{
+			std::lock_guard<std::mutex> lock(mfxDecodersMutex);
+			mfxDecoders[mfxSid] = DecoderDataMfx();
+			DecoderDataMfx& decoder = mfxDecoders[mfxSid];
+			decoder.sid = mfxSid;
+			decoder.uid = mfxUid;
+			decoder.forceSave = forceSave;
+
+			// Reject read responses until reading is started.
+			decoder.readCv = 0x400;
+			decoder.readIndex = 0;
+
+			std::lock_guard<std::mutex> tlock(mfxTimingMutex);
+			mfxDecoderLastActivity[mfxSid] = std::chrono::steady_clock::now();
+		}
 
 		SetMfxLiveStatus("mfx #" + std::to_string(mfxSid) + ": Starte Decoder-Auslesen...", 10, true);
 
-		// Request the extended configuration before reading the decoder.
-		ProgramWrite(ProgramModeMfx, mfxSid, 0, MfxDecoderConfigurationLevel);
-
-		// Give the write time to take effect without blocking the calling (receiver) thread.
+		// Wait for any active Discovery/Verify bus window and send CV 0[0]=4 in the worker thread
+		// so Discovery and ReadMfxDecoder never collide on the Gleisbox return channel.
 		std::thread(&DecoderHandlerMfx::StartReadMfxDecoder, this, mfxSid).detach();
 	}
 
 	void DecoderHandlerMfx::StartReadMfxDecoder(const Address mfxSid)
 	{
 		Utils::Utils::SetThreadName("mfx Decoder Read");
+		// Wait politely if a mfx Discovery or Verify packet was just sent on the bus.
+		{
+			int waitMs = 0;
+			{
+				std::lock_guard<std::mutex> tlock(mfxTimingMutex);
+				const auto now = std::chrono::steady_clock::now();
+				if (mfxBusBusyUntil > now)
+				{
+					waitMs = static_cast<int>(std::chrono::duration_cast<std::chrono::milliseconds>(mfxBusBusyUntil - now).count());
+				}
+			}
+			if (waitMs > 0)
+			{
+				SetMfxLiveStatus("mfx #" + std::to_string(mfxSid) + ": Warte auf Abschluss von mfx-Discovery...", 10, true);
+				Utils::Utils::SleepForMilliseconds(static_cast<unsigned int>(std::min(waitMs, 4000)));
+			}
+		}
+
+		{
+			std::lock_guard<std::mutex> lock(mfxDecodersMutex);
+			if (mfxDecoders.find(mfxSid) == mfxDecoders.end())
+			{
+				return; // Cancelled before starting.
+			}
+			std::lock_guard<std::mutex> tlock(mfxTimingMutex);
+			mfxDecoderLastActivity[mfxSid] = std::chrono::steady_clock::now();
+		}
+
+		// Request the extended configuration before reading the decoder.
+		ProgramWrite(ProgramModeMfx, mfxSid, 0, MfxDecoderConfigurationLevel);
 		Utils::Utils::SleepForMilliseconds(MfxDecoderConfigurationWaitMs);
 
 		{
@@ -333,6 +419,8 @@ namespace Hardware { namespace Protocols
 			{
 				return; // Decoder removed or reading already started.
 			}
+			std::lock_guard<std::mutex> tlock(mfxTimingMutex);
+			mfxDecoderLastActivity[mfxSid] = std::chrono::steady_clock::now();
 
 			SetMfxLiveStatus("mfx #" + std::to_string(mfxSid) + ": Lese Decoder-Eigenschaften...", 20, true);
 			// Request reading the decoder properties.
@@ -377,6 +465,10 @@ namespace Hardware { namespace Protocols
 		}
 
 		DecoderDataMfx& decoder = found->second;
+		{
+			std::lock_guard<std::mutex> tlock(mfxTimingMutex);
+			mfxDecoderLastActivity[mfxSid] = std::chrono::steady_clock::now();
+		}
 		const CvIndex index = cv >> 10;
 		cv &= 0x3FF;
 

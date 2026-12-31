@@ -1209,7 +1209,7 @@
 		funcPage: { left: 0, right: 0 },
 		directFnBank: { left: 0, right: 0 },
 		directDiscoverOpen: { left: false, right: false },
-		mfxMap: { locoId: 0, data: null, loading: false, status: '', pollTimer: null, outView: 'both', msd3ShowAll: false, msd3FilterFn: null },
+		mfxMap: { locoId: 0, data: null, loading: false, status: '', pollTimer: null, outView: 'both', msd3ShowAll: false, msd3FilterFn: null, msd3AddForFn: null },
 		dccMap: { type: 'msd3', row: 0, confirm: false, busy: false, status: '', msd3: { trigger: 0, cond: 0, event: 0, loaded: false }, esu: { ctrlA: 0, ctrlB: 0, ctrlC: 0, outK: 0, outL: 0, logicN: 0, soundP: 0, loaded: false } },
 		noSleepVideo: localStorage.getItem('rc_nosleep_video') === '1',
 		buildMode: false,
@@ -7401,6 +7401,33 @@
 							+ '<input type="hidden" id="rc-mfx-' + dirKey + byteIdx + '-' + fnNr + '" value="' + v + '">'
 							+ '</div>';
 					}
+					const hasNativeMsd3InTable = !!(Array.isArray(cfg.msd3Mappings) && cfg.msd3Mappings.length > 0);
+					const msd3EventShort = {
+						255: 'Frei',
+						80: 'LV', 81: 'LH',
+						82: 'AUX1', 83: 'AUX2', 84: 'AUX3', 85: 'AUX4', 86: 'AUX5', 87: 'AUX6',
+						112: 'ABV aus', 113: 'Rangiergang', 114: 'Bremsenquietschen',
+						117: 'Logik 6', 118: 'Logik 7', 119: 'Logik 8', 120: 'Logik 11', 121: 'Logik 12'
+					};
+					for (let si = 0; si < 32; si++) msd3EventShort[128 + si] = 'SUSI F' + si;
+					if (Array.isArray(cfg.soundSlots)) {
+						cfg.soundSlots.forEach(function (ss) {
+							if (ss.eventId > 0) msd3EventShort[ss.eventId] = 'Sound ' + ss.nr;
+						});
+					}
+					const msd3CondShort = { 0: 'Immer', 16: 'Vor', 32: 'Rück', 4: 'Stand', 8: 'Fahrt', 20: 'Stand Vor', 36: 'Stand Rück', 24: 'Fahrt Vor', 40: 'Fahrt Rück' };
+					const msd3AddCondOpts = [
+						{ v: 0, t: 'Immer' }, { v: 16, t: 'Vorwärts' }, { v: 32, t: 'Rückwärts' },
+						{ v: 4, t: 'Stand' }, { v: 8, t: 'Fahrt' },
+						{ v: 20, t: 'Stand Vor' }, { v: 36, t: 'Stand Rück' },
+						{ v: 24, t: 'Fahrt Vor' }, { v: 40, t: 'Fahrt Rück' }
+					].map(function (c) { return '<option value="' + c.v + '">' + escapeHtml(c.t) + '</option>'; }).join('');
+					const msd3AddEvtOpts = Object.keys(msd3EventShort)
+						.map(function (k) { return parseInt(k, 10); })
+						.filter(function (k) { return k !== 255; })
+						.sort(function (a, b) { return a - b; })
+						.map(function (k) { return '<option value="' + k + '">' + escapeHtml(msd3EventShort[k] + ' (' + k + ')') + '</option>'; }).join('');
+
 					const showPhys = (outView === 'phys' || outView === 'both');
 					const showSnd = (outView === 'sound' || outView === 'both');
 					const rows = (cfg.mappings || []).map(function (m) {
@@ -7417,7 +7444,32 @@
 						const fnSvg = (locoFn && locoFn.svg) ? ('<span class="rc-mfxmap-fn-ico">' + locoFn.svg + '</span>') : '';
 						const hasDirCv = (m.forwardCv > 0 || m.reverseCv > 0);
 						let outCell = '';
-						if (!hasDirCv) {
+						if (!hasDirCv && hasNativeMsd3InTable) {
+							const fnRules = cfg.msd3Mappings.filter(function (r) { return r.trigger === m.nr && r.event !== 255; });
+							const chips = fnRules.map(function (r) {
+								const cLbl = msd3CondShort[r.cond] !== undefined ? msd3CondShort[r.cond] : ('B' + r.cond);
+								const eLbl = msd3EventShort[r.event] || ('#' + r.event);
+								const prefix = r.cond === 0 ? '' : (cLbl + ' · ');
+								return '<span style="display:inline-flex;align-items:center;gap:5px;padding:3px 8px;border-radius:6px;background:rgba(56,189,248,0.14);border:1px solid rgba(56,189,248,0.38);color:#e2e8f0;font-size:12px;line-height:1.2;">'
+									+ '<span>' + escapeHtml(prefix + eLbl) + '</span>'
+									+ '<button type="button" data-msd3-del-row="' + r.row + '" title="Ausgang von F' + m.nr + ' entfernen (Zeile #' + (r.row + 1) + ')" style="background:none;border:none;color:#94a3b8;cursor:pointer;padding:0 2px;font-size:13px;line-height:1;">&times;</button>'
+									+ '</span>';
+							}).join('');
+							const addOpen = (state.mfxMap.msd3AddForFn === m.nr);
+							const addForm = addOpen
+								? '<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:6px;padding:6px 8px;border-radius:7px;background:rgba(15,23,42,0.7);border:1px solid rgba(148,163,184,0.22);">'
+									+ '<select id="rc-msd3-add-cond-' + m.nr + '" class="rc-select" style="width:auto;min-width:105px;padding:4px 8px;font-size:12px;">' + msd3AddCondOpts + '</select>'
+									+ '<select id="rc-msd3-add-evt-' + m.nr + '" class="rc-select" style="width:auto;min-width:140px;padding:4px 8px;font-size:12px;">' + msd3AddEvtOpts + '</select>'
+									+ '<button type="button" class="rc-cv-btn write" data-msd3-add-save="' + m.nr + '" style="padding:4px 10px;font-size:12px;">Hinzufügen</button>'
+									+ '<button type="button" class="rc-btn-secondary" data-msd3-add-toggle="' + m.nr + '" style="width:auto;padding:4px 8px;font-size:12px;">&times;</button>'
+									+ '</div>'
+								: '';
+							outCell = '<div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">'
+								+ chips
+								+ '<button type="button" data-msd3-add-toggle="' + m.nr + '" title="Ausgang / SUSI / Sound zu F' + m.nr + ' hinzufügen" style="display:inline-flex;align-items:center;justify-content:center;padding:3px 9px;border-radius:6px;background:rgba(255,255,255,0.06);border:1px dashed rgba(148,163,184,0.45);color:#cbd5e1;font-size:12px;cursor:pointer;">+ Ausgang</button>'
+								+ '</div>'
+								+ addForm;
+						} else if (!hasDirCv) {
 							outCell = '<span class="rc-mfxmap-v2-tag">Block v' + (cfg.mappingVersion || 2) + ' (Symbol/Typ)</span>';
 						} else {
 							const parts = [];
@@ -7458,18 +7510,22 @@
 							+ '</tr>';
 					}).join('');
 
-					const outColTitle = outView === 'phys'
-						? L('Ausgänge (LV · LH · A1–A6)', 'Outputs (FL · RL · A1–A6)', 'Salidas (LV · LH · A1–A6)')
-						: (outView === 'sound' ? L('Sound & Logik (Byte 2 & Byte 3)', 'Sound & Logic (Byte 2 & Byte 3)', 'Sonido y lógica (B2 & B3)') : L('Ausgänge (LV–A6) · Sound & Logik (B2 / B3)', 'Outputs (FL–A6) · Sound & Logic (B2 / B3)', 'Salidas (LV–A6) · Sonido y lógica (B2 / B3)'));
+					const outColTitle = hasNativeMsd3InTable
+						? L('Ausgänge · SUSI · Sound (mSD3 · + zum Hinzufügen)', 'Outputs · SUSI · Sound (mSD3 · + to add)', 'Salidas · SUSI · Sonido (mSD3)')
+						: (outView === 'phys'
+							? L('Ausgänge (LV · LH · A1–A6)', 'Outputs (FL · RL · A1–A6)', 'Salidas (LV · LH · A1–A6)')
+							: (outView === 'sound' ? L('Sound & Logik (Byte 2 & Byte 3)', 'Sound & Logic (Byte 2 & Byte 3)', 'Sonido y lógica (B2 & B3)') : L('Ausgänge (LV–A6) · Sound & Logik (B2 / B3)', 'Outputs (FL–A6) · Sound & Logic (B2 / B3)', 'Salidas (LV–A6) · Sonido y lógica (B2 / B3)')));
 					mapTableHtml = '<div class="rc-card">'
 						+ '<div class="rc-card-head-row">'
 						+ '  <h2 class="rc-card-title">' + escapeHtml(L('mfx-Funktionsmapping', 'mfx Function Mapping', 'Mapeo de funciones mfx')) + ' (' + escapeHtml(cfg.name || ('#' + cfg.sid)) + ' · Block v' + (cfg.mappingVersion || 1) + ')</h2>'
 						+ '  <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">'
-						+ '    <div class="rc-cv-fmt-seg">'
-						+ '      <button type="button" class="rc-cv-fmt-btn' + (outView === 'phys' ? ' active' : '') + '" data-mfxoutview="phys">' + escapeHtml(L('Ausgänge', 'Outputs', 'Salidas')) + '</button>'
-						+ '      <button type="button" class="rc-cv-fmt-btn' + (outView === 'sound' ? ' active' : '') + '" data-mfxoutview="sound">' + escapeHtml(L('Sound / Logik', 'Sound / Logic', 'Sonido / Lógica')) + '</button>'
-						+ '      <button type="button" class="rc-cv-fmt-btn' + (outView === 'both' ? ' active' : '') + '" data-mfxoutview="both">' + escapeHtml(L('Beide', 'Both', 'Ambos')) + '</button>'
-						+ '    </div>'
+						+ (hasNativeMsd3InTable
+							? '    <span class="rc-prog-badge safe">&#10003; Hauptgleis (mfx · ' + cfg.msd3Mappings.filter(function (r) { return r.trigger !== 255 || r.event !== 255; }).length + '/80 Regeln aktiv)</span>'
+							: '    <div class="rc-cv-fmt-seg">'
+								+ '      <button type="button" class="rc-cv-fmt-btn' + (outView === 'phys' ? ' active' : '') + '" data-mfxoutview="phys">' + escapeHtml(L('Ausgänge', 'Outputs', 'Salidas')) + '</button>'
+								+ '      <button type="button" class="rc-cv-fmt-btn' + (outView === 'sound' ? ' active' : '') + '" data-mfxoutview="sound">' + escapeHtml(L('Sound / Logik', 'Sound / Logic', 'Sonido / Lógica')) + '</button>'
+								+ '      <button type="button" class="rc-cv-fmt-btn' + (outView === 'both' ? ' active' : '') + '" data-mfxoutview="both">' + escapeHtml(L('Beide', 'Both', 'Ambos')) + '</button>'
+								+ '    </div>')
 						+ '    <span style="font-size:12px;color:var(--rc-text-muted);font-variant-numeric:tabular-nums;">' + escapeHtml(L('Hersteller-ID', 'Manufacturer ID', 'Fabricante')) + ': ' + cfg.manufacturer + ' · ' + escapeHtml(L('Produkt', 'Product', 'Producto')) + ': ' + cfg.product + '</span>'
 						+ '  </div>'
 						+ '</div>'
@@ -7629,17 +7685,16 @@
 							+ '<td class="rc-mfxmap-col-act"><button type="button" class="rc-cv-btn write rc-mfxmap-write-btn" data-msd3-save="' + r.row + '">' + escapeHtml(t('cvWrite')) + '</button></td>'
 							+ '</tr>';
 					}).join('');
-					msd3NativeHtml = '<div class="rc-card">'
-						+ '<div class="rc-card-head-row">'
-						+ '  <h2 class="rc-card-title">' + escapeHtml(L('mSD3 Funktionsmapping (80 Zeilen · direkt über mfx)', 'mSD3 Function Mapping (80 rows · native mfx)', 'Mapeo mSD3 (80 filas · mfx)')) + '</h2>'
-						+ '  <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">'
-						+ '    <span class="rc-prog-badge safe">&#10003; Hauptgleis (mfx · ' + activeCnt + '/80 aktiv)</span>'
-						+ '    <button type="button" id="rc-msd3-toggle-all" class="rc-btn-secondary" style="width:auto;font-size:12px;padding:4px 10px;">' + (showAll ? 'Nur aktive Zeilen' : 'Alle 80 Zeilen (freie anzeigen)') + '</button>'
-						+ '  </div>'
-						+ '</div>'
+					msd3NativeHtml = '<details class="rc-card" style="padding:12px 16px;">'
+						+ '<summary style="cursor:pointer;font-weight:600;color:var(--rc-text-muted);font-size:13px;list-style:none;display:flex;align-items:center;justify-content:space-between;">'
+						+ '  <span>&#9881; Experten-Ansicht: Alle 80 mSD3-Rohzeilen (' + activeCnt + '/80 aktiv)</span>'
+						+ '  <span style="font-size:11px;opacity:0.75;">Aufklappen</span>'
+						+ '</summary>'
+						+ '<div style="margin-top:12px;">'
+						+ '  <div style="display:flex;justify-content:flex-end;margin-bottom:8px;"><button type="button" id="rc-msd3-toggle-all" class="rc-btn-secondary" style="width:auto;font-size:12px;padding:4px 10px;">' + (showAll ? 'Nur aktive Zeilen' : 'Alle 80 Zeilen (freie anzeigen)') + '</button></div>'
 						+ fnChipsHtml
 						+ '<div class="rc-mfxmap-table-wrap"><table class="rc-mfxmap-table"><thead><tr><th>Zeile</th><th>Auslöser</th><th>Bedingung</th><th>Ereignis (Ausgang / Logik / Sound)</th><th style="text-align:right;">Aktion</th></tr></thead><tbody>' + msd3RowsHtml + '</tbody></table></div>'
-						+ '</div>';
+						+ '</div></details>';
 				}
 
 				let soundSlotsHtml = '';
@@ -7773,11 +7828,11 @@
 					'  <div id="rc-mfxmap-status" class="rc-cv-status">' + escapeHtml(state.mfxMap.status || (cfg && cfg.status) || L('Klicke auf „Aus Decoder lesen“, um Parameter & Funktionsmapping sicher über mfx auszulesen.', 'Click "Read from decoder" to safely read parameters & function mapping via mfx.', 'Haz clic en «Leer decodificador» para leer parámetros y funciones por mfx.')) + '</div>',
 					'</div>',
 					paramsHtml,
-					msd3NativeHtml,
+					mapTableHtml,
 					hwOutHtml,
 					soundSlotsHtml,
 					dccMapHtml,
-					mapTableHtml
+					msd3NativeHtml
 				].join('\n');
 			} else if (selLoco && selProto === 'DCC') {
 				if (state.dccDec.locoId !== selLoco.id) {
@@ -8566,6 +8621,85 @@
 					if (stEl) stEl.textContent = state.mfxMap.status;
 					markWriteBtn(btn, btn.closest('tr'), ok, state.mfxMap.status);
 					btn.textContent = ok ? '✓ OK' : '! Prüfen';
+				});
+			});
+		});
+
+		panel.querySelectorAll('[data-msd3-add-toggle]').forEach(function (btn) {
+			btn.addEventListener('click', function () {
+				const fn = parseInt(btn.getAttribute('data-msd3-add-toggle'), 10);
+				state.mfxMap.msd3AddForFn = (state.mfxMap.msd3AddForFn === fn) ? null : fn;
+				renderMore();
+			});
+		});
+		panel.querySelectorAll('[data-msd3-add-save]').forEach(function (btn) {
+			btn.addEventListener('click', function () {
+				const fn = parseInt(btn.getAttribute('data-msd3-add-save'), 10);
+				const cfg = state.mfxMap.data;
+				if (!cfg || !Array.isArray(cfg.msd3Mappings)) return;
+				const freeRule = cfg.msd3Mappings.find(function (r) { return r.trigger === 255 && r.event === 255; });
+				const stEl = document.getElementById('rc-mfxmap-status');
+				if (!freeRule) {
+					state.mfxMap.status = '✕ Alle 80 mSD3-Mapping-Zeilen sind bereits belegt.';
+					if (stEl) stEl.textContent = state.mfxMap.status;
+					return;
+				}
+				const condVal = Math.max(0, Math.min(255, parseInt((document.getElementById('rc-msd3-add-cond-' + fn) || {}).value, 10) || 0));
+				const evtVal = Math.max(0, Math.min(255, parseInt((document.getElementById('rc-msd3-add-evt-' + fn) || {}).value, 10) || 0));
+				btn.disabled = true;
+				btn.textContent = 'Prüfe…';
+				const writes = [
+					{ cv: freeRule.cv, idx: freeRule.idx, val: fn },
+					{ cv: freeRule.cv, idx: freeRule.idx + 1, val: condVal },
+					{ cv: freeRule.cv, idx: freeRule.idx + 2, val: evtVal }
+				];
+				let okCnt = 0;
+				let chain = Promise.resolve();
+				writes.forEach(function (w) {
+					chain = chain.then(function () {
+						return writeMfxCvValue(state.mfxMap.locoId, w.cv, w.idx, w.val).then(function (res) {
+							if (res && res.ok && res.verified) okCnt++;
+						}).catch(function () {});
+					});
+				});
+				chain.then(function () {
+					freeRule.trigger = fn; freeRule.cond = condVal; freeRule.event = evtVal;
+					state.mfxMap.msd3AddForFn = null;
+					state.mfxMap.status = (okCnt === 3)
+						? ('✓ F' + fn + ' erweitert (freie Zeile #' + (freeRule.row + 1) + ', CV ' + freeRule.cv + '[' + freeRule.idx + ']) & verifiziert.')
+						: ('F' + fn + ' geschrieben (' + okCnt + '/3 Bytes verifiziert).');
+					renderMore();
+				});
+			});
+		});
+		panel.querySelectorAll('[data-msd3-del-row]').forEach(function (btn) {
+			btn.addEventListener('click', function () {
+				const row = parseInt(btn.getAttribute('data-msd3-del-row'), 10);
+				const cfg = state.mfxMap.data;
+				if (!cfg || !Array.isArray(cfg.msd3Mappings)) return;
+				const r = cfg.msd3Mappings.find(function (x) { return x.row === row; });
+				if (!r || !r.cv) return;
+				btn.disabled = true;
+				const writes = [
+					{ cv: r.cv, idx: r.idx, val: 255 },
+					{ cv: r.cv, idx: r.idx + 1, val: 0 },
+					{ cv: r.cv, idx: r.idx + 2, val: 255 }
+				];
+				let okCnt = 0;
+				let chain = Promise.resolve();
+				writes.forEach(function (w) {
+					chain = chain.then(function () {
+						return writeMfxCvValue(state.mfxMap.locoId, w.cv, w.idx, w.val).then(function (res) {
+							if (res && res.ok && res.verified) okCnt++;
+						}).catch(function () {});
+					});
+				});
+				chain.then(function () {
+					r.trigger = 255; r.cond = 0; r.event = 255;
+					state.mfxMap.status = (okCnt === 3)
+						? ('✓ Zeile #' + (row + 1) + ' entfernt (freigegeben) & verifiziert.')
+						: ('Zeile #' + (row + 1) + ' freigegeben (' + okCnt + '/3 verifiziert).');
+					renderMore();
 				});
 			});
 		});

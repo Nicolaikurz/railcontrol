@@ -127,43 +127,57 @@ namespace Hardware { namespace Protocols
 				const bool boosterGo = (manager->Booster() == BoosterStateGo);
 				if (IsMfxMasterActive())
 				{
-					if (boosterGo && DecoderHandlerMfx::ConsumeMfxVerifyRequest())
+					const bool mfxReadBusy = HasActiveMfxRead();
+					if (!mfxReadBusy && boosterGo && DecoderHandlerMfx::ConsumeMfxVerifyRequest())
 					{
+						DecoderHandlerMfx::NotifyMfxBusBusy(2000);
 						VerifyAllMfxLocos();
 					}
 					MfxUid singleUid = 0;
 					Address singleSid = AddressNone;
-					if (boosterGo && DecoderHandlerMfx::ConsumeMfxVerifySingle(singleUid, singleSid))
+					if (!mfxReadBusy && boosterGo && DecoderHandlerMfx::ConsumeMfxVerifySingle(singleUid, singleSid))
 					{
 						{
 							const std::lock_guard<std::mutex> lock(pendingMfxVerificationsMutex);
 							pendingMfxVerifications[singleUid] = singleSid;
 						}
+						DecoderHandlerMfx::NotifyMfxBusBusy(1500);
 						SendMfxVerify(singleUid, singleSid);
 					}
 					if (boosterGo && !wasBoosterGo)
 					{
-						// Anlage wurde gerade eingeschaltet -> mfx-Discovery-Burst starten
-						Wait(1);
-						if (!verifySent)
+						if (mfxReadBusy)
 						{
-							if (manager->LocoMfxUidsSids(controlID).empty())
-							{
-								mfxCounter = static_cast<MfxCounter>((time(nullptr) & 0x7FFF) + 1);
-								IncrementMfxCounter();
-								Utils::Utils::SleepForMilliseconds(1500);
-							}
-							else
-							{
-								VerifyAllMfxLocos();
-								Utils::Utils::SleepForMilliseconds(1000);
-							}
-							verifySent = true;
+							// Decoder-Auslesen laeuft gerade -> Discovery danach sauber nachholen
+							mfxDiscoveryFoundNew = true;
+							mfxDiscoveryBurstActive = true;
+							mfxBurstTicks = 0;
 						}
-						mfxDiscoveryFoundNew = false;
-						mfxDiscoveryBurstActive = true;
-						mfxBurstTicks = 0;
-						SendMfxDiscovery();
+						else
+						{
+							// Anlage wurde gerade eingeschaltet -> mfx-Discovery-Burst starten
+							Wait(1);
+							if (!verifySent)
+							{
+								if (manager->LocoMfxUidsSids(controlID).empty())
+								{
+									mfxCounter = static_cast<MfxCounter>((time(nullptr) & 0x7FFF) + 1);
+									IncrementMfxCounter();
+									Utils::Utils::SleepForMilliseconds(1500);
+								}
+								else
+								{
+									DecoderHandlerMfx::NotifyMfxBusBusy(2000);
+									VerifyAllMfxLocos();
+									Utils::Utils::SleepForMilliseconds(1000);
+								}
+								verifySent = true;
+							}
+							mfxDiscoveryFoundNew = false;
+							mfxDiscoveryBurstActive = true;
+							mfxBurstTicks = 0;
+							SendMfxDiscovery();
+						}
 					}
 					else if (!boosterGo && wasBoosterGo)
 					{
@@ -321,6 +335,7 @@ namespace Hardware { namespace Protocols
 
 	void MaerklinCANCommon::SendMfxDiscovery()
 	{
+		DecoderHandlerMfx::NotifyMfxBusBusy(2500);
 		unsigned char buffer[CANCommandBufferLength];
 		CreateCommandHeader(buffer, CanCommandDiscovery, CanResponseCommand, 1);
 		buffer[5] = 0x00;
@@ -355,6 +370,7 @@ namespace Hardware { namespace Protocols
 				pendingMfxVerifications.clear();
 			}
 			mfxCounter = static_cast<MfxCounter>(((static_cast<uint32_t>(time(nullptr)) ^ (static_cast<uint32_t>(mfxCounter) + 37u)) & 0x7FFFu) + 1u);
+			CancelActiveMfxReads();
 			IncrementMfxCounter();
 			logger->Info("mfx Neuanmeldezaehler erhoeht ({0}) -> erzwinge mfx-Neuanmeldung", static_cast<unsigned int>(mfxCounter));
 			DecoderHandlerMfx::SetMfxLiveStatus("mfx-Scan gestartet (Zaehler " + std::to_string(static_cast<unsigned int>(mfxCounter)) + ") — warte auf mfx-Decoder...", 15, true);

@@ -57,6 +57,7 @@ namespace Hardware { namespace Protocols
 			static void UpdateCachedMfxCv(const Address sid, const CvNumber cv, const CvIndex index, const CvValue value);
 			static void BeginMfxCvVerify(const Address sid, const CvNumber combinedCv);
 			static bool WaitMfxCvVerify(const Address sid, const CvNumber combinedCv, CvValue& actualValue, const unsigned int timeoutMs = 1800);
+			static void NotifyMfxBusBusy(const unsigned int holdMs = 2500);
 
 		protected:
 			DecoderHandlerMfx(Manager* manager, const ControlID controlID, Logger::Logger* logger);
@@ -65,11 +66,9 @@ namespace Hardware { namespace Protocols
 
 			void ReadMfxDecoder(const Address mfxSid, const MfxUid mfxUid = 0, const bool forceSave = false);
 
-			inline bool HasActiveMfxRead()
-			{
-				std::lock_guard<std::mutex> lock(mfxDecodersMutex);
-				return !mfxDecoders.empty();
-			}
+			bool HasActiveMfxRead();
+
+			void CancelActiveMfxReads();
 
 			bool ParseMfxCVValue(const Address mfxSid,
 				CvNumber cv,
